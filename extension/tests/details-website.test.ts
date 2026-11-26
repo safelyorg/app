@@ -75,19 +75,22 @@ describe("Before you pay - website checks", () => {
     const steps = rowTitles(section("Before you pay"));
     expect(steps[0]).toBe("Pay by card or PayPal");
     expect(steps).toContain("Read the return policy first");
-    expect(steps).not.toContain("Order a sample first");
+    expect(steps).not.toContain("Start with the smallest order");
   });
 
   it("a factory or supplier website gets the supplier steps", () => {
     // gloflux.com and xtoinc.com (Nov 3): sell by quote.
     showResult(website([signal("Payment at checkout", "Not shown", "info"), signal("Prices", "Not shown", "info")]));
     const steps = rowTitles(section("Before you pay"));
+    // The supplier steps without "Keep everything on the platform".
     expect(steps).toEqual([
-      "Pay only to the company's own bank account",
-      "Match the business licence to the bank account",
-      "Confirm bank details by phone or video",
-      "Order a sample first",
-      "Ask for a live video call",
+      "Pay only to an account in the company's name",
+      "Stop if the bank details change",
+      "Get a proper invoice",
+      "Start with the smallest order",
+      "Ask for new photos and a video of the real item",
+      "Check the company's age yourself",
+      "A video call proves nothing",
     ]);
   });
 
@@ -108,6 +111,6 @@ describe("Before you pay - website checks", () => {
 
   it("a marketplace scan keeps the marketplace steps", () => {
     showResult(supplierData({ signals: [signal("Payment at checkout", "Not shown", "info")] }));
-    expect(rowTitles(section("Before you pay"))[0]).toBe("Use buyer protection if the platform offers it");
+    expect(rowTitles(section("Before you pay"))[0]).toBe("Keep everything on the platform");
   });
 });

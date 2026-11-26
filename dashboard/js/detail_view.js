@@ -941,14 +941,25 @@ const PAY_CHECKS = {
     site_contact: ["dash.before.site_contact", "Contact the shop before a big order", "dash.before.site_contact_text", "Write to the email or phone number the shop gives and see if a real person answers. A shop that never replies is a warning sign."],
     company_account: ["dash.before.company_account", "Pay only to the company's own bank account", "dash.before.company_account_text", "Pay by bank transfer only to an account in the company's own name, never to a person. Ask for the bank details in writing and check that the name matches the company."],
     site_lookalike: ["dash.before.site_lookalike", "Buy only on the brand's real website", "dash.before.site_lookalike_text", "This address copies a famous brand's name, but it is not the brand's own website. Type the brand's real address yourself and buy there instead."],
+    platform: ["dash.before.platform", "Keep everything on the platform", "dash.before.platform_text", "Ask the supplier to list the exact product on the platform, and keep the chat and the payment there (for example Trade Assurance on Alibaba). WhatsApp or email leaves you with no record and no protection, and moving the deal off the platform is a common scam step. If the product isn't listed, ask why."],
+    company_name_account: ["dash.before.company_name_account", "Pay only to an account in the company's name", "dash.before.company_name_account_text", "The account must be in the company's legal name, never a person's. Call your bank to confirm who holds the account before you send money. Never pay by crypto, Western Union, MoneyGram or gift cards."],
+    bank_change: ["dash.before.bank_change", "Stop if the bank details change", "dash.before.bank_change_text", "If the account changes between payments, stop and check before paying. Changed bank details are a classic scam move. Check by calling a phone number you found yourself, not one in the message."],
+    invoice: ["dash.before.invoice", "Get a proper invoice", "dash.before.invoice_text", "Ask for an invoice in the company's legal name, with its phone number and full address. The name must match the business licence and the bank account exactly."],
+    smallest_order: ["dash.before.smallest_order", "Start with the smallest order", "dash.before.smallest_order_text", "Order one unit or a sample first, not a batch. Check it carefully before you order more."],
+    new_photos: ["dash.before.new_photos", "Ask for new photos and a video of the real item", "dash.before.new_photos_text", "Ask for photos and a short video of the exact unit you're buying, taken today, for example with today's date written on paper next to it."],
+    company_age: ["dash.before.company_age", "Check the company's age yourself", "dash.before.company_age_text", "Look up when the website was registered (free at safely.sh/tools), then ask the supplier what year they registered it. A wrong answer is a warning. Also compare years in business with staff: 10 years with only 2-3 staff doesn't add up."],
+    call_proves_nothing: ["dash.before.call_proves_nothing", "A video call proves nothing", "dash.before.call_proves_nothing_text", "A phone or video call doesn't prove the company is real: scammers talk to buyers too. Trust records you can check, not how convincing someone sounds."],
     site_risky_payment: ["dash.before.site_risky_payment", "Don't pay by bank transfer, Pix or crypto", "dash.before.site_risky_payment_text", "This shop only shows ways to pay that cannot be reversed. Pay only by card or PayPal. If the shop does not accept them, do not buy."],
 };
-const B2B_CHECK_IDS = ["buyer_protection", "licence_bank", "confirm_bank", "sample", "video_call"];
+// A call or video call is never treated as proof: scammers talk to
+// buyers too.
+const B2B_CHECK_IDS = ["platform", "company_name_account", "bank_change", "invoice", "smallest_order", "new_photos", "company_age", "call_proves_nothing"];
 const WEBSITE_CHECK_IDS = ["site_card", "site_returns", "site_small_order", "site_proof", "site_contact"];
 // A factory or supplier's own website: it sells by quote, so no prices
 // and no way to pay are shown. Its buyers pay by bank transfer, like a
-// marketplace supplier, so it gets supplier steps, not shop ones.
-const SUPPLIER_WEBSITE_CHECK_IDS = ["company_account", "licence_bank", "confirm_bank", "sample", "video_call"];
+// marketplace supplier, so it gets supplier steps, not shop ones - all
+// but "Keep everything on the platform" (it has no platform).
+const SUPPLIER_WEBSITE_CHECK_IDS = B2B_CHECK_IDS.slice(1);
 function hasSignal(signals, label, test) {
     return signals.some((s) => s.label === label && test(s));
 }

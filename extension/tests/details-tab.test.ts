@@ -198,17 +198,20 @@ describe("Details tab - Before you pay", () => {
 
   it("shows the supplier steps on every scan, even without a supplier-only card", () => {
     showResult(supplierData({ signals: [signal("Phone", "Found", "good")] }));
-    expect(steps()[0]).toBe("Use buyer protection if the platform offers it");
+    expect(steps()[0]).toBe("Keep everything on the platform");
     expect(steps()).not.toContain("Check IMEI on delivery");
   });
 
   it("shows the supplier steps on a B2B scan, 3 first and the rest under 'Show more'", () => {
     showResult(supplierData({ signals: [B2B] }));
-    expect(steps()).toHaveLength(5);
-    expect(steps()[0]).toBe("Use buyer protection if the platform offers it");
+    expect(steps()).toHaveLength(8);
+    expect(steps()[0]).toBe("Keep everything on the platform");
     expect(section("Before you pay").querySelector("[data-safely-more]")?.textContent).toBe(
-      "Show 2 more",
+      "Show 5 more",
     );
+    // A call is never offered as proof.
+    expect(steps()).not.toContain("Ask for a live video call");
+    expect(steps()).toContain("A video call proves nothing");
   });
 
   it("puts the payment warning first when the supplier wants full payment up front", () => {

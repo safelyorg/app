@@ -362,12 +362,19 @@
             none +
             "</div>");
     }
+    // A supplier on a marketplace. The first step (stay on the platform)
+    // is left out for a supplier's own website, which has no platform.
+    // A call or video call is never treated as proof: scammers talk to
+    // buyers too.
     const B2B_CHECKS = [
-        ["Use buyer protection if the platform offers it", "If the platform has protected payment (e.g. Trade Assurance on Alibaba), pay through it so the order is covered. If it has none, pay only by bank transfer to an account in the company's own name."],
-        ["Match the business licence to the bank account", "Ask for the business licence and check that the company name on it matches the listing and the name on the bank account exactly."],
-        ["Confirm bank details by phone or video", "Before the first payment, and whenever bank details change, confirm them live with a contact you already know. Never act on changed details sent only by email."],
-        ["Order a sample first", "Pay for a sample and check its quality before placing a bulk order."],
-        ["Ask for a live video call", "Ask the supplier to show where they work and your goods live: the production line if they are a factory, the warehouse or office if they are a trader or shipping company. This confirms they really operate where they say."],
+        ["Keep everything on the platform", "Ask the supplier to list the exact product on the platform, and keep the chat and the payment there (for example Trade Assurance on Alibaba). WhatsApp or email leaves you with no record and no protection, and moving the deal off the platform is a common scam step. If the product isn't listed, ask why."],
+        ["Pay only to an account in the company's name", "The account must be in the company's legal name, never a person's. Call your bank to confirm who holds the account before you send money. Never pay by crypto, Western Union, MoneyGram or gift cards."],
+        ["Stop if the bank details change", "If the account changes between payments, stop and check before paying. Changed bank details are a classic scam move. Check by calling a phone number you found yourself, not one in the message."],
+        ["Get a proper invoice", "Ask for an invoice in the company's legal name, with its phone number and full address. The name must match the business licence and the bank account exactly."],
+        ["Start with the smallest order", "Order one unit or a sample first, not a batch. Check it carefully before you order more."],
+        ["Ask for new photos and a video of the real item", "Ask for photos and a short video of the exact unit you're buying, taken today, for example with today's date written on paper next to it."],
+        ["Check the company's age yourself", "Look up when the website was registered (free at safely.sh/tools), then ask the supplier what year they registered it. A wrong answer is a warning. Also compare years in business with staff: 10 years with only 2-3 staff doesn't add up."],
+        ["A video call proves nothing", "A phone or video call doesn't prove the company is real: scammers talk to buyers too. Trust records you can check, not how convincing someone sounds."],
     ];
     // Shown first on a B2B scan when Claude found an untraceable payment
     // method (Western Union / MoneyGram / crypto / gift cards / a
@@ -435,9 +442,7 @@
     // A factory or supplier's own website: it sells by quote, so no prices
     // and no way to pay are shown. Its buyers pay by bank transfer, like a
     // marketplace supplier, so it gets supplier steps, not shop ones.
-    const SUPPLIER_WEBSITE_CHECKS = [
-        ["Pay only to the company's own bank account", "Pay by bank transfer only to an account in the company's own name, never to a person. Ask for the bank details in writing and check that the name matches the company."],
-    ].concat(B2B_CHECKS.slice(1));
+    const SUPPLIER_WEBSITE_CHECKS = B2B_CHECKS.slice(1);
     function isSupplierWebsite(signals) {
         const notShown = (label) => signals.some((s) => s.label === label && s.value === "Not shown");
         return notShown("Payment at checkout") && notShown("Prices");

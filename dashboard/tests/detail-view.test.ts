@@ -519,7 +519,11 @@ describe("result page - Before you pay", () => {
   const steps = (data: any) => global("payCheckIds")(data);
 
   it("a marketplace supplier gets the supplier steps, with special ones first", () => {
-    expect(steps(scan())[0]).toBe("buyer_protection");
+    expect(steps(scan())[0]).toBe("platform");
+    // A call is never offered as proof: the old video-call steps are gone.
+    expect(steps(scan())).not.toContain("video_call");
+    expect(steps(scan())).not.toContain("confirm_bank");
+    expect(steps(scan())).toContain("call_proves_nothing");
     expect(steps(scan({ signals: [signal("Advance payment request", "Full prepayment", "caution")] }))[0]).toBe(
       "full_prepayment",
     );
@@ -538,13 +542,23 @@ describe("result page - Before you pay", () => {
         signals: [signal("Payment at checkout", "Not shown", "info"), signal("Prices", "Not shown", "info")],
       }),
     );
-    expect(ids).toEqual(["company_account", "licence_bank", "confirm_bank", "sample", "video_call"]);
+    // The supplier steps without "Keep everything on the platform".
+    expect(ids).toEqual([
+      "company_name_account",
+      "bank_change",
+      "invoice",
+      "smallest_order",
+      "new_photos",
+      "company_age",
+      "call_proves_nothing",
+    ]);
   });
 
   it("shows 3 steps and the rest under 'Show more'", () => {
     const tab = html(global("buildBeforeYouPay")(scan()));
-    expect(tab.querySelectorAll(".d-row")).toHaveLength(5);
-    expect(tab.querySelectorAll(".d-row.d-extra")).toHaveLength(2);
-    expect(tab.textContent).toContain("Use buyer protection if the platform offers it");
+    expect(tab.querySelectorAll(".d-row")).toHaveLength(8);
+    expect(tab.querySelectorAll(".d-row.d-extra")).toHaveLength(5);
+    expect(tab.textContent).toContain("Keep everything on the platform");
+    expect(tab.textContent).toContain("A video call proves nothing");
   });
 });

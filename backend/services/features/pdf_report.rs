@@ -781,27 +781,40 @@ fn link_groups(social: &[Value], web_scam: bool) -> Vec<(String, Vec<(String, St
 
 /// "Before you pay" steps for a marketplace supplier - the same list and
 /// the same rules as the extension (tabs/intelligence.ts) and the
-/// dashboard (ts/detail_view.ts). Change all three together.
+/// dashboard (ts/detail_view.ts). Change all three together. A call or
+/// video call is never treated as proof: scammers talk to buyers too.
 const B2B_CHECKS: &[(&str, &str)] = &[
     (
-        "Use buyer protection if the platform offers it",
-        "If the platform has protected payment (e.g. Trade Assurance on Alibaba), pay through it so the order is covered. If it has none, pay only by bank transfer to an account in the company's own name.",
+        "Keep everything on the platform",
+        "Ask the supplier to list the exact product on the platform, and keep the chat and the payment there (for example Trade Assurance on Alibaba). WhatsApp or email leaves you with no record and no protection, and moving the deal off the platform is a common scam step. If the product isn't listed, ask why.",
     ),
     (
-        "Match the business licence to the bank account",
-        "Ask for the business licence and check that the company name on it matches the listing and the name on the bank account exactly.",
+        "Pay only to an account in the company's name",
+        "The account must be in the company's legal name, never a person's. Call your bank to confirm who holds the account before you send money. Never pay by crypto, Western Union, MoneyGram or gift cards.",
     ),
     (
-        "Confirm bank details by phone or video",
-        "Before the first payment, and whenever bank details change, confirm them live with a contact you already know. Never act on changed details sent only by email.",
+        "Stop if the bank details change",
+        "If the account changes between payments, stop and check before paying. Changed bank details are a classic scam move. Check by calling a phone number you found yourself, not one in the message.",
     ),
     (
-        "Order a sample first",
-        "Pay for a sample and check its quality before placing a bulk order.",
+        "Get a proper invoice",
+        "Ask for an invoice in the company's legal name, with its phone number and full address. The name must match the business licence and the bank account exactly.",
     ),
     (
-        "Ask for a live video call",
-        "Ask the supplier to show where they work and your goods live: the production line if they are a factory, the warehouse or office if they are a trader or shipping company. This confirms they really operate where they say.",
+        "Start with the smallest order",
+        "Order one unit or a sample first, not a batch. Check it carefully before you order more.",
+    ),
+    (
+        "Ask for new photos and a video of the real item",
+        "Ask for photos and a short video of the exact unit you're buying, taken today, for example with today's date written on paper next to it.",
+    ),
+    (
+        "Check the company's age yourself",
+        "Look up when the website was registered (free at safely.sh/tools), then ask the supplier what year they registered it. A wrong answer is a warning. Also compare years in business with staff: 10 years with only 2-3 staff doesn't add up.",
+    ),
+    (
+        "A video call proves nothing",
+        "A phone or video call doesn't prove the company is real: scammers talk to buyers too. Trust records you can check, not how convincing someone sounds.",
     ),
 ];
 const B2B_RISKY_PAYMENT_CHECK: (&str, &str) = (
@@ -848,13 +861,6 @@ const WEBSITE_CHECKS: &[(&str, &str)] = &[
         "Write to the email or phone number the shop gives and see if a real person answers. A shop that never replies is a warning sign.",
     ),
 ];
-/// "Before you pay" steps for a factory or supplier's own website: it
-/// sells by quote (no prices, no way to pay shown), so its buyers pay by
-/// bank transfer, like a marketplace supplier.
-const SUPPLIER_WEBSITE_FIRST_CHECK: (&str, &str) = (
-    "Pay only to the company's own bank account",
-    "Pay by bank transfer only to an account in the company's own name, never to a person. Ask for the bank details in writing and check that the name matches the company.",
-);
 
 /// True for a factory or supplier's own website (see above).
 fn is_supplier_website(signals: &[Value]) -> bool {
@@ -900,7 +906,9 @@ pub fn before_you_pay(website: bool, signals: &[Value]) -> Vec<(&'static str, &'
             checks.push(WEBSITE_RISKY_PAYMENT_CHECK);
         }
         if is_supplier_website(signals) {
-            checks.push(SUPPLIER_WEBSITE_FIRST_CHECK);
+            // A factory or supplier's own website sells by quote (no prices,
+            // no way to pay shown): supplier steps, all but "Keep everything
+            // on the platform" - it has no platform.
             checks.extend_from_slice(&B2B_CHECKS[1..]);
         } else {
             checks.extend_from_slice(WEBSITE_CHECKS);
@@ -1006,11 +1014,19 @@ mod tests {
     fn websites_and_marketplaces_get_their_own_before_you_pay_steps() {
         let sig = |label: &str, value: &str, kind: &str| serde_json::json!({ "label": label, "value": value, "type": kind, "sub": "" });
         let market = before_you_pay(false, &[]);
-        assert_eq!(
-            market[0].0,
-            "Use buyer protection if the platform offers it"
+        assert_eq!(market[0].0, "Keep everything on the platform");
+        assert_eq!(market.len(), 8);
+        // A call is never offered as proof that a supplier is real.
+        assert!(
+            market
+                .iter()
+                .all(|(t, _)| *t != "Ask for a live video call")
         );
-        assert_eq!(market.len(), 5);
+        assert!(
+            market
+                .iter()
+                .any(|(t, _)| *t == "A video call proves nothing")
+        );
         let prepay = before_you_pay(
             false,
             &[sig("Advance payment request", "Full prepayment", "caution")],
@@ -1038,13 +1054,10 @@ mod tests {
                 sig("Prices", "Not shown", "info"),
             ],
         );
-        assert_eq!(factory[0].0, "Pay only to the company's own bank account");
-        assert_eq!(
-            factory[1].0,
-            "Match the business licence to the bank account"
-        );
+        assert_eq!(factory[0].0, "Pay only to an account in the company's name");
         assert!(factory.iter().all(|(t, _)| !t.contains("PayPal")));
-        assert_eq!(factory.len(), 5);
+        assert!(factory.iter().all(|(t, _)| !t.contains("platform")));
+        assert_eq!(factory.len(), 7);
     }
 
     #[test]

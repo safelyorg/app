@@ -139,7 +139,10 @@ describe("vendors page", () => {
     expect(document.querySelector(".d-counts")).not.toBeNull();
     expect(text).toContain("Official lists");
     expect(text).toContain("Before you pay");
-    expect(text).toContain("Pay only to the company's own bank account");
+    expect(text).toContain("Pay only to an account in the company's name");
+    expect(text).toContain("A video call proves nothing");
+    // A vendor is paid directly: no platform step.
+    expect(text).not.toContain("Keep everything on the platform");
   });
 
   it("has Report as scam, and shows Reported once sent", () => {

@@ -59,8 +59,12 @@ const VENDOR_DOC_KINDS = {
 // REPORT_REASON_TRANSLATIONS).
 const VENDOR_REPORT_REASONS = ["no_delivery", "fake_item", "wrong_item", "non_responsive", "scam"];
 // "Before you pay" for a vendor: the supplier steps (detail_view.ts
-// PAY_CHECKS).
-const VENDOR_PAY_CHECKS = ["company_account", "confirm_bank", "licence_bank", "sample", "video_call"];
+// PAY_CHECKS), all but "Keep everything on the platform" - a vendor is
+// paid directly, not through a platform.
+// Read when the page is drawn (detail_view.ts loads first).
+function vendorPayChecks() {
+    return B2B_CHECK_IDS.filter((id) => id !== "platform");
+}
 let vendorList = null;
 // The list's choices (kept while the page is open).
 let vendorWho = "me";
@@ -1055,7 +1059,7 @@ function buildVendorDetail(d) {
             '<div class="d-heading">' +
                 vEsc(t("dash.detail.before_you_pay", "Before you pay")) +
                 '</div><div class="d-rows">' +
-                VENDOR_PAY_CHECKS.map((id, i) => {
+                vendorPayChecks().map((id, i) => {
                     const [titleKey, title, textKey, text] = PAY_CHECKS[id];
                     return detailRow({
                         mark: '<span class="d-mark d-mark-none"></span>',
@@ -1064,7 +1068,7 @@ function buildVendorDetail(d) {
                         extra: i >= FIRST_STEPS,
                     });
                 }).join("") +
-                moreButton(VENDOR_PAY_CHECKS.length - FIRST_STEPS) +
+                moreButton(vendorPayChecks().length - FIRST_STEPS) +
                 "</div>";
     }
     html += vendorDocuments(d);

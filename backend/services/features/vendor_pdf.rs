@@ -507,13 +507,10 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
         }
     }
 
-    // Before you pay: the supplier steps (no "buyer protection": a vendor
-    // is paid directly, not through a platform).
+    // Before you pay: the supplier steps, all but "Keep everything on the
+    // platform" (a vendor is paid directly, not through a platform).
     heading(&mut doc, "BEFORE YOU PAY");
-    let steps: Vec<(&str, &str)> = before_you_pay(false, &[])
-        .into_iter()
-        .filter(|(title, _)| !title.to_lowercase().contains("buyer protection"))
-        .collect();
+    let steps = vendor_steps();
     for (i, (title, body)) in steps.iter().enumerate() {
         doc.push(
             elements::Paragraph::new(format!("{}. {}", i + 1, title)).styled(
@@ -530,7 +527,7 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
     doc.push(elements::Break::new(1.5));
     doc.push(
         elements::Paragraph::new(
-            "This report shows Safely's automated checks of the vendor's answers at the time of the check. Only the buyer's team can see it; the vendor never does. It is guidance to help your decision, not a guarantee. Always confirm bank details by phone with someone you know at the company before you pay.",
+            "This report shows Safely's automated checks of the vendor's answers at the time of the check. Only the buyer's team can see it; the vendor never does. It is guidance to help your decision, not a guarantee. Before you pay, ask your own bank to confirm who holds the account.",
         )
         .styled(style::Style::new().italic().with_font_size(8).with_color(COLOR_INK)),
     );
@@ -539,6 +536,14 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
     doc.render(&mut buffer)
         .map_err(|e| format!("Could not render the PDF: {e}"))?;
     Ok(buffer)
+}
+
+/// The supplier "Before you pay" steps without the platform one.
+fn vendor_steps() -> Vec<(&'static str, &'static str)> {
+    before_you_pay(false, &[])
+        .into_iter()
+        .filter(|(title, _)| !title.contains("on the platform"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -593,13 +598,16 @@ mod tests {
     }
 
     #[test]
-    fn no_buyer_protection_step_for_vendors() {
-        let steps = before_you_pay(false, &[]);
+    fn no_platform_step_for_vendors() {
+        let all = before_you_pay(false, &[]);
+        assert!(all.iter().any(|(t, _)| t.contains("on the platform")));
+        let steps = vendor_steps();
+        assert_eq!(steps.len(), all.len() - 1);
+        assert!(steps.iter().all(|(t, _)| !t.contains("on the platform")));
         assert!(
             steps
                 .iter()
-                .any(|(t, _)| t.to_lowercase().contains("buyer protection"))
+                .any(|(t, _)| *t == "A video call proves nothing")
         );
-        // The PDF leaves it out (see generate_vendor_pdf).
     }
 }
