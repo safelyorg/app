@@ -5,8 +5,9 @@
 
 use crate::handlers::vendors::{
     get_document, get_form, get_vendor, get_vendor_pdf, get_vendors, post_ask, post_cancel,
-    post_confirm_code, post_decision, post_document, post_draft, post_invite, post_new_link,
-    post_remind, post_report, post_retry, post_send_code, post_submit, post_watch_vendor,
+    post_check_account, post_confirm_code, post_decision, post_document, post_draft, post_invite,
+    post_new_link, post_remind, post_report, post_retry, post_send_code, post_submit,
+    post_watch_vendor,
 };
 use axum::{
     Router,
@@ -35,6 +36,10 @@ pub fn vendors_routes() -> Router<Pool<Postgres>> {
         .route("/api/v1/vendors/{id}/retry", post(post_retry))
         .route("/api/v1/vendors/{id}/report", post(post_report))
         .route("/api/v1/vendors/{id}/pdf", get(get_vendor_pdf))
+        .route(
+            "/api/v1/vendors/{id}/check-account",
+            post(post_check_account),
+        )
         .route("/api/v1/vendors/{id}/documents/{doc_id}", get(get_document))
         .route("/api/v1/vendor-form/{token}", get(get_form))
         .route("/api/v1/vendor-form/{token}/draft", post(post_draft))

@@ -14,6 +14,8 @@
 //! - POST /api/v1/vendors/{id}/report      {report_type, description} scam report
 //! - GET  /api/v1/vendors/{id}/documents/{doc_id}   download a vendor's file
 //! - GET  /api/v1/vendors/{id}/pdf         the result as a PDF report
+//! - POST /api/v1/vendors/{id}/check-account   {account} an account from
+//!   an invoice against the one the vendor gave (nothing is saved)
 //!
 //! The vendor (no account, only the link's secret):
 //! - GET  /api/v1/vendor-form/{token}
@@ -28,10 +30,11 @@ use crate::services::features::auth::extract_user_id;
 use crate::services::features::team_history::HistoryWho;
 use crate::services::features::vendor_pdf::generate_vendor_pdf;
 use crate::services::features::vendors::{
-    AskRequest, DecisionRequest, InviteRequest, ReportRequest, VendorError, ask_vendor, can_retry,
-    cancel_vendor, confirm_email_code, decide, download_document, invite_vendors, new_vendor_link,
-    open_form, remind_vendor, report_vendor, run_check, save_draft, send_email_code, submit_form,
-    team_for, upload_document, vendor_detail, vendor_list, watch_vendor,
+    AccountCheckRequest, AskRequest, DecisionRequest, InviteRequest, ReportRequest, VendorError,
+    ask_vendor, can_retry, cancel_vendor, check_account, confirm_email_code, decide,
+    download_document, invite_vendors, new_vendor_link, open_form, remind_vendor, report_vendor,
+    run_check, save_draft, send_email_code, submit_form, team_for, upload_document, vendor_detail,
+    vendor_list, watch_vendor,
 };
 use axum::{
     Json,
@@ -203,6 +206,19 @@ pub async fn post_retry(
     can_retry(&pool, user, id).await.map_err(failed)?;
     tokio::spawn(async move { run_check(&pool, id).await });
     Ok(Json(json!({ "started": true })))
+}
+
+pub async fn post_check_account(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(req): Json<AccountCheckRequest>,
+) -> Result<Json<Value>, Reply> {
+    let user = signed_in(&pool, &headers).await?;
+    check_account(&pool, user, id, req)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
 // ── The vendor's form ──

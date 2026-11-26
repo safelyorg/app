@@ -49,6 +49,7 @@ const VENDOR_CARD_TITLES = {
     doc_bank: ["dash.vendors.card.doc_bank", "Bank document"],
     company_number: ["dash.vendors.card.company_number", "Company number"],
     no_website_free_email: ["dash.vendors.card.no_website_free_email", "No website and a free email"],
+    bank_changed: ["dash.vendors.card.bank_changed", "Bank details changed"],
 };
 // The kinds of file a vendor can upload (backend vendor_checks.rs).
 const VENDOR_DOC_KINDS = {
@@ -264,8 +265,9 @@ function buildInviteResult(invited, vendors) {
     }
     return html;
 }
-// A link to copy or send on WhatsApp.
-function vendorLinkBox(name, link, phone) {
+// A link to copy, and (after inviting) to send on WhatsApp. On a
+// vendor's page the email already went out, so only Copy link shows.
+function vendorLinkBox(name, link, phone, whatsapp = true) {
     const text = t("dash.vendors.whatsapp_text", "Hi! Please fill in this short supplier form for us: {link}").replace("{link}", link);
     const digits = (phone || "").replace(/\D/g, "");
     const wa = "https://wa.me/" + digits + "?text=" + encodeURIComponent(text);
@@ -280,11 +282,11 @@ function vendorLinkBox(name, link, phone) {
         V_BTN +
         '">' +
         vEsc(t("dash.vendors.copy", "Copy link")) +
-        '</button><a target="_blank" rel="noopener" href="' +
-        vEsc(wa) +
-        '" class="' +
-        V_BTN +
-        '">WhatsApp</a></div>');
+        "</button>" +
+        (whatsapp
+            ? '<a target="_blank" rel="noopener" href="' + vEsc(wa) + '" class="' + V_BTN + '">WhatsApp</a>'
+            : "") +
+        "</div>");
 }
 // The whole list page.
 function buildVendorsPage(list) {
@@ -696,22 +698,152 @@ function vendorDecisionPanel(d) {
     if (buttons.length)
         html += '<div data-vendor-actions class="flex flex-wrap gap-2 mt-3.5">' + buttons.join("") + "</div>";
     html += buildDecideBox();
+    // New bank details, or any other answers: "Ask for more info".
     html += buildAskBox();
-    // After a result, a new link opens the bank details only.
-    if (reviewed) {
-        html +=
-            '<div class="mt-4 pt-3.5 border-t border-line flex flex-wrap items-center justify-between gap-2"><span class="text-[12.5px] text-muted">' +
-                vEsc(t("dash.vendors.bank_hint", "Bank details changed? Send the vendor a new link for those only.")) +
-                '</span><button type="button" data-vendor-bank class="' +
-                V_BTN +
-                '">' +
-                vEsc(t("dash.vendors.new_link", "New link")) +
-                "</button></div>";
-    }
     return html + "</div>";
 }
+// "Check an account before you pay": the buyer pastes the account number
+// from an invoice or an email; Safely compares it with the one the
+// vendor gave in the form (POST /vendors/<id>/check-account). Catches a
+// fake invoice with "our new bank account". Paid plans, once there is a
+// result.
+function vendorAccountPanel(d) {
+    if (!d.result || vendorIsFree(d))
+        return "";
+    return ('<div id="vendor-account-check" class="' +
+        V_PANEL +
+        '"><div class="' +
+        V_PANEL_TITLE +
+        '">' +
+        vEsc(t("dash.vendors.account_title", "Check an account before you pay")) +
+        '</div><div class="text-[12.5px] text-muted mt-1.5">' +
+        vEsc(t("dash.vendors.account_text", "Got an invoice or an email with bank details? Paste the account number here. Safely compares it with the one this vendor gave you.")) +
+        '</div><div class="flex gap-2 mt-3"><input id="vendor-account-input" class="' +
+        V_INPUT +
+        '" placeholder="' +
+        vEsc(t("dash.vendors.account_placeholder", "IBAN or account number")) +
+        '" autocomplete="off" /><button type="button" data-vendor-account-check class="' +
+        V_BTN_DARK +
+        ' flex-shrink-0">' +
+        vEsc(t("dash.vendors.account_check", "Check")) +
+        '</button></div><div id="vendor-account-result" class="mt-3 empty:hidden"></div></div>');
+}
+function vendorAccountResult(v) {
+    const box = (cls, title, text) => '<div class="rounded-xl px-3.5 py-3 ' +
+        cls +
+        '"><div class="text-[13px] font-bold">' +
+        vEsc(title) +
+        '</div><div class="text-[12.5px] mt-0.5">' +
+        vEsc(text) +
+        "</div></div>";
+    const end = v.on_file_end || "";
+    let html;
+    if (v.result === "same") {
+        html = box(V_GOOD, t("dash.vendors.account_same", "Same account as the one this vendor gave"), t("dash.vendors.account_same_text", "Ending {end}, in the name \"{holder}\". Still check the name on the invoice is the company's.")
+            .replace("{end}", end)
+            .replace("{holder}", v.holder || "—"));
+    }
+    else if (v.result === "old") {
+        html = box(V_BAD, t("dash.vendors.account_old", "This is the vendor's OLD account"), t("dash.vendors.account_old_text", "The vendor gave it on {date}, then changed it (the account now ends in {end}). Don't pay to it before you confirm with the vendor.")
+            .replace("{date}", v.old_given_on || "—")
+            .replace("{end}", end));
+    }
+    else if (v.result === "different") {
+        html = box(V_BAD, t("dash.vendors.account_different", "This is NOT the account this vendor gave you"), t("dash.vendors.account_different_text", "The vendor's account ends in {end}. Don't pay. Call the vendor on a number you already had, not one in the invoice or email.").replace("{end}", end));
+    }
+    else {
+        html = box(V_GREY, t("dash.vendors.account_none", "This vendor gave no account number"), t("dash.vendors.account_none_text", "There is nothing to compare with. Use \"Ask for more info\" and tick the bank answers to ask the vendor for them first."));
+    }
+    if (v.valid_iban === false) {
+        html +=
+            '<div class="text-[12px] text-coral font-semibold mt-2">' +
+                vEsc(t("dash.vendors.account_bad_iban", "This IBAN's check digits are wrong: a typo, or a made-up number.")) +
+                "</div>";
+    }
+    return html;
+}
+async function checkVendorAccount() {
+    const input = document.getElementById("vendor-account-input");
+    const out = document.getElementById("vendor-account-result");
+    if (!input || !out || !vendorOpenId)
+        return;
+    try {
+        const v = (await vendorApi("/" + encodeURIComponent(vendorOpenId) + "/check-account", {
+            account: input.value,
+        }));
+        out.innerHTML = vendorAccountResult(v);
+    }
+    catch (e) {
+        out.innerHTML = "";
+        showToast(vendorError(e && e.code));
+    }
+}
+// Form link boxes the buyer closed (vendor id + the link's end date):
+// a new "Ask for more info" makes a new end date, so its box shows again.
+const VENDOR_CLOSED_KEY = "safely_vendor_link_closed";
+function closedLinkBoxes() {
+    try {
+        return JSON.parse(localStorage.getItem(VENDOR_CLOSED_KEY) || "[]");
+    }
+    catch (e) {
+        return [];
+    }
+}
+function linkBoxKey(d) {
+    return d.id + "|" + d.status + "|" + (d.expires_on || "");
+}
+function saveClosedLinkBoxes(keys) {
+    try {
+        localStorage.setItem(VENDOR_CLOSED_KEY, JSON.stringify(keys.slice(-200)));
+    }
+    catch (e) {
+        // Storage blocked: the box just closes until the page reloads.
+    }
+}
+// The vendor page shown now, to draw the "Form link" box again.
+let vendorOpenDetail = null;
+// A new link is shown only once (only its hash is saved), so it is kept
+// here while the page is open, for "Copy link".
+const vendorFreshLinks = {};
+function rememberVendorLink(id, link) {
+    vendorFreshLinks[id] = link;
+}
+function redrawLinkPanel() {
+    const panel = document.getElementById("vendor-link");
+    if (panel && vendorOpenDetail)
+        panel.outerHTML = vendorLinkPanel(vendorOpenDetail);
+}
+// "Close": the box becomes one small line ("Show" opens it again). The
+// link keeps working until it is canceled or ends.
+function closeLinkBox(key) {
+    const keys = closedLinkBoxes().filter((k) => k !== key);
+    keys.push(key);
+    saveClosedLinkBoxes(keys);
+    const panel = document.getElementById("vendor-link");
+    if (panel)
+        panel.outerHTML = linkMiniLine(key, panel.getAttribute("data-until") || "");
+}
+function showLinkBox(key) {
+    saveClosedLinkBoxes(closedLinkBoxes().filter((k) => k !== key));
+    redrawLinkPanel();
+}
+function linkMiniLine(key, until) {
+    return ('<div id="vendor-link" data-until="' +
+        vEsc(until) +
+        '" class="bg-surface border border-line rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-[12.5px]"><span class="text-muted">' +
+        vEsc(until
+            ? t("dash.vendors.link_mini", "The form link is open until {date}.").replace("{date}", until)
+            : t("dash.vendors.link_mini_closed", "Form link")) +
+        '</span><button type="button" data-vendor-link-show="' +
+        vEsc(key) +
+        '" class="font-bold text-ink hover:underline">' +
+        vEsc(t("dash.vendors.link_show", "Show")) +
+        "</button></div>");
+}
 // "Form link": while the vendor can still fill the form (or the link
-// closed): reminder, new link, cancel. Also "Run the check now".
+// closed): Cancel link and Close (the link keeps working, the box just
+// goes away). A new link comes only from "Ask for more info". Also
+// "Run the check now".
 function vendorLinkPanel(d) {
     const b = (attr, text, dark = false) => '<button type="button" ' + attr + ' class="' + (dark ? V_BTN_DARK : V_BTN) + '">' + vEsc(text) + "</button>";
     const linkOpen = ["invited", "opened", "more_info"].includes(d.status);
@@ -719,7 +851,12 @@ function vendorLinkPanel(d) {
     const waitingScans = d.status === "no_scans" || d.status === "checking";
     if (vendorIsFree(d) || (!linkOpen && !closed && !waitingScans))
         return "";
-    let html = '<div class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(waitingScans ? t("dash.vendors.check_title", "The check") : t("dash.vendors.form_link", "Form link")) + "</div>";
+    const until = linkOpen ? d.expires_on || "" : "";
+    if (!waitingScans && closedLinkBoxes().includes(linkBoxKey(d)))
+        return linkMiniLine(linkBoxKey(d), until);
+    const closeBtn = '<button type="button" data-vendor-link-close="' + vEsc(linkBoxKey(d)) + '" class="' + V_BTN + '">' + vEsc(t("dash.vendors.close", "Close")) + "</button>";
+    const fresh = linkOpen ? vendorFreshLinks[d.id] : undefined;
+    let html = '<div id="vendor-link" data-until="' + vEsc(until) + '" class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(waitingScans ? t("dash.vendors.check_title", "The check") : t("dash.vendors.form_link", "Form link")) + "</div>";
     const buttons = [];
     if (linkOpen) {
         html +=
@@ -729,17 +866,24 @@ function vendorLinkPanel(d) {
                     ? "<br />" + vEsc(t("dash.vendors.asked_for", "Asked to fix: {list}").replace("{list}", d.ask_fields.map(vendorFieldName).join(", ")))
                     : "") +
                 "</div>";
-        if (d.send_email)
-            buttons.push(b("data-vendor-remind", t("dash.vendors.remind", "Send a reminder"), true));
-        buttons.push(b("data-vendor-link", t("dash.vendors.new_link", "New link")));
-        buttons.push(b("data-vendor-cancel", t("dash.vendors.cancel", "Cancel the link")));
+        // The new link itself, while this page is open (it can't be shown
+        // again later: only its hash is saved).
+        if (fresh) {
+            html +=
+                '<code class="block mt-3 truncate text-[11.5px] text-muted bg-surface2 px-3 py-2 rounded-lg">' +
+                    vEsc(fresh) +
+                    "</code>";
+            buttons.push('<button type="button" data-vendor-copy="' + vEsc(fresh) + '" class="' + V_BTN_DARK + '">' + vEsc(t("dash.vendors.copy", "Copy link")) + "</button>");
+        }
+        buttons.push(b("data-vendor-cancel", t("dash.vendors.cancel", "Cancel link")));
+        buttons.push(closeBtn);
     }
     else if (closed) {
         html +=
             '<div class="mt-2 text-[12.5px] text-muted">' +
-                vEsc(t("dash.vendors.link_closed", "This link is closed. Send a new one so the vendor can fill in the form.")) +
+                vEsc(t("dash.vendors.link_closed_now", "This link is closed. To ask this vendor again, invite them again from the Vendors list.")) +
                 "</div>";
-        buttons.push(b("data-vendor-link", t("dash.vendors.new_link", "New link"), true));
+        buttons.push(closeBtn);
     }
     else {
         html +=
@@ -992,8 +1136,9 @@ function buildVendorDetail(d) {
         '<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-6 items-start mt-5"><div class="min-w-0">' +
             vendorScoreCard(d) +
             vendorDecisionPanel(d) +
+            vendorAccountPanel(d) +
             vendorLinkPanel(d) +
-            '<div id="vendor-detail-link" class="mt-3"></div></div><div class="min-w-0">' +
+            "</div><div class=\"min-w-0\">" +
             vendorFacts(d) +
             "</div></div>";
     // Free: the top 3 reasons and a card to see the plans; nothing else.
@@ -1142,7 +1287,7 @@ function buildCancelBox() {
         '</div><div class="text-[12px] text-muted mb-3">' +
         vEsc(t("dash.vendors.cancel_confirm", "Cancel this link? The vendor will not be able to open the form.")) +
         '</div><div class="flex gap-2"><button type="button" data-vendor-cancel-send class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition">' +
-        vEsc(t("dash.vendors.cancel", "Cancel the link")) +
+        vEsc(t("dash.vendors.cancel", "Cancel link")) +
         '</button><button type="button" data-vendor-cancel-close class="' +
         V_BTN +
         '">' +
@@ -1163,12 +1308,17 @@ function buildAskBox() {
     return ('<div id="vendor-ask" class="hidden mt-3.5 bg-surface2 rounded-xl p-4">' +
         '<div class="text-[13.5px] font-bold mb-2">' +
         vEsc(t("dash.vendors.ask_title", "Which answers should the vendor fix?")) +
-        '</div><div class="flex flex-wrap gap-x-4 gap-y-2">' +
+        '</div><label class="flex items-center gap-1.5 text-[12.5px] font-bold mb-2"><input type="checkbox" data-ask-all /> ' +
+        vEsc(t("dash.vendors.ask_all", "All answers")) +
+        '</label><div class="flex flex-wrap gap-x-4 gap-y-2">' +
         VENDOR_FIELDS.map(([field, key, fallback]) => '<label class="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" data-ask-field="' +
             field +
             '" /> ' +
             vEsc(t(key, fallback)) +
             "</label>").join("") +
+        "</div>" +
+        '<div class="text-[11.5px] text-muted mt-2">' +
+        vEsc(t("dash.vendors.ask_required", "The vendor must fill in every answer you tick before sending the form.")) +
         "</div>" +
         '<input id="vendor-ask-note" class="' +
         V_INPUT +
@@ -1271,6 +1421,8 @@ function vendorError(code) {
             return t("dash.vendors.err_already_reported", "You already reported this vendor.");
         case "watch_limit_reached":
             return t("dash.vendors.err_watch_limit", "Your watch list is full.");
+        case "account_too_short":
+            return t("dash.vendors.err_account", "Type the whole account number.");
         default:
             return t("dash.watch.failed", "Could not change this right now. Please try again.");
     }
@@ -1359,6 +1511,7 @@ async function openVendor(id, push = true) {
         history.pushState(null, "", address);
     try {
         const d = (await vendorApi("/" + encodeURIComponent(id)));
+        vendorOpenDetail = d;
         body.innerHTML = buildVendorDetail(d);
         window.scrollTo(0, 0);
     }
@@ -1385,14 +1538,13 @@ async function vendorAction(path, body, done) {
         return null;
     }
 }
+// A new link (after "Ask for more info"): shown in the "Form link" box,
+// with Copy link, Cancel link and Close.
 function showVendorLink(link) {
-    const box = document.getElementById("vendor-detail-link");
-    if (box) {
-        box.innerHTML =
-            '<div class="bg-surface border border-line rounded-2xl px-4 py-1">' +
-                vendorLinkBox(t("dash.vendors.new_link_ready", "New link"), link) +
-                "</div>";
-    }
+    if (!vendorOpenId)
+        return;
+    rememberVendorLink(vendorOpenId, link);
+    redrawLinkPanel();
 }
 async function sendInvites() {
     const val = (id) => (document.getElementById(id)?.value || "").trim();
@@ -1604,6 +1756,25 @@ document.addEventListener("DOMContentLoaded", () => {
             count.textContent = n ? t("dash.vendors.csv_count", "{n} vendors found").replace("{n}", String(n)) : "";
         }
     });
+    // "All answers" ticks every answer; unticking one unticks "All".
+    body.addEventListener("change", (e) => {
+        const box = e.target;
+        const fields = Array.from(document.querySelectorAll("#vendor-ask [data-ask-field]"));
+        const all = document.querySelector("#vendor-ask [data-ask-all]");
+        if (box.hasAttribute("data-ask-all")) {
+            fields.forEach((f) => (f.checked = box.checked));
+        }
+        else if (box.hasAttribute("data-ask-field") && all) {
+            all.checked = fields.every((f) => f.checked);
+        }
+    });
+    // Enter in "Check an account" runs the check.
+    body.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target.id === "vendor-account-input") {
+            e.preventDefault();
+            checkVendorAccount();
+        }
+    });
     body.addEventListener("click", async (e) => {
         const target = e.target;
         const on = (attr) => target.closest("[" + attr + "]");
@@ -1742,7 +1913,7 @@ document.addEventListener("DOMContentLoaded", () => {
             // Close the box and clear what was picked.
             const box = document.getElementById("vendor-ask");
             box?.classList.add("hidden");
-            box?.querySelectorAll("[data-ask-field]").forEach((el) => (el.checked = false));
+            box?.querySelectorAll("[data-ask-field], [data-ask-all]").forEach((el) => (el.checked = false));
             const note = document.getElementById("vendor-ask-note");
             if (note)
                 note.value = "";
@@ -1756,21 +1927,14 @@ document.addEventListener("DOMContentLoaded", () => {
             if (res && res.link)
                 showVendorLink(res.link);
         }
-        else if (on("data-vendor-bank")) {
-            const res = await vendorAction("/ask", { reason: "bank_change" }, t("dash.vendors.asked", "Link sent to the vendor."));
-            if (res && res.link)
-                showVendorLink(res.link);
-        }
         else if (on("data-vendor-watch")) {
             vendorAction("/watch", {}, t("dash.vendors.watching", "Safely now watches this supplier."));
         }
-        else if (on("data-vendor-remind")) {
-            vendorAction("/remind", {}, t("dash.vendors.reminded", "Reminder sent."));
+        else if (on("data-vendor-link-close")) {
+            closeLinkBox(on("data-vendor-link-close").dataset.vendorLinkClose || "");
         }
-        else if (on("data-vendor-link")) {
-            const res = await vendorAction("/link", {}, "");
-            if (res && res.link)
-                showVendorLink(res.link);
+        else if (on("data-vendor-link-show")) {
+            showLinkBox(on("data-vendor-link-show").dataset.vendorLinkShow || "");
         }
         else if (on("data-vendor-cancel-send")) {
             vendorAction("/cancel", {}, t("dash.vendors.canceled", "Link canceled."));
@@ -1780,6 +1944,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         else if (on("data-vendor-cancel")) {
             openVendorBox("vendor-cancel-box");
+        }
+        else if (on("data-vendor-account-check")) {
+            checkVendorAccount();
         }
         else if (on("data-vendor-retry")) {
             vendorAction("/retry", {}, t("dash.vendors.retrying", "The check is running. Refresh in a minute."));

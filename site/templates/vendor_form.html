@@ -22,10 +22,13 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
     .wrap { max-width: 760px; margin: 0 auto; padding: 40px 16px 48px; }
-    .who { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
-    .badge { width: 54px; height: 54px; border-radius: 14px; background: var(--yellow); display: grid; place-items: center; font-weight: 800; font-size: 20px; flex-shrink: 0; }
-    .who small { display: block; color: var(--muted); font-size: 14px; }
-    .who strong { display: block; font-size: 20px; margin-top: 2px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 40px; height: 40px; display: block; }
+    .brand span { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+    .who { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 30px 0 18px; }
+    .who small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
+    .who strong { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.3px; margin-top: 6px; }
+    .secure { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 600; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 34px 34px 30px; }
     h1 { margin: 0; font-size: 27px; letter-spacing: -0.3px; }
     .intro { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
@@ -80,9 +83,10 @@
 </head>
 <body>
   <div class="wrap">
+    <div class="brand"><img src="/images/black_logo.png" alt="" width="40" height="40"><span>Safely</span></div>
     <div class="who hidden" id="who">
-      <div class="badge" id="badge">S</div>
       <div><small data-t="requested_by">Supplier check requested by</small><strong id="buyer"></strong></div>
+      <span class="secure">🔒 <span data-t="secure">Private and secure</span></span>
     </div>
 
     <div class="card" id="card">
@@ -217,6 +221,7 @@
   var TEXT = {
     en: {
       requested_by: "Supplier check requested by",
+      secure: "Private and secure",
       loading: "Loading…",
       title: "Quick supplier check",
       title_fix: "Please update a few answers",
@@ -260,6 +265,7 @@
     },
     pt: {
       requested_by: "Verificação de fornecedor pedida por",
+      secure: "Privado e seguro",
       loading: "Carregando…",
       title: "Verificação rápida de fornecedor",
       title_fix: "Atualize algumas respostas",
@@ -366,7 +372,6 @@
   function render() {
     var buyer = data.buyer_company;
     $("buyer").textContent = buyer;
-    $("badge").textContent = (buyer.trim()[0] || "S").toUpperCase();
     $("privacy").lastChild.textContent = fill(t("privacy"), { buyer: buyer });
     show("who", true);
     show("loading", false);
@@ -387,7 +392,13 @@
     });
     if (steps.indexOf(step) === -1) step = steps[0];
     document.querySelectorAll("[data-field]").forEach(function (el) {
-      el.classList.toggle("hidden", !editable(el.getAttribute("data-field")));
+      var field = el.getAttribute("data-field");
+      el.classList.toggle("hidden", !editable(field));
+      // "(optional)" / "(if any)" only on answers that may stay empty:
+      // an answer the company asked for must be filled in.
+      el.querySelectorAll("label em").forEach(function (em) {
+        em.classList.toggle("hidden", data.optional.indexOf(field) === -1);
+      });
     });
     document.querySelectorAll("[data-step]").forEach(function (el) {
       el.classList.toggle("hidden", Number(el.getAttribute("data-step")) !== step);

@@ -11,12 +11,15 @@
 //!   sale;
 //! - documents the vendor uploads (company registration, bank letter):
 //!   read with Claude (ANTHROPIC_API_KEY, already used by scans) and
-//!   compared with the answers.
+//!   compared with the answers;
+//! - bank details changed since the vendor's earlier answers, and an
+//!   account number from an invoice against the one the vendor gave.
 
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
 use crate::services::sources::databases::sanctions;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -1009,9 +1012,192 @@ pub fn document_cards(
     }
 }
 
+// ───────────────────────── bank details changed ─────────────────────────
+
+/// The last 4 letters or digits of an account ("…3000" in a message).
+pub fn account_end(account: &str) -> String {
+    let clean = clean_account(account);
+    let skip = clean.chars().count().saturating_sub(4);
+    clean.chars().skip(skip).collect()
+}
+
+fn answer<'a>(answers: &'a BTreeMap<String, String>, field: &str) -> Option<&'a str> {
+    answers
+        .get(field)
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+}
+
+/// What changed in the bank details between the vendor's earlier answers
+/// and the new ones: the account name, the account number and the bank
+/// code. A detail given before and now different (or gone) counts; one
+/// given for the first time does not. Empty: nothing changed.
+pub fn bank_changes(
+    before: &BTreeMap<String, String>,
+    now: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut changes = Vec::new();
+    if let Some(old) = answer(before, "bank_holder") {
+        match answer(now, "bank_holder") {
+            Some(new) if names_match(old, new) => {}
+            new => changes.push(format!(
+                "the account name (\"{old}\" to \"{}\")",
+                new.unwrap_or("none")
+            )),
+        }
+    }
+    if let Some(old) = answer(before, "bank_account") {
+        match answer(now, "bank_account") {
+            Some(new) if clean_account(old) == clean_account(new) => {}
+            Some(new) => changes.push(format!(
+                "the account number (ending {} to ending {})",
+                account_end(old),
+                account_end(new)
+            )),
+            None => changes.push(format!(
+                "the account number (ending {} removed)",
+                account_end(old)
+            )),
+        }
+    }
+    if let Some(old) = answer(before, "bank_code") {
+        match answer(now, "bank_code") {
+            Some(new) if clean_account(old) == clean_account(new) => {}
+            new => changes.push(format!(
+                "the bank code ({} to {})",
+                clean_account(old),
+                new.map(clean_account).unwrap_or_else(|| "none".to_string())
+            )),
+        }
+    }
+    changes
+}
+
+/// The red "Bank details changed" card (None when nothing changed).
+/// `since`: the date of the earlier answers.
+pub fn bank_change_card(changes: &[String], since: Option<&str>) -> Option<VendorCard> {
+    if changes.is_empty() {
+        return None;
+    }
+    let when = since
+        .map(|d| format!("Compared with the answers sent on {d}, the vendor changed"))
+        .unwrap_or_else(|| "Compared with the earlier answers, the vendor changed".to_string());
+    Some(card(
+        "bank_changed",
+        "Bank details changed",
+        "Changed",
+        "bad",
+        format!(
+            "{when} {}. Changed bank details are a classic scam. Before you pay, ask your own bank who holds the new account, and call the vendor on a number you already had, not one in their message.",
+            changes.join("; ")
+        ),
+    ))
+}
+
+/// An account number the buyer got (on an invoice, in an email) against
+/// the one the vendor gave in the form (`on_file`) and the ones it gave
+/// before (`earlier`: account, the date those answers were sent).
+/// "result": "same", "old" (an account the vendor gave before, not now),
+/// "different", or "none_on_file" (the vendor gave no account number).
+pub fn account_verdict(
+    typed: &str,
+    on_file: Option<&str>,
+    earlier: &[(String, Option<String>)],
+) -> Value {
+    let typed = clean_account(typed);
+    let on_file = on_file.map(clean_account).filter(|a| !a.is_empty());
+    let old = earlier
+        .iter()
+        .rev()
+        .find(|(account, _)| same_number(&typed, account));
+    let result = match &on_file {
+        None => "none_on_file",
+        Some(f) if same_number(&typed, f) => "same",
+        Some(_) if old.is_some() => "old",
+        Some(_) => "different",
+    };
+    json!({
+        "result": result,
+        "on_file_end": on_file.as_deref().map(account_end),
+        "old_given_on": if result == "old" { old.and_then(|(_, d)| d.clone()) } else { None },
+        // Only for an IBAN: are its check digits right?
+        "valid_iban": if looks_like_iban(&typed) { Some(iban_is_valid(&typed)) } else { None },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn answers(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn bank_changes_are_found() {
+        let before = answers(&[
+            ("bank_holder", "Acme Comércio Ltda"),
+            ("bank_account", "DE89 3704 0044 0532 0130 00"),
+            ("bank_code", "COBADEFFXXX"),
+        ]);
+        // The same details, written another way: no change.
+        let same = answers(&[
+            ("bank_holder", "ACME COMERCIO LTDA"),
+            ("bank_account", "DE89370400440532013000"),
+            ("bank_code", "cobadeffxxx"),
+        ]);
+        assert!(bank_changes(&before, &same).is_empty());
+        assert!(bank_change_card(&[], Some("2026-11-20")).is_none());
+
+        let new = answers(&[
+            ("bank_holder", "Carlos Pereira"),
+            ("bank_account", "GB82 WEST 1234 5698 7654 32"),
+            ("bank_code", "COBADEFFXXX"),
+        ]);
+        let changes = bank_changes(&before, &new);
+        assert_eq!(changes.len(), 2);
+        assert!(changes[0].contains("Carlos Pereira"));
+        assert!(changes[1].contains("ending 3000 to ending 5432"));
+        let c = bank_change_card(&changes, Some("2026-11-20")).unwrap();
+        assert_eq!((c.key.as_str(), c.kind.as_str()), ("bank_changed", "bad"));
+        assert!(c.detail.contains("2026-11-20"));
+
+        // Given for the first time: not a change.
+        let first = answers(&[("bank_holder", "Acme Comércio Ltda")]);
+        assert!(bank_changes(&first, &before).is_empty());
+        // Removed: a change.
+        assert_eq!(bank_changes(&before, &first).len(), 2);
+    }
+
+    #[test]
+    fn an_invoice_account_is_compared_with_the_form() {
+        let earlier = vec![(
+            "DE89370400440532013000".to_string(),
+            Some("2026-11-12".to_string()),
+        )];
+        let now = "GB82WEST12345698765432";
+        let v = account_verdict("GB82 WEST 1234 5698 7654 32", Some(now), &earlier);
+        assert_eq!(v["result"], "same");
+        assert_eq!(v["on_file_end"], "5432");
+        assert_eq!(v["valid_iban"], true);
+        let v = account_verdict("DE89 3704 0044 0532 0130 00", Some(now), &earlier);
+        assert_eq!(v["result"], "old");
+        assert_eq!(v["old_given_on"], "2026-11-12");
+        let v = account_verdict("DE89370400440532013001", Some(now), &earlier);
+        assert_eq!(v["result"], "different");
+        assert_eq!(v["valid_iban"], false);
+        // A plain account number: no IBAN check.
+        let v = account_verdict("000123456789", Some("000123456789"), &[]);
+        assert_eq!(v["result"], "same");
+        assert!(v["valid_iban"].is_null());
+        assert_eq!(
+            account_verdict("000123456789", None, &[])["result"],
+            "none_on_file"
+        );
+    }
 
     #[test]
     fn iban_check_digits() {

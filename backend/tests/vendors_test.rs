@@ -16,11 +16,11 @@ use backend::services::features::history::get_user_reports;
 use backend::services::features::team::invite;
 use backend::services::features::team_history::HistoryWho;
 use backend::services::features::vendors::{
-    AskRequest, DecisionRequest, EMAILS_PER_ADDRESS_PER_DAY, InviteRequest, NewVendor,
-    ReportRequest, VendorError, ask_vendor, cancel_vendor, confirm_email_code, decide,
-    download_document, hash_code, hash_token, invite_vendors, may_email_vendor, new_vendor_link,
-    open_form, report_vendor, run_check, run_vendor_jobs, save_draft, submit_form, upload_document,
-    vendor_detail, vendor_list, watch_vendor,
+    AccountCheckRequest, AskRequest, DecisionRequest, EMAILS_PER_ADDRESS_PER_DAY, InviteRequest,
+    NewVendor, ReportRequest, VendorError, ask_vendor, cancel_vendor, check_account,
+    confirm_email_code, decide, download_document, hash_code, hash_token, invite_vendors,
+    may_email_vendor, new_vendor_link, open_form, report_vendor, run_check, run_vendor_jobs,
+    save_draft, submit_form, upload_document, vendor_detail, vendor_list, watch_vendor,
 };
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -248,11 +248,31 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
         json!(["bank_holder", "bank_account", "bank_code"])
     );
     assert_eq!(form["ask_note"], "Use the company account");
+    // Every answer asked for must be filled in, even a normally optional
+    // one (the bank account number and code).
+    assert_eq!(
+        open_form(&pool, &fix).await.unwrap()["optional"],
+        json!(["website", "address"])
+    );
+    assert!(matches!(
+        submit_form(
+            &pool,
+            &fix,
+            &json!({"bank_holder": "Vendortest Comercio LTDA"})
+        )
+        .await,
+        Err(VendorError::BadInput("answers_missing"))
+    ));
     // Other answers can't be changed.
     submit_form(
         &pool,
         &fix,
-        &json!({"bank_holder": "Vendortest Comercio LTDA", "company_name": "Someone Else"}),
+        &json!({
+            "bank_holder": "Vendortest Comercio LTDA",
+            "bank_account": "DE89 3704 0044 0532 0130 00",
+            "bank_code": "COBADEFFXXX",
+            "company_name": "Someone Else",
+        }),
     )
     .await
     .unwrap();
@@ -264,6 +284,29 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
     let cards = detail["result"]["cards"].as_array().unwrap();
     let bank = cards.iter().find(|c| c["key"] == "bank_name").unwrap();
     assert_eq!(bank["type"], "good");
+    // The account name changed since the first answers: a red card.
+    let changed = cards.iter().find(|c| c["key"] == "bank_changed").unwrap();
+    assert_eq!(changed["type"], "bad");
+    assert!(
+        changed["detail"]
+            .as_str()
+            .unwrap()
+            .contains("Carlos Pereira")
+    );
+    // An invoice's account against the one now in the form.
+    let check = |account: &str| AccountCheckRequest {
+        account: account.into(),
+    };
+    assert_eq!(
+        check_account(&pool, owner.id, id, check("DE89 3704 0044 0532 0130 00"))
+            .await
+            .unwrap()["result"],
+        "same"
+    );
+    assert!(matches!(
+        check_account(&pool, owner.id, id, check("123")).await,
+        Err(VendorError::BadInput("account_too_short"))
+    ));
 
     decide(
         &pool,
@@ -560,6 +603,28 @@ async fn report_files_and_a_shared_bank_account() {
             .contains("Vendortest Alpha")
     );
     assert_eq!(find("bank_account")["value"], "Account abroad");
+    // First answers: no "bank details changed".
+    assert!(cards.iter().all(|c| c["key"] != "bank_changed"));
+    // An invoice's account against the one in the form.
+    let check = |account: &str| AccountCheckRequest {
+        account: account.into(),
+    };
+    let same = check_account(&pool, owner.id, ids[1], check("de89370400440532013000"))
+        .await
+        .unwrap();
+    assert_eq!(same["result"], "same");
+    assert_eq!(same["holder"], "Vendortest Beta Ltda");
+    assert_eq!(
+        check_account(
+            &pool,
+            owner.id,
+            ids[1],
+            check("GB82 WEST 1234 5698 7654 32")
+        )
+        .await
+        .unwrap()["result"],
+        "different"
+    );
     assert_eq!(find("phone_country")["type"], "good");
     // Different emails: no "email used for another company".
     assert_eq!(find("same_email")["type"], "good");

@@ -104,7 +104,8 @@ describe("vendors page", () => {
     expect(document.querySelector('[data-vendor-decide="approve"]')).not.toBeNull();
     expect(document.querySelector('[data-vendor-decide="reject"]')).not.toBeNull();
     expect(document.querySelector("[data-vendor-ask-open]")).not.toBeNull();
-    expect(document.querySelector("[data-vendor-bank]")).not.toBeNull();
+    // New bank details are asked through "Ask for more info".
+    expect(document.querySelector("[data-vendor-bank]")).toBeNull();
     expect(document.querySelector("[data-vendor-watch]")).not.toBeNull();
     expect(document.querySelector("[data-vendor-cancel]")).toBeNull();
   });
@@ -143,6 +144,38 @@ describe("vendors page", () => {
     expect(text).toContain("A video call proves nothing");
     // A vendor is paid directly: no platform step.
     expect(text).not.toContain("Keep everything on the platform");
+  });
+
+  it("has 'Check an account before you pay' once there is a result", () => {
+    show(global("buildVendorDetail")(detail()));
+    expect(document.getElementById("vendor-account-input")).not.toBeNull();
+    expect(document.querySelector("[data-vendor-account-check]")?.textContent).toBe("Check");
+    // Not before the vendor sent the form.
+    show(global("buildVendorDetail")(detail({ status: "opened", result: null })));
+    expect(document.getElementById("vendor-account-check")).toBeNull();
+    // Not on the Free plan.
+    show(global("buildVendorDetail")(detail({ full_result: false })));
+    expect(document.getElementById("vendor-account-check")).toBeNull();
+  });
+
+  it("says plainly whether an invoice's account is the vendor's", () => {
+    const res = (v: any) => show(global("vendorAccountResult")({ on_file_end: "3000", old_given_on: null, valid_iban: null, holder: "Northfield Metals", ...v }));
+    expect(res({ result: "same" })).toContain("Same account as the one this vendor gave");
+    expect(res({ result: "same" })).toContain("Ending 3000");
+    expect(res({ result: "different" })).toContain("This is NOT the account this vendor gave you");
+    expect(res({ result: "different" })).toContain("Don't pay.");
+    expect(res({ result: "old", old_given_on: "2026-11-12" })).toContain("OLD account");
+    expect(res({ result: "old", old_given_on: "2026-11-12" })).toContain("2026-11-12");
+    expect(res({ result: "none_on_file", on_file_end: null })).toContain("gave no account number");
+    expect(res({ result: "different", valid_iban: false })).toContain("check digits are wrong");
+  });
+
+  it("names the 'Bank details changed' card", () => {
+    const d = detail();
+    (d as any).result.cards.unshift({ key: "bank_changed", label: "Bank details changed", value: "Changed", type: "bad", detail: "Changed the account name." });
+    const text = show(global("buildVendorDetail")(d));
+    expect(text).toContain("Bank details changed");
+    expect(text).toContain("Changed the account name.");
   });
 
   it("has Report as scam, and shows Reported once sent", () => {
@@ -190,14 +223,15 @@ describe("vendors page", () => {
     // Approve, Reject, Ask for more info: one row in "Your decision".
     const row = document.querySelector("#vendor-decision [data-vendor-actions]");
     expect(Array.from(row?.children || []).map((el) => el.textContent)).toEqual(["Approve", "Reject", "Ask for more info"]);
-    expect(document.querySelector("#vendor-decision [data-vendor-bank]")?.textContent).toBe("New link");
+    expect(document.querySelector("#vendor-decision [data-vendor-bank]")).toBeNull();
     expect(document.querySelector("[data-vendor-cancel]")).toBeNull();
     expect(document.querySelector("[data-vendor-remind]")).toBeNull();
 
     // After a new link: the link's buttons are in their own box.
     show(global("buildVendorDetail")(detail({ status: "more_info", ask_fields: ["bank_holder"] })));
     const names = Array.from(document.querySelectorAll("[data-vendor-actions] > *")).map((el) => el.textContent);
-    expect(names).toEqual(["Ask for more info", "Send a reminder", "New link", "Cancel the link"]);
+    // Only Cancel link and Close: a new link comes from "Ask for more info".
+    expect(names).toEqual(["Ask for more info", "Cancel link", "Close"]);
     expect(document.querySelector("[data-vendor-decide]")).toBeNull();
   });
 
@@ -295,9 +329,17 @@ describe("vendors page", () => {
     expect(document.body.textContent).toContain("You");
   });
 
-  it("the Ask for more info box has Cancel", () => {
+  it("the Ask for more info box has Cancel, every answer and 'All answers'", () => {
     show(global("buildVendorDetail")(detail()));
     expect(document.querySelector("#vendor-ask [data-vendor-ask-close]")?.textContent).toBe("Cancel");
+    // All 10 answers, bank ones included, and one box to tick them all.
+    const fields = Array.from(document.querySelectorAll("#vendor-ask [data-ask-field]")).map((el) => el.getAttribute("data-ask-field"));
+    expect(fields).toEqual([
+      "company_name", "country", "company_number", "email", "phone",
+      "website", "address", "bank_holder", "bank_account", "bank_code",
+    ]);
+    expect(document.querySelector("#vendor-ask [data-ask-all]")).not.toBeNull();
+    expect(document.getElementById("vendor-ask")?.textContent).toContain("must fill in every answer you tick");
     expect(document.querySelector("#vendor-report [data-vendor-report-close]")).not.toBeNull();
   });
 
@@ -376,12 +418,40 @@ describe("vendors page", () => {
     global("filterVendorRows")();
   });
 
-  it("an open invite has Remind, New link and Cancel, and no decision", () => {
-    show(global("buildVendorDetail")(detail({ status: "opened", result: null, risk_level: null })));
-    expect(document.querySelector("[data-vendor-remind]")).not.toBeNull();
-    expect(document.querySelector("[data-vendor-link]")).not.toBeNull();
-    expect(document.querySelector("[data-vendor-cancel]")).not.toBeNull();
+  it("an open invite has Cancel link and Close only, and no decision", () => {
+    localStorage.clear();
+    const open = detail({ status: "opened", result: null, risk_level: null });
+    show(global("buildVendorDetail")(open));
+    expect(document.querySelector("[data-vendor-remind]")).toBeNull();
+    expect(document.querySelector("[data-vendor-link]")).toBeNull();
+    expect(document.querySelector("[data-vendor-cancel]")?.textContent).toBe("Cancel link");
+    expect(document.querySelector("[data-vendor-link-close]")?.textContent).toBe("Close");
     expect(document.querySelector("[data-vendor-decide]")).toBeNull();
+    // Close: the box becomes one line with "Show" (the link keeps
+    // working), also after a reload; Cancel link is one click away.
+    const key = (document.querySelector("[data-vendor-link-close]") as HTMLElement).dataset.vendorLinkClose;
+    global("closeLinkBox")(key);
+    expect(document.querySelector("[data-vendor-cancel]")).toBeNull();
+    expect(document.getElementById("vendor-link")?.textContent).toContain("open until 2026-11-24");
+    expect(document.querySelector("[data-vendor-link-show]")?.textContent).toBe("Show");
+    show(global("buildVendorDetail")(open));
+    expect(document.querySelector("[data-vendor-link-show]")).not.toBeNull();
+    // "Show" opens it again.
+    global("showLinkBox")(key);
+    show(global("buildVendorDetail")(open));
+    expect(document.querySelector("[data-vendor-cancel]")).not.toBeNull();
+    localStorage.clear();
+  });
+
+  it("a new link sits in the Form link box: Copy link, Cancel link, Close", () => {
+    localStorage.clear();
+    global("rememberVendorLink")("11111111-1111-1111-1111-111111111111", "https://safely.sh/v/abc");
+    show(global("buildVendorDetail")(detail({ status: "more_info", ask_fields: ["bank_holder"] })));
+    const box = document.getElementById("vendor-link")!;
+    expect(box.textContent).toContain("https://safely.sh/v/abc");
+    const names = Array.from(box.querySelectorAll("[data-vendor-actions] > *")).map((el) => el.textContent);
+    expect(names).toEqual(["Copy link", "Cancel link", "Close"]);
+    expect(box.querySelector('a[href^="https://wa.me"]')).toBeNull();
   });
 
   it("waiting for scans offers to run the check", () => {

@@ -29,6 +29,11 @@
 //! 4. After the result: Approve, Reject, Ask for more info (a link that
 //!    only opens the answers to fix), a new link for bank detail
 //!    changes, and Watch (watch.rs checks the vendor again later).
+//! 5. Bank details: when the vendor's new answers change the account
+//!    name, number or bank code, a red "Bank details changed" card and an
+//!    email to the whole team. "Check an account before you pay"
+//!    (check_account) compares an account from an invoice with the one
+//!    the vendor gave.
 //!
 //! Team and Enterprise plans only. A team shares one list (the plan
 //! owner's account, plan_holder). Each vendor counts as one scan of the
@@ -53,9 +58,10 @@ use crate::services::features::osint::{
 use crate::services::features::team::{clean_invite_email, plan_holder};
 use crate::services::features::team_history::{HistoryWho, history_choices};
 use crate::services::features::vendor_checks::{
-    DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, address_cards, bank_cards, clean_account,
-    company_number_card, document_cards, document_type, fetch_home_page, map_search,
-    other_company_pages, phone_country_card, read_document, website_card,
+    DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict, address_cards,
+    bank_cards, bank_change_card, bank_changes, clean_account, company_number_card, document_cards,
+    document_type, fetch_home_page, map_search, other_company_pages, phone_country_card,
+    read_document, website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::shared::standards::database_card_enabled;
@@ -83,7 +89,7 @@ pub const CODE_TRIES: i32 = 5;
 pub const CODE_WAIT_SECONDS: i64 = 60;
 /// Invite, reminder and "please fix" emails to one address, per day,
 /// from all Safely customers together.
-pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 3;
+pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 5;
 /// The longest answer kept.
 const ANSWER_MAX: usize = 200;
 
@@ -1463,7 +1469,9 @@ pub struct AskRequest {
     pub fields: Vec<String>,
     /// A short note shown on the form and in the email.
     pub note: Option<String>,
-    /// "more_info" (default) or "bank_change".
+    /// "more_info" (default) or "bank_change" (the 3 bank answers; the
+    /// dashboard now asks for them through "more_info" with the bank
+    /// answers ticked).
     pub reason: Option<String>,
 }
 
@@ -1753,6 +1761,22 @@ fn editable(row: &CheckRow) -> Vec<String> {
     }
 }
 
+/// The answers the vendor may leave empty now. When the buyer asked for
+/// some answers ("Ask for more info"), every one of those must be filled
+/// in, even one that is normally optional (website, bank account...).
+fn optional_now(row: &CheckRow) -> Vec<&'static str> {
+    let asked = if row.status == "more_info" {
+        fields_from(&row.ask_fields)
+    } else {
+        Vec::new()
+    };
+    OPTIONAL_FIELDS
+        .iter()
+        .filter(|f| !asked.iter().any(|a| a == *f))
+        .copied()
+        .collect()
+}
+
 /// What the form page needs. Never the result, never the buyer's notes
 /// about the vendor.
 pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, VendorError> {
@@ -1786,7 +1810,7 @@ pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, Vend
         "language": row.language,
         "done": done,
         "fields": FIELDS,
-        "optional": OPTIONAL_FIELDS,
+        "optional": optional_now(&row),
         "editable": if done { Vec::new() } else { editable(&row) },
         "ask_note": if row.status == "more_info" { row.ask_note.clone() } else { None },
         "answers": if done { BTreeMap::new() } else { answers.clone() },
@@ -1934,6 +1958,15 @@ pub async fn submit_form(
     }
     let (merged, email_ok) = merge_answers(&row, answers);
     if !missing_fields(&merged).is_empty() {
+        return Err(VendorError::BadInput("answers_missing"));
+    }
+    // Every answer the buyer asked for must be filled in.
+    let may_skip = optional_now(&row);
+    if OPTIONAL_FIELDS
+        .iter()
+        .filter(|f| !may_skip.contains(f))
+        .any(|f| merged.get(*f).is_none_or(|v| v.trim().is_empty()))
+    {
         return Err(VendorError::BadInput("answers_missing"));
     }
     if !email_ok {
@@ -2950,7 +2983,17 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
     }
     let known: Known = serde_json::from_value(row.known.clone()).unwrap_or_default();
     let answers = answers_from(&row.answers);
-    let found = build_result(pool, id, &known, &answers, row.email_confirmed.as_deref()).await;
+    let mut found = build_result(pool, id, &known, &answers, row.email_confirmed.as_deref()).await;
+    // The bank details against the vendor's answers before this change.
+    let changes = bank_changes_since_last(&row, &answers);
+    let last_sent = row
+        .previous
+        .as_array()
+        .and_then(|p| p.last())
+        .and_then(|p| p["sent_on"].as_str());
+    if let Some(changed) = bank_change_card(&changes, last_sent) {
+        found.cards.insert(0, changed);
+    }
     let (points, level) = score(&found.cards, &found.records);
     let result = json!({
         "cards": found.cards,
@@ -2972,10 +3015,100 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
     .execute(pool)
     .await;
     match saved {
+        // Changed bank details: the whole team is told (it says the
+        // result is ready too); otherwise the person who invited.
+        Ok(done) if done.rows_affected() > 0 && !changes.is_empty() => {
+            email_team_bank_change(pool, &row, &changes).await
+        }
         Ok(done) if done.rows_affected() > 0 => email_buyer(pool, &row, Some(level)).await,
         Ok(_) => {}
         Err(e) => eprintln!("Safely: could not save a vendor check: {e}"),
     }
+}
+
+/// What changed in the bank details since the vendor's last earlier
+/// answers (empty: nothing, or no earlier answers).
+fn bank_changes_since_last(row: &CheckRow, answers: &BTreeMap<String, String>) -> Vec<String> {
+    row.previous
+        .as_array()
+        .and_then(|p| p.last())
+        .map(|p| bank_changes(&answers_from(&p["answers"]), answers))
+        .unwrap_or_default()
+}
+
+/// The emails of everyone in the team: the plan owner and the members
+/// who have a Safely account.
+async fn team_emails(pool: &Pool<Postgres>, owner: Uuid) -> Vec<String> {
+    query_scalar(
+        "SELECT email FROM users WHERE id = $1
+         UNION
+         SELECT u.email FROM team_members t JOIN users u ON lower(u.email) = lower(t.email)
+         WHERE t.owner_id = $1",
+    )
+    .bind(owner)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default()
+}
+
+/// Tells the whole team that a vendor changed its bank details.
+async fn email_team_bank_change(pool: &Pool<Postgres>, row: &CheckRow, changes: &[String]) {
+    let base = std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "https://safely.sh".to_string());
+    let open = format!("{}/vendors/{}", base.trim_end_matches('/'), row.id);
+    let name = answers_from(&row.answers)
+        .get("company_name")
+        .cloned()
+        .unwrap_or(row.vendor_name.clone());
+    let text = bank_changed_text(&name, changes, &open);
+    for email in team_emails(pool, row.team_owner_id).await {
+        if let Err(e) = send_vendor_email(&email, &text, None).await {
+            eprintln!("Safely: could not send a bank change email: {e:?}");
+        }
+    }
+}
+
+/// "Check an account before you pay": the account number the buyer got
+/// (on an invoice, in an email).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AccountCheckRequest {
+    pub account: String,
+}
+
+/// Compares an account number from an invoice or an email with the one
+/// the vendor gave in the form, and the ones it gave before. Team and
+/// Enterprise only; no scan is used and nothing is saved.
+pub async fn check_account(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    id: Uuid,
+    req: AccountCheckRequest,
+) -> Result<Value, VendorError> {
+    let row = load_for_team(pool, viewer, id).await?;
+    if clean_account(&req.account).len() < 6 {
+        return Err(VendorError::BadInput("account_too_short"));
+    }
+    let answers = answers_from(&row.answers);
+    let earlier: Vec<(String, Option<String>)> = row
+        .previous
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|p| {
+                    answers_from(&p["answers"])
+                        .get("bank_account")
+                        .map(|a| (a.clone(), p["sent_on"].as_str().map(str::to_string)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut verdict = account_verdict(
+        &req.account,
+        answers.get("bank_account").map(String::as_str),
+        &earlier,
+    );
+    verdict["holder"] = json!(answers.get("bank_holder"));
+    Ok(verdict)
 }
 
 /// Emails the person who invited: the result is ready (Some(level)), or
@@ -3322,6 +3455,28 @@ pub fn ready_text(vendor: &str, level: Option<&str>, open: &str) -> VendorEmailT
         button_url: open.to_string(),
         small_note: "Only your team can see this result. The vendor can't.".to_string(),
         footer_note: "You get this email because you invited this vendor on Safely.".to_string(),
+    }
+}
+
+/// The team's email when a vendor changed its bank details.
+pub fn bank_changed_text(vendor: &str, changes: &[String], open: &str) -> VendorEmailText {
+    let lines = vec![
+        format!("{vendor} sent new answers in the supplier form, and its bank details changed."),
+        format!("What changed: {}.", changes.join("; ")),
+        "Changed bank details are a classic scam. Before your next payment, ask your own bank who holds the new account, and call the vendor on a number you already had, not one in their message.".to_string(),
+    ];
+    VendorEmailText {
+        preheader: lines[0].clone(),
+        subject: format!("Bank details changed: {vendor}"),
+        title: "Bank details changed".to_string(),
+        subtitle: vendor.to_string(),
+        lines,
+        code: String::new(),
+        button_text: "See the vendor".to_string(),
+        button_url: open.to_string(),
+        small_note: "Everyone in your team gets this email.".to_string(),
+        footer_note: "You get this email because your team checks this vendor on Safely."
+            .to_string(),
     }
 }
 
