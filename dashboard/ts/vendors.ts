@@ -102,6 +102,8 @@ const VENDOR_FIELDS: [string, string, string][] = [
   ["company_name", "dash.vendors.field.company_name", "Company name"],
   ["country", "dash.vendors.field.country", "Country"],
   ["company_number", "dash.vendors.field.company_number", "Company number"],
+  ["founded_year", "dash.vendors.field.founded_year", "Year founded"],
+  ["employees", "dash.vendors.field.employees", "Number of employees"],
   ["email", "dash.vendors.field.email", "Work email"],
   ["phone", "dash.vendors.field.phone", "Phone"],
   ["website", "dash.vendors.field.website", "Website"],
@@ -141,6 +143,7 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   company_number: ["dash.vendors.card.company_number", "Company number"],
   no_website_free_email: ["dash.vendors.card.no_website_free_email", "No website and a free email"],
   bank_changed: ["dash.vendors.card.bank_changed", "Bank details changed"],
+  age_size: ["dash.vendors.card.age_size", "Company age and size"],
 };
 
 // The kinds of file a vendor can upload (backend vendor_checks.rs).
@@ -345,18 +348,14 @@ interface InvitedRow {
   already?: boolean;
 }
 
-// What the invite did: new links (Copy / WhatsApp), vendors already
+// What the invite did: new links (Copy link), vendors already
 // invited (Open), and emails Safely did not send because the address
 // got too many today.
-function buildInviteResult(invited: InvitedRow[], vendors: { email: string; phone?: string }[]): string {
+function buildInviteResult(invited: InvitedRow[], _vendors: { email: string; phone?: string }[]): string {
   const fresh = invited.filter((i) => !i.already && i.link);
   const already = invited.filter((i) => i.already);
   const limited = fresh.filter((i) => i.email_limited);
   const sent = fresh.filter((i) => i.email_sent).length;
-  const phoneOf = (email: string) => {
-    const v = vendors.find((x) => (x.email || "").trim().toLowerCase() === email);
-    return v ? v.phone : undefined;
-  };
   let html = "";
   if (fresh.length) {
     html +=
@@ -369,7 +368,7 @@ function buildInviteResult(invited: InvitedRow[], vendors: { email: string; phon
       '</div><p class="text-[12px] text-muted mb-2">' +
       vEsc(t("dash.vendors.links_once", "Copy the links now if you want to send them yourself: they are shown only once.")) +
       "</p>" +
-      fresh.map((i) => vendorLinkBox(i.name, i.link as string, phoneOf(i.email))).join("");
+      fresh.map((i) => vendorLinkBox(i.name, i.link as string)).join("");
   }
   if (limited.length) {
     html +=
@@ -377,7 +376,7 @@ function buildInviteResult(invited: InvitedRow[], vendors: { email: string; phon
       vEsc(
         t(
           "dash.vendors.email_limited",
-          "Not emailed to {list}: this address already got the most Safely emails for today. Send the link yourself (Copy or WhatsApp).",
+          "Not emailed to {list}: this address already got the most Safely emails for today. Copy the link and send it yourself.",
         ).replace("{list}", limited.map((i) => i.email).join(", ")),
       ) +
       "</div>";
@@ -414,15 +413,8 @@ function buildInviteResult(invited: InvitedRow[], vendors: { email: string; phon
   return html;
 }
 
-// A link to copy, and (after inviting) to send on WhatsApp. On a
-// vendor's page the email already went out, so only Copy link shows.
-function vendorLinkBox(name: string, link: string, phone?: string | null, whatsapp = true): string {
-  const text = t("dash.vendors.whatsapp_text", "Hi! Please fill in this short supplier form for us: {link}").replace(
-    "{link}",
-    link,
-  );
-  const digits = (phone || "").replace(/\D/g, "");
-  const wa = "https://wa.me/" + digits + "?text=" + encodeURIComponent(text);
+// A new link and a button to copy it.
+function vendorLinkBox(name: string, link: string): string {
   return (
     '<div class="flex flex-wrap items-center gap-2 py-2 border-b border-line last:border-0">' +
     '<span class="text-[12.5px] font-semibold min-w-[140px]">' +
@@ -436,9 +428,6 @@ function vendorLinkBox(name: string, link: string, phone?: string | null, whatsa
     '">' +
     vEsc(t("dash.vendors.copy", "Copy link")) +
     "</button>" +
-    (whatsapp
-      ? '<a target="_blank" rel="noopener" href="' + vEsc(wa) + '" class="' + V_BTN + '">WhatsApp</a>'
-      : "") +
     "</div>"
   );
 }
@@ -1252,6 +1241,10 @@ function vendorFacts(d: VendorDetail): string {
   const facts: string[] = [];
   const number = answer("company_number");
   if (number) facts.push(fact(t("dash.vendors.field.company_number", "Company number"), number));
+  const founded = answer("founded_year");
+  if (founded) facts.push(fact(t("dash.vendors.field.founded_year", "Year founded"), founded));
+  const employees = answer("employees");
+  if (employees) facts.push(fact(t("dash.vendors.field.employees", "Number of employees"), employees));
   facts.push(fact(t("dash.detail.reports_on_safely", "Reports on Safely"), String(d.report_count || 0)));
   const email = answer("email") || d.vendor_email;
   facts.push(

@@ -28,6 +28,7 @@ use crate::{
             risk_factors::{
                 NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
             },
+            signals::{age_size_mismatch, age_size_sentence, founding_year_in},
         },
         shared::{claude::send_with_photo_fallback, standards},
         sources::databases::{OUTSIDE_RECORDS, SellerFacts, check_outside_records},
@@ -489,6 +490,54 @@ fn soften_policies_for_supplier_site(signals: &mut [Signal]) {
     }
 }
 
+/// Case 1 (new but very large) and case 2 (old but tiny), from what the
+/// site says about itself: "Registration consistency" becomes a warning
+/// and says why. A company that says it is 3+ years old on a domain
+/// under a year old gets a sentence on "Website age" (not a warning on
+/// its own: real companies move to new domains).
+pub fn apply_age_size(
+    signals: &mut [Signal],
+    founding_year: &str,
+    staff: &str,
+    sales: &str,
+    domain_days: Option<i64>,
+) {
+    use chrono::Datelike;
+    let Some(founded) = founding_year_in(founding_year) else {
+        return;
+    };
+    let age_years = chrono::Utc::now().year() - founded;
+    if age_years < 0 {
+        return;
+    }
+    let staff = Some(staff.trim()).filter(|s| !s.is_empty());
+    let sales = Some(sales.trim()).filter(|s| !s.is_empty());
+    if let Some(kind) = age_size_mismatch(age_years, staff, sales)
+        && let Some(card) = signals
+            .iter_mut()
+            .find(|s| s.label == "Registration consistency")
+    {
+        let sentence = format!(
+            "The site says the company was founded in {founded}. {}",
+            age_size_sentence(kind, "It", founded, staff, sales)
+        );
+        card.signal_type = "caution".to_string();
+        card.value = "Not confirmed".to_string();
+        card.sub = format!("{} {}", card.sub.trim(), sentence)
+            .trim()
+            .to_string();
+    }
+    if age_years >= 3
+        && domain_days.is_some_and(|d| d < 365)
+        && let Some(card) = signals.iter_mut().find(|s| s.label == "Website age")
+    {
+        card.sub = format!(
+            "{} The site says the company was founded in {founded}, but this domain is less than a year old. Real companies do move to new domains - ask why, and check the founding date on its business licence.",
+            card.sub.trim()
+        );
+    }
+}
+
 /// Runs every website check on the pages the buyer's browser sent.
 pub async fn build_website_analysis(
     pool: &Pool<Postgres>,
@@ -539,6 +588,13 @@ pub async fn build_website_analysis(
     signals.push(email_card(domain, &emails, mx));
     signals.push(policies_card(&policies));
     signals.extend(ai::ai_cards(&analysis));
+    apply_age_size(
+        &mut signals,
+        &analysis.founding_year,
+        &analysis.employee_count,
+        &analysis.yearly_sales,
+        age.as_ref().ok().and_then(|a| a.age_days),
+    );
     soften_policies_for_supplier_site(&mut signals);
 
     let company_name = non_empty(&analysis.company_name);
@@ -740,6 +796,55 @@ mod tests {
         ];
         soften_policies_for_supplier_site(&mut shop);
         assert_eq!(shop[0].signal_type, "caution");
+    }
+
+    #[test]
+    fn old_but_tiny_and_new_but_large_sites_get_a_warning() {
+        use chrono::Datelike;
+        let year = chrono::Utc::now().year();
+        let sig = |label: &str, value: &str, kind: &str| Signal {
+            label: label.into(),
+            sub: "Looks consistent.".into(),
+            value: value.into(),
+            signal_type: kind.into(),
+            category: "company".into(),
+            check_type: String::new(),
+        };
+        let fresh = || {
+            vec![
+                sig("Registration consistency", "Confirmed", "good"),
+                sig("Website age", "3 months old", "caution"),
+            ]
+        };
+        // Case 2: since 12 years, a team of 3.
+        let mut s = fresh();
+        apply_age_size(
+            &mut s,
+            &(year - 12).to_string(),
+            "a team of 3",
+            "",
+            Some(90),
+        );
+        assert_eq!(s[0].signal_type, "caution");
+        assert_eq!(s[0].value, "Not confirmed");
+        assert!(s[0].sub.contains("founded 12 years ago"));
+        assert!(s[1].sub.contains("this domain is less than a year old"));
+        // Case 1: founded this year, 1000+ employees.
+        let mut s = fresh();
+        apply_age_size(&mut s, &year.to_string(), "1000+ employees", "", Some(90));
+        assert!(
+            s[0].sub
+                .contains("very large for a company founded this year")
+        );
+        assert!(!s[1].sub.contains("less than a year old"));
+        // Fits, or nothing stated: no change.
+        let mut s = fresh();
+        apply_age_size(&mut s, &(year - 12).to_string(), "200", "", Some(4000));
+        assert_eq!(s[0].signal_type, "good");
+        assert_eq!(s[1].sub, "Looks consistent.");
+        let mut s = fresh();
+        apply_age_size(&mut s, "", "3", "", Some(90));
+        assert_eq!(s[0].signal_type, "good");
     }
 
     #[test]

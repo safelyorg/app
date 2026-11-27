@@ -472,6 +472,158 @@ fn read_founding_year(text: &str) -> Option<i32> {
     None
 }
 
+/// How old and how big a company says it is, when the two do not fit.
+/// The same rule for marketplace scans, website checks and vendor
+/// checks. Each is a warning (yellow), not proof of a scam.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AgeSize {
+    /// Case 1: founded this year or last year, but says it has 500 or
+    /// more employees or US$10 million or more in yearly sales.
+    NewButLarge,
+    /// Case 2: founded 10 or more years ago, but says it has 5 or fewer
+    /// employees.
+    OldButTiny,
+}
+
+/// Case 1: a company this many years old or newer is "new".
+pub const NEW_COMPANY_YEARS: i32 = 1;
+/// Case 2: a company this many years old or older is "old".
+pub const OLD_COMPANY_YEARS: i32 = 10;
+/// Case 1: this many employees or more is "large".
+pub const LARGE_STAFF: u32 = 500;
+/// Case 1: this much yearly sales (US$) or more is "large".
+pub const LARGE_SALES_USD: f64 = 10_000_000.0;
+/// Case 2: this many employees or fewer is "tiny".
+pub const TINY_STAFF: u32 = 5;
+
+/// The year in a founding-year text ("2015", "Est. 2015", "Since 2015").
+pub fn founding_year_in(text: &str) -> Option<i32> {
+    read_founding_year(text.trim())
+}
+
+/// The lowest and highest number of employees a text gives: "12" ->
+/// (12, 12), "51-100 People" -> (51, 100), "Fewer than 5 People" ->
+/// (0, 5), "Above 1000 People" or "1000+" -> (1000, MAX).
+pub fn staff_range(text: &str) -> Option<(u32, u32)> {
+    let lower = text.to_lowercase().replace([',', '.'], "");
+    let numbers: Vec<u32> = lower
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .filter_map(|n| n.parse().ok())
+        .collect();
+    let first = *numbers.first()?;
+    let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+    if has(&["less than", "fewer than", "below", "under", "up to", "<"]) {
+        return Some((0, first));
+    }
+    if has(&["above", "over", "more than", "+", ">"]) {
+        return Some((first, u32::MAX));
+    }
+    match numbers.get(1) {
+        Some(&second) => Some((first.min(second), first.max(second))),
+        None => Some((first, first)),
+    }
+}
+
+/// Numbers with their size word ("10 Million", "100K", "2.5bn").
+static MONEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(\d[\d,]*(?:\.\d+)?)\s*(billion|million|thousand|bn|mn|b|m|k)?\b")
+        .expect("valid pattern")
+});
+
+/// The lowest yearly sales in US dollars a text gives: "US$10 Million -
+/// US$50 Million" -> 10 million, "Above US$100 Million" -> 100 million,
+/// "Below US$1 Million" -> 0. None when the text is not in US dollars.
+pub fn sales_floor_usd(text: &str) -> Option<f64> {
+    let lower = text.to_lowercase();
+    let dollars = lower.contains("us$")
+        || lower.contains("usd")
+        || lower.contains("us $")
+        || lower.trim_start().starts_with('$');
+    if !dollars {
+        return None;
+    }
+    if ["less than", "fewer than", "below", "under", "up to", "<"]
+        .iter()
+        .any(|w| lower.contains(w))
+    {
+        return Some(0.0);
+    }
+    let found: Vec<(f64, Option<String>)> = MONEY
+        .captures_iter(&lower)
+        .filter_map(|c| {
+            let n: f64 = c[1].replace(',', "").parse().ok()?;
+            Some((n, c.get(2).map(|u| u.as_str().to_string())))
+        })
+        .collect();
+    let (amount, unit) = found.first()?.clone();
+    // "US$ 0 - 100K": the size word after the last number counts for both.
+    let unit = unit.or_else(|| found.iter().find_map(|(_, u)| u.clone()));
+    let times = match unit.as_deref() {
+        Some("billion" | "bn" | "b") => 1_000_000_000.0,
+        Some("million" | "mn" | "m") => 1_000_000.0,
+        Some("thousand" | "k") => 1_000.0,
+        _ => 1.0,
+    };
+    Some(amount * times)
+}
+
+/// Case 1 or case 2, or None when the age and the size fit (or a figure
+/// is missing). `age_years`: this year minus the founding year.
+pub fn age_size_mismatch(
+    age_years: i32,
+    staff: Option<&str>,
+    sales: Option<&str>,
+) -> Option<AgeSize> {
+    let staff = staff.and_then(staff_range);
+    if (0..=NEW_COMPANY_YEARS).contains(&age_years) {
+        let big_staff = staff.is_some_and(|(low, _)| low >= LARGE_STAFF);
+        let big_sales = sales
+            .and_then(sales_floor_usd)
+            .is_some_and(|s| s >= LARGE_SALES_USD);
+        if big_staff || big_sales {
+            return Some(AgeSize::NewButLarge);
+        }
+    }
+    if age_years >= OLD_COMPANY_YEARS && staff.is_some_and(|(_, high)| high <= TINY_STAFF) {
+        return Some(AgeSize::OldButTiny);
+    }
+    None
+}
+
+/// The sentence for case 1 or case 2, the same on every card that
+/// shows it. `who`: "It" or "The vendor".
+pub fn age_size_sentence(
+    kind: AgeSize,
+    who: &str,
+    founded: i32,
+    staff: Option<&str>,
+    sales: Option<&str>,
+) -> String {
+    let age = Utc::now().year() - founded;
+    match kind {
+        AgeSize::NewButLarge => {
+            let big_staff = staff
+                .filter(|s| staff_range(s).is_some_and(|(low, _)| low >= LARGE_STAFF))
+                .map(|s| format!("its staff as \"{}\"", s.trim()));
+            let size = big_staff.unwrap_or_else(|| {
+                format!(
+                    "its yearly sales as \"{}\"",
+                    sales.unwrap_or_default().trim()
+                )
+            });
+            let when = if age <= 0 { "this year" } else { "last year" };
+            format!(
+                "{who} gives {size}, which is very large for a company founded {when}. Ask for its business licence to see the real founding date (a new branch of an older group can explain it)."
+            )
+        }
+        AgeSize::OldButTiny => format!(
+            "{who} gives its staff as \"{}\", which is very few people for a company founded {age} years ago. Scammers sometimes claim an old founding year to look trusted - check the date on its business licence or in the company register.",
+            staff.unwrap_or_default().trim()
+        ),
+    }
+}
+
 /// Checks how long ago this company claims to have been established -
 /// a genuinely new company is not inherently fraudulent, but it's a
 /// real, honest anomaly worth noting.
@@ -558,13 +710,25 @@ pub fn build_b2b_company_age_signal(supplier: &B2bSupplierProfile) -> Signal {
     // would just be counted from 1 January and mean nothing.
     let age_years = current_year - established_year;
     let value = company_age_from_year(age_years);
-    let signal_type = if age_years <= 1 { "caution" } else { "good" };
+    let mut signal_type = if age_years <= 1 { "caution" } else { "good" };
+    let mut sub = format!(
+        "This company states it was established in {}.",
+        established_year
+    );
+    // Case 1 (new but very large) and case 2 (old but tiny): a warning.
+    let staff = supplier.employee_count.as_deref();
+    let sales = supplier.sales_revenue.as_deref();
+    if let Some(kind) = age_size_mismatch(age_years, staff, sales) {
+        signal_type = "caution";
+        sub = format!(
+            "{} {}",
+            sub,
+            age_size_sentence(kind, "It", established_year, staff, sales)
+        );
+    }
     Signal {
         label: "Account age".to_string(),
-        sub: format!(
-            "This company states it was established in {}.",
-            established_year
-        ),
+        sub,
         value,
         signal_type: signal_type.to_string(),
         category: "company".to_string(),
@@ -2781,6 +2945,73 @@ mod b2b_signal_tests {
         assert_eq!(
             (s.value.as_str(), s.signal_type.as_str()),
             ("Invalid date", "caution")
+        );
+    }
+
+    #[test]
+    fn old_but_tiny_and_new_but_large_are_warnings() {
+        let year = Utc::now().year();
+        let mut s = with_year(&(year - 12).to_string());
+        s.employee_count = Some("Fewer than 5 People".into());
+        let card = build_b2b_company_age_signal(&s);
+        assert_eq!(
+            (card.value.as_str(), card.signal_type.as_str()),
+            ("About 12 years", "caution")
+        );
+        assert!(
+            card.sub
+                .contains("gives its staff as \"Fewer than 5 People\"")
+        );
+        assert!(card.sub.contains("founded 12 years ago"));
+
+        let mut s = with_year(&year.to_string());
+        s.employee_count = Some("Above 1000 People".into());
+        let card = build_b2b_company_age_signal(&s);
+        assert_eq!(card.signal_type, "caution");
+        assert!(
+            card.sub
+                .contains("very large for a company founded this year")
+        );
+
+        let mut s = with_year(&year.to_string());
+        s.sales_revenue = Some("US$10 Million - US$50 Million".into());
+        assert!(
+            build_b2b_company_age_signal(&s)
+                .sub
+                .contains("its yearly sales as \"US$10 Million - US$50 Million\"")
+        );
+
+        // Fits: an old company with 51-100 people stays good.
+        let mut s = with_year(&(year - 12).to_string());
+        s.employee_count = Some("51 - 100 People".into());
+        let card = build_b2b_company_age_signal(&s);
+        assert_eq!(card.signal_type, "good");
+        assert!(!card.sub.contains("gives its staff"));
+    }
+
+    #[test]
+    fn age_and_size_figures_are_read() {
+        assert_eq!(staff_range("12"), Some((12, 12)));
+        assert_eq!(staff_range("51 - 100 People"), Some((51, 100)));
+        assert_eq!(staff_range("Fewer than 5 People"), Some((0, 5)));
+        assert_eq!(staff_range("Above 1000 People"), Some((1000, u32::MAX)));
+        assert_eq!(staff_range("1,000+"), Some((1000, u32::MAX)));
+        assert_eq!(staff_range("Unknown"), None);
+        assert_eq!(
+            sales_floor_usd("US$10 Million - US$50 Million"),
+            Some(10_000_000.0)
+        );
+        assert_eq!(sales_floor_usd("Above US$100 Million"), Some(100_000_000.0));
+        assert_eq!(sales_floor_usd("US$ 0 - 100K"), Some(0.0));
+        assert_eq!(sales_floor_usd("Below US$1 Million"), Some(0.0));
+        assert_eq!(sales_floor_usd("R$ 10 milhões"), None);
+        assert_eq!(age_size_mismatch(2, Some("1000+"), None), None);
+        assert_eq!(age_size_mismatch(0, Some("201-500"), None), None);
+        assert_eq!(age_size_mismatch(12, Some("5-10"), None), None);
+        assert_eq!(age_size_mismatch(9, Some("2"), None), None);
+        assert_eq!(
+            age_size_mismatch(10, Some("3"), None),
+            Some(AgeSize::OldButTiny)
         );
     }
 

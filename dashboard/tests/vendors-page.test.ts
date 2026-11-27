@@ -332,10 +332,10 @@ describe("vendors page", () => {
   it("the Ask for more info box has Cancel, every answer and 'All answers'", () => {
     show(global("buildVendorDetail")(detail()));
     expect(document.querySelector("#vendor-ask [data-vendor-ask-close]")?.textContent).toBe("Cancel");
-    // All 10 answers, bank ones included, and one box to tick them all.
+    // All 12 answers, bank ones included, and one box to tick them all.
     const fields = Array.from(document.querySelectorAll("#vendor-ask [data-ask-field]")).map((el) => el.getAttribute("data-ask-field"));
     expect(fields).toEqual([
-      "company_name", "country", "company_number", "email", "phone",
+      "company_name", "country", "company_number", "founded_year", "employees", "email", "phone",
       "website", "address", "bank_holder", "bank_account", "bank_code",
     ]);
     expect(document.querySelector("#vendor-ask [data-ask-all]")).not.toBeNull();
@@ -374,7 +374,8 @@ describe("vendors page", () => {
     expect(text).toContain("Not emailed to a@acme.com");
     expect(text).toContain("Already invited");
     expect(document.querySelector('[data-vendor-open="2"]')).not.toBeNull();
-    expect(document.querySelector("a")?.getAttribute("href")).toContain("wa.me/5511999990000");
+    // No WhatsApp button: only Copy link.
+    expect(document.querySelector("a")).toBeNull();
   });
 
   it("the list has History's bar: whose vendors, search and risk filter", () => {
@@ -472,12 +473,11 @@ describe("vendors page", () => {
     expect(plain[0].website).toBe("acme.com");
   });
 
-  it("a link box has Copy and a WhatsApp link with the phone", () => {
-    show(global("vendorLinkBox")("Acme", "https://safely.sh/v/abc", "+55 11 99999-0000"));
+  it("a link box has only Copy link, no WhatsApp", () => {
+    const text = show(global("vendorLinkBox")("Acme", "https://safely.sh/v/abc"));
     expect(document.querySelector("[data-vendor-copy]")?.getAttribute("data-vendor-copy")).toBe("https://safely.sh/v/abc");
-    const wa = document.querySelector("a")?.getAttribute("href") || "";
-    expect(wa.startsWith("https://wa.me/5511999990000?text=")).toBe(true);
-    expect(decodeURIComponent(wa)).toContain("https://safely.sh/v/abc");
+    expect(document.querySelector("a")).toBeNull();
+    expect(text).not.toContain("WhatsApp");
   });
 
   it("/vendors is its own page address", () => {

@@ -13,10 +13,16 @@
 //!   read with Claude (ANTHROPIC_API_KEY, already used by scans) and
 //!   compared with the answers;
 //! - bank details changed since the vendor's earlier answers, and an
-//!   account number from an invoice against the one the vendor gave.
+//!   account number from an invoice against the one the vendor gave;
+//! - the founding year against the number of employees (new but very
+//!   large, old but very small) and against the website's age.
 
+use crate::services::features::signals::{
+    AgeSize, age_size_mismatch, age_size_sentence, founding_year_in,
+};
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
 use crate::services::sources::databases::sanctions;
+use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -1125,6 +1131,54 @@ pub fn account_verdict(
     })
 }
 
+// ───────────────────────── age and size ─────────────────────────
+
+/// The founding year the vendor gave, when it is a real past year.
+fn founded_year(answers: &BTreeMap<String, String>) -> Option<i32> {
+    let year = founding_year_in(answer(answers, "founded_year")?)?;
+    (year <= chrono::Utc::now().year()).then_some(year)
+}
+
+/// Case 1 (founded this year or last year but 500+ employees) and case
+/// 2 (founded 10+ years ago but 5 or fewer employees): a warning. The
+/// same rule as marketplace scans and website checks (signals.rs).
+pub fn age_size_card(answers: &BTreeMap<String, String>) -> Option<VendorCard> {
+    let founded = founded_year(answers)?;
+    let staff = answer(answers, "employees");
+    let age_years = chrono::Utc::now().year() - founded;
+    let kind = age_size_mismatch(age_years, staff, None)?;
+    let value = match kind {
+        AgeSize::NewButLarge => "New but very large",
+        AgeSize::OldButTiny => "Old but very small",
+    };
+    Some(card(
+        "age_size",
+        "Company age and size",
+        value,
+        "caution",
+        format!(
+            "The vendor says it was founded in {founded}. {}",
+            age_size_sentence(kind, "It", founded, staff, None)
+        ),
+    ))
+}
+
+/// The sentence added to the website's (or email domain's) age card
+/// when the vendor says it is 3+ years old but the domain is less than
+/// a year old. None otherwise.
+pub fn founded_vs_domain_note(
+    answers: &BTreeMap<String, String>,
+    domain_days: Option<i64>,
+) -> Option<String> {
+    let founded = founded_year(answers)?;
+    let age_years = chrono::Utc::now().year() - founded;
+    (age_years >= 3 && domain_days.is_some_and(|d| d < 365)).then(|| {
+        format!(
+            "The vendor says it was founded in {founded}, but this domain is less than a year old. Real companies do move to new domains - ask why, and check the founding date on its registration document."
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1134,6 +1188,35 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn old_but_tiny_and_new_but_large_vendors() {
+        let year = chrono::Utc::now().year();
+        let old = (year - 12).to_string();
+        let c = age_size_card(&answers(&[("founded_year", &old), ("employees", "3")])).unwrap();
+        assert_eq!(
+            (c.key.as_str(), c.value.as_str(), c.kind.as_str()),
+            ("age_size", "Old but very small", "caution")
+        );
+        assert!(c.detail.contains("founded 12 years ago"));
+        let now = year.to_string();
+        let c = age_size_card(&answers(&[("founded_year", &now), ("employees", "800")])).unwrap();
+        assert_eq!(c.value, "New but very large");
+        // Fits, missing or a future year: no card.
+        assert!(age_size_card(&answers(&[("founded_year", &old), ("employees", "40")])).is_none());
+        assert!(age_size_card(&answers(&[("employees", "3")])).is_none());
+        let next = (year + 1).to_string();
+        assert!(age_size_card(&answers(&[("founded_year", &next), ("employees", "3")])).is_none());
+        // The domain.
+        let a = answers(&[("founded_year", &old)]);
+        assert!(
+            founded_vs_domain_note(&a, Some(100))
+                .unwrap()
+                .contains("less than a year old")
+        );
+        assert!(founded_vs_domain_note(&a, Some(3000)).is_none());
+        assert!(founded_vs_domain_note(&answers(&[("founded_year", &now)]), Some(100)).is_none());
     }
 
     #[test]

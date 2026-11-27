@@ -40,6 +40,17 @@ pub struct WebsiteClaudeAnalysis {
     pub country: String,
     #[serde(default)]
     pub phone: String,
+    /// The year the site says the company was founded ("" if none).
+    /// Safely itself compares it with the company's size and the
+    /// domain's age (mod.rs apply_age_size).
+    #[serde(default)]
+    pub founding_year: String,
+    /// The number of employees the site states, as written ("" if none).
+    #[serde(default)]
+    pub employee_count: String,
+    /// The yearly sales the site states, as written ("" if none).
+    #[serde(default)]
+    pub yearly_sales: String,
     #[serde(default)]
     pub overall_risk_notes: String,
 }
@@ -199,6 +210,13 @@ Verdict must be exactly "original" or "not verified" - no other words.
 company_name: the company behind the shop as the site writes it (legal
 name if shown), or "". country: the country of the company's address,
 or "". phone: one phone number shown on the site, or "".
+founding_year: the year the site says the company was founded or started
+("since 1998", "founded in 2015", "over 20 years" means today's year minus
+20), as 4 digits, or "". The copyright year in the footer is NOT a
+founding year. employee_count: the number of employees or team size the
+site states, as written ("50", "200+ employees", "a team of 5"), or "".
+yearly_sales: the yearly sales or revenue the site states, as written
+("US$10 million"), or "". Do not guess any of these three.
 
 Return JSON in exactly this shape:
 {{
@@ -213,6 +231,9 @@ Return JSON in exactly this shape:
 "company_name": "",
 "country": "",
 "phone": "",
+"founding_year": "",
+"employee_count": "",
+"yearly_sales": "",
 "overall_risk_notes": ""
 }}
 
@@ -391,6 +412,8 @@ mod tests {
         assert!(p.contains("--- PAGE: https://shop.com/ (Shop)"));
         assert!(p.contains("A contact form alone is NOT a contact channel"));
         assert!(p.contains("no product photos were found on the pages read"));
+        assert!(p.contains("\"founding_year\": \"\""));
+        assert!(p.contains("The copyright year in the footer is NOT a"));
     }
 
     #[test]
@@ -468,6 +491,9 @@ mod tests {
         assert_eq!(get("Image authenticity").value, "not verified");
         assert_eq!(get("Image authenticity").signal_type, "info");
         assert_eq!(a.phone, "");
+        // Older answers without the age and size fields still parse.
+        assert_eq!(a.founding_year, "");
+        assert_eq!(a.employee_count, "");
     }
 
     #[test]

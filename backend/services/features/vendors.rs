@@ -59,9 +59,9 @@ use crate::services::features::team::{clean_invite_email, plan_holder};
 use crate::services::features::team_history::{HistoryWho, history_choices};
 use crate::services::features::vendor_checks::{
     DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict, address_cards,
-    bank_cards, bank_change_card, bank_changes, clean_account, company_number_card, document_cards,
-    document_type, fetch_home_page, map_search, other_company_pages, phone_country_card,
-    read_document, website_card,
+    age_size_card, bank_cards, bank_change_card, bank_changes, clean_account, company_number_card,
+    document_cards, document_type, fetch_home_page, founded_vs_domain_note, map_search,
+    other_company_pages, phone_country_card, read_document, website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::shared::standards::database_card_enabled;
@@ -89,7 +89,7 @@ pub const CODE_TRIES: i32 = 5;
 pub const CODE_WAIT_SECONDS: i64 = 60;
 /// Invite, reminder and "please fix" emails to one address, per day,
 /// from all Safely customers together.
-pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 5;
+pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 20;
 /// The longest answer kept.
 const ANSWER_MAX: usize = 200;
 
@@ -99,6 +99,8 @@ pub const FIELDS: &[&str] = &[
     "company_name",
     "country",
     "company_number",
+    "founded_year",
+    "employees",
     "email",
     "phone",
     "website",
@@ -108,7 +110,14 @@ pub const FIELDS: &[&str] = &[
     "bank_code",
 ];
 /// The answers that may stay empty.
-pub const OPTIONAL_FIELDS: &[&str] = &["website", "address", "bank_account", "bank_code"];
+pub const OPTIONAL_FIELDS: &[&str] = &[
+    "founded_year",
+    "employees",
+    "website",
+    "address",
+    "bank_account",
+    "bank_code",
+];
 
 /// Email services anyone can sign up to. A company using one is not a
 /// warning on its own, but a real company usually has its own domain.
@@ -356,6 +365,8 @@ pub fn field_label(field: &str) -> &'static str {
         "company_name" => "Company name",
         "country" => "Country",
         "company_number" => "Company number",
+        "founded_year" => "Year founded",
+        "employees" => "Number of employees",
         "email" => "Work email",
         "phone" => "Phone",
         "website" => "Website",
@@ -372,6 +383,8 @@ fn field_label_pt(field: &str) -> &'static str {
         "company_name" => "Nome da empresa",
         "country" => "País",
         "company_number" => "Número de registro da empresa",
+        "founded_year" => "Ano de fundação",
+        "employees" => "Número de funcionários",
         "email" => "E-mail de trabalho",
         "phone" => "Telefone",
         "website" => "Site",
@@ -2025,16 +2038,34 @@ async fn reports_for_name(pool: &Pool<Postgres>, name: &str) -> Option<i64> {
     )
 }
 
-async fn domain_age_card(key: &str, label: &str, domain: &str) -> VendorCard {
+/// The domain's age card, and how many days old the domain is (None
+/// when not known).
+async fn domain_age_card(key: &str, label: &str, domain: &str) -> (VendorCard, Option<i64>) {
     match lookup(domain).await {
-        Ok(age) => age_card(
-            key,
-            label,
-            &age.domain,
-            Some((age.verdict, age.registered_on.as_deref(), age.age_days)),
+        Ok(age) => (
+            age_card(
+                key,
+                label,
+                &age.domain,
+                Some((age.verdict, age.registered_on.as_deref(), age.age_days)),
+            ),
+            age.age_days,
         ),
-        Err(_) => age_card(key, label, domain, None),
+        Err(_) => (age_card(key, label, domain, None), None),
     }
+}
+
+/// Adds the "founded long ago, domain less than a year old" sentence
+/// to a domain age card.
+fn with_founded_note(
+    found: Option<(VendorCard, Option<i64>)>,
+    answers: &BTreeMap<String, String>,
+) -> Option<VendorCard> {
+    let (mut card, days) = found?;
+    if let Some(note) = founded_vs_domain_note(answers, days) {
+        card.detail = format!("{} {}", card.detail.trim(), note);
+    }
+    Some(card)
 }
 
 /// Everything one check found.
@@ -2200,8 +2231,9 @@ pub async fn build_result(
             }
         }
     }
-    cards.extend(website_age);
-    cards.extend(email_age);
+    cards.extend(with_founded_note(website_age, answers));
+    cards.extend(with_founded_note(email_age, answers));
+    cards.extend(age_size_card(answers));
     cards.push(match reports {
         Some(0) => card(
             "scam_reports",

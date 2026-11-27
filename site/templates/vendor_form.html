@@ -115,6 +115,14 @@
             <input id="f-company_number" maxlength="200">
             <p class="hint" data-t="company_number_hint">CNPJ, EIN, VAT, company register number…</p>
           </div>
+          <div class="field" data-field="founded_year">
+            <label for="f-founded_year"><span data-t="founded_year">Year the company was founded</span> <em data-t="optional">(optional)</em></label>
+            <input id="f-founded_year" inputmode="numeric" maxlength="4" placeholder="2015">
+          </div>
+          <div class="field" data-field="employees">
+            <label for="f-employees"><span data-t="employees">Number of employees</span> <em data-t="optional">(optional)</em></label>
+            <input id="f-employees" inputmode="numeric" maxlength="20" placeholder="25">
+          </div>
           <div class="field" data-field="phone">
             <label for="f-phone" data-t="phone">Phone</label>
             <input id="f-phone" type="tel" autocomplete="tel" maxlength="200">
@@ -232,6 +240,7 @@
       step_1: "Company", step_2: "Email", step_3: "Bank details",
       company_name: "Legal company name", country: "Country", company_number: "Registration or tax number",
       company_number_hint: "CNPJ, EIN, VAT, company register number…",
+      founded_year: "Year the company was founded", employees: "Number of employees",
       phone: "Phone", website: "Website", if_any: "(if any)",
       email: "Work email", send_code: "Send code", send_again: "Send again", confirmed: "Code confirmed",
       email_hint: "We send a 6-digit code to this address, to be sure it is yours.",
@@ -276,6 +285,7 @@
       step_1: "Empresa", step_2: "E-mail", step_3: "Dados bancários",
       company_name: "Razão social", country: "País", company_number: "Número de registro ou fiscal",
       company_number_hint: "CNPJ, EIN, VAT, número de registro da empresa…",
+      founded_year: "Ano de fundação da empresa", employees: "Número de funcionários",
       phone: "Telefone", website: "Site", if_any: "(se tiver)",
       email: "E-mail de trabalho", send_code: "Enviar código", send_again: "Enviar de novo", confirmed: "Código confirmado",
       email_hint: "Enviamos um código de 6 dígitos para este e-mail, para confirmar que ele é seu.",
@@ -309,7 +319,7 @@
     }
   };
 
-  var FIELD_STEP = { company_name: 1, country: 1, company_number: 1, phone: 1, website: 1, address: 1, email: 2, bank_holder: 3, bank_account: 3, bank_code: 3 };
+  var FIELD_STEP = { company_name: 1, country: 1, company_number: 1, founded_year: 1, employees: 1, phone: 1, website: 1, address: 1, email: 2, bank_holder: 3, bank_account: 3, bank_code: 3 };
   var token = (location.pathname.split("/").filter(Boolean)[1] || "").trim();
   var api = "/api/v1/vendor-form/" + encodeURIComponent(token);
   var lang = "en";
@@ -476,7 +486,7 @@
   }
 
   function renderReview() {
-    var labels = { company_name: "company_name", country: "country", company_number: "company_number", phone: "phone", website: "website", address: "address", email: "email" };
+    var labels = { company_name: "company_name", country: "country", company_number: "company_number", founded_year: "founded_year", employees: "employees", phone: "phone", website: "website", address: "address", email: "email" };
     var values = answers();
     var html = "";
     Object.keys(labels).forEach(function (f) {

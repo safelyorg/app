@@ -252,7 +252,7 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
     // one (the bank account number and code).
     assert_eq!(
         open_form(&pool, &fix).await.unwrap()["optional"],
-        json!(["website", "address"])
+        json!(["founded_year", "employees", "website", "address"])
     );
     assert!(matches!(
         submit_form(
