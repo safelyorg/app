@@ -441,7 +441,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("modal.privacy.title", "Privacy Policy"),
     (
         "modal.privacy.body1",
-        "We only read listing and seller data from pages you actively open on supported marketplaces. We never track your general browsing history and never sell your data to third parties.",
+        "We only read the supplier pages you open on supported marketplaces, and websites you choose to check. We never track your general browsing history and never sell your data to third parties.",
     ),
     (
         "modal.privacy.body2",
