@@ -46,6 +46,7 @@ fn make_analysis(
         },
         regulated_product: Finding::default(),
         maker_claim_mismatch: Finding::default(),
+        off_platform_request: Finding::default(),
         image_authenticity: ImageAssessment {
             verdict: "not verified".to_string(),
             reasoning: "no images provided".to_string(),
@@ -258,6 +259,24 @@ fn urgency_and_advance_payment_show_good_when_not_found() {
         .unwrap();
     assert_eq!(urgency.signal_type, "good");
     assert_eq!(urgency.value, "None found");
+}
+
+#[test]
+fn a_push_off_the_platform_adds_one_yellow_card() {
+    let mut analysis = make_analysis(true, true, true, true);
+    let before = build_b2b_claude_signals(&analysis).len();
+    analysis.off_platform_request.found = true;
+    analysis.off_platform_request.evidence =
+        "\"Contact me on WhatsApp for best price\"".to_string();
+    let signals = build_b2b_claude_signals(&analysis);
+    assert_eq!(signals.len(), before + 1);
+    let card = signals
+        .iter()
+        .find(|s| s.label == "Deal off the platform")
+        .unwrap();
+    assert_eq!(card.value, "Asks to leave the platform");
+    assert_eq!(card.signal_type, "caution");
+    assert_eq!(card.sub, "\"Contact me on WhatsApp for best price\"");
 }
 
 #[test]

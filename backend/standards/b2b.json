@@ -57,6 +57,7 @@
   "rules": [
     "Only contact details the supplier itself gives count: a phone, an email or a website. The platform's message form is not a contact channel.",
     "Paid membership levels (Gold, Diamond, Premium...) are never counted as a check on the company.",
+    "A supplier that pushes the deal or the payment off the platform gets a warning; a phone or WhatsApp number on its own does not.",
     "The year a supplier joined the platform is not the year the company was founded.",
     "Missing price, MOQ or shipping terms is normal in B2B and is not suspicious on its own.",
     "A judgement belongs to the company, not to one product page."
@@ -71,6 +72,7 @@
     { "card": "Price analysis", "enabled": true, "what_it_checks": "The price and minimum order are plausible for the product.", "reads": ["unit price", "FOB price", "minimum order"], "warning_points": 25 },
     { "card": "Contact info", "enabled": true, "what_it_checks": "The supplier gives at least one direct channel: phone, email or website.", "reads": ["phone", "email", "website", "contact person"], "warning_points": 25 },
     { "card": "Urgency language", "enabled": true, "what_it_checks": "Pressure tactics: 'deal expires today', 'decide now', discouraging samples or checks.", "reads": ["description", "company text"], "warning_points": 15 },
+    { "card": "Deal off the platform", "enabled": true, "what_it_checks": "Shown only when the supplier's own text pushes the buyer off the platform: 'WhatsApp / WeChat / email me for best price', 'pay us directly to save the fee', 'no Trade Assurance', 'order offline'. Just listing a phone or WhatsApp number is not counted.", "reads": ["product description", "company description"], "warning_points": 15 },
     { "card": "Advance payment request", "enabled": true, "what_it_checks": "100% payment before shipment, or untraceable payment (Western Union, crypto, gift cards, a personal account).", "reads": ["payment type", "supplier's own payment text"], "warning_points": 25 },
     { "card": "Image authenticity", "enabled": true, "what_it_checks": "The photos look like the supplier's own, not stock or reused images.", "reads": ["up to 3 photos"], "warning_points": 15 },
     { "card": "Regulated product", "enabled": true, "what_it_checks": "Shown only for licence-only products (botox, fillers, prescription medicines) or a false manufacturer claim.", "reads": ["title", "description", "business type"], "warning_points": 15 },

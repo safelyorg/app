@@ -134,6 +134,12 @@ pub struct B2bClaudeAnalysis {
     /// "not found".
     #[serde(default)]
     pub maker_claim_mismatch: Finding,
+    /// The supplier's own text pushes the buyer to take the talk, the
+    /// order or the payment off the platform ("WhatsApp me for best
+    /// price", "pay us directly to save the fee"). Just listing a phone
+    /// or WhatsApp number is not this. Defaults to "not found".
+    #[serde(default)]
+    pub off_platform_request: Finding,
     pub image_authenticity: ImageAssessment,
     pub overall_risk_notes: String,
 }
@@ -585,11 +591,11 @@ fn b2b_content_with(arg: &CallB2bClaudeArguments, photos_blocked: bool) -> Strin
           details are consistent / the listing is specific / contact is
           verifiable). "found": false means a real concern exists.
         - For urgency_language, advance_payment_request,
-          untraceable_payment_method, regulated_product and
-          maker_claim_mismatch, "found": true means the BAD thing was
+          untraceable_payment_method, regulated_product,
+          maker_claim_mismatch and off_platform_request, "found": true means the BAD thing was
           found (pressure tactics / full payment before shipment / an
           untraceable payment method / a licence-only product / a false
-          manufacturer claim). "found": false means none was found.
+          manufacturer claim / a push to leave the platform). "found": false means none was found.
         The example values in the JSON shape at the end show the format
         only - they are not the answer.
 
@@ -800,6 +806,35 @@ fn b2b_content_with(arg: &CallB2bClaudeArguments, photos_blocked: bool) -> Strin
         supplier, distributor or trader are fine and must not be flagged.
         Generic or unbranded products are never flagged here.
 
+        For off_platform_request: set found to true only if the
+        supplier's OWN text (company description or product description)
+        asks or pushes the buyer to take the conversation, the price
+        talk, the order or the payment OFF this platform. It can be in
+        any language and any spelling. Examples:
+        - chat apps: "contact me on WhatsApp for best price", "add my
+          WhatsApp", "WhatsApp only", "chat on WeChat for discount",
+          "Telegram / Skype / Viber / Line me", a wa.me or t.me link, or
+          a WhatsApp or WeChat QR code to scan;
+        - email: "email me directly for a better price", "send your
+          inquiry to my personal email", "contact us outside Alibaba";
+        - payment or order: "pay directly to our bank account and save
+          the platform fee", "no Trade Assurance", "do not order through
+          the platform", "order offline", "direct deal", "private deal",
+          "cheaper outside the platform", "avoid platform commission";
+        - Portuguese: "chama no WhatsApp", "fale comigo no zap", "me
+          chama no privado", "negociar por fora", "pagamento direto fora
+          da plataforma", "sem taxa da plataforma".
+        Simply LISTING a phone number, an email, a website or a WhatsApp
+        number as a way to contact the company is NORMAL and must NOT be
+        flagged here (contact details are judged under
+        contact_verifiability). Set found to true only when the text
+        tells the buyer to move the deal, the price talk or the payment
+        outside the platform, or offers a better price or a discount for
+        doing so. In the evidence, quote the supplier's own words, and
+        say the buyer should keep the chat, the order and the payment on
+        the platform (for example Alibaba Trade Assurance) and ask the
+        supplier to list the exact product there.
+
         For image_authenticity: {image_context}
         Verdict must be exactly "original" or "not verified" - no other
         words.
@@ -816,6 +851,7 @@ fn b2b_content_with(arg: &CallB2bClaudeArguments, photos_blocked: bool) -> Strin
         "untraceable_payment_method": {{ "found": false, "evidence": "" }},
         "regulated_product": {{ "found": false, "evidence": "" }},
         "maker_claim_mismatch": {{ "found": false, "evidence": "" }},
+        "off_platform_request": {{ "found": false, "evidence": "" }},
         "image_authenticity": {{ "verdict": "not verified", "reasoning": "" }},
         "overall_risk_notes": ""
         }}
@@ -1135,6 +1171,23 @@ mod b2b_prompt_tests {
         let a: B2bClaudeAnalysis = serde_json::from_str(json).unwrap();
         assert!(!a.regulated_product.found);
         assert!(!a.maker_claim_mismatch.found);
+        assert!(!a.off_platform_request.found);
+    }
+
+    #[test]
+    fn a_push_off_the_platform_is_asked_but_a_listed_number_is_not() {
+        let p = b2b_content(&args("alibaba", "", ""));
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("For off_platform_request: set found to true only if"));
+        assert!(flat.contains("\"contact me on WhatsApp for best price\""));
+        assert!(flat.contains("\"pay directly to our bank account and save the platform fee\""));
+        assert!(flat.contains("\"chama no WhatsApp\""));
+        assert!(
+            flat.contains(
+                "Simply LISTING a phone number, an email, a website or a WhatsApp number"
+            )
+        );
+        assert!(flat.contains("\"off_platform_request\": { \"found\": false"));
     }
 
     #[test]

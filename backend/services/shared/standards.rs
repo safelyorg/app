@@ -412,7 +412,7 @@ mod tests {
 
     /// Every card a B2B scan can show. A new card must be added to
     /// b2b.json too (with its points), or this test fails.
-    const B2B_CARDS: [&str; 21] = [
+    const B2B_CARDS: [&str; 22] = [
         "Domain check",
         "Safely history",
         "Seller website check",
@@ -422,6 +422,7 @@ mod tests {
         "Price analysis",
         "Contact info",
         "Urgency language",
+        "Deal off the platform",
         "Advance payment request",
         "Image authenticity",
         "Regulated product",

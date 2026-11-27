@@ -1922,7 +1922,30 @@ pub fn build_b2b_claude_signals(analysis: &B2bClaudeAnalysis) -> Vec<Signal> {
     {
         signals.push(regulated);
     }
+    signals.extend(b2b_off_platform_signal(&analysis.off_platform_request));
     signals
+}
+
+/// "Deal off the platform" card - shown ONLY when the supplier's own
+/// text pushes the buyer to leave the platform (WhatsApp / WeChat /
+/// email for a better price, pay directly, no Trade Assurance). A
+/// warning (yellow). Listings without it do not get this card, so their
+/// card count does not change.
+pub const OFF_PLATFORM_LABEL: &str = "Deal off the platform";
+pub const OFF_PLATFORM_VALUE: &str = "Asks to leave the platform";
+
+fn b2b_off_platform_signal(finding: &Finding) -> Option<Signal> {
+    if !finding.found {
+        return None;
+    }
+    Some(Signal {
+        label: OFF_PLATFORM_LABEL.to_string(),
+        sub: finding.evidence.trim().to_string(),
+        value: OFF_PLATFORM_VALUE.to_string(),
+        signal_type: "caution".to_string(),
+        category: "communication".to_string(),
+        check_type: "pattern".to_string(),
+    })
 }
 
 /// "Regulated product" card - shown ONLY when the product needs a
@@ -2261,6 +2284,8 @@ fn table_rank(label: &str) -> u8 {
         "Domain check" => 0,
         "Price analysis" => 1,
         "Urgency language" => 2,
+        // Shown right after Urgency language.
+        "Deal off the platform" => 2,
         "Advance payment request" => 3,
         "Account age" => 4,
         "Listing detail" => 5,
@@ -2641,6 +2666,7 @@ mod b2b_signal_tests {
             untraceable_payment_method: f(false),
             regulated_product: f(false),
             maker_claim_mismatch: f(false),
+            off_platform_request: f(false),
             image_authenticity: ImageAssessment {
                 verdict: "not verified".into(),
                 reasoning: "r".into(),
@@ -2945,6 +2971,28 @@ mod b2b_signal_tests {
         assert_eq!(
             (s.value.as_str(), s.signal_type.as_str()),
             ("Invalid date", "caution")
+        );
+    }
+
+    #[test]
+    fn a_push_off_the_platform_is_a_yellow_card_only_when_found() {
+        let a = analysis(true, true);
+        let normal = build_b2b_claude_signals(&a);
+        assert!(normal.iter().all(|s| s.label != "Deal off the platform"));
+
+        let mut a = analysis(true, true);
+        a.off_platform_request = Finding {
+            found: true,
+            evidence: "\"WhatsApp me for best price\"".into(),
+        };
+        let signals = build_b2b_claude_signals(&a);
+        let card = get(&signals, "Deal off the platform");
+        assert_eq!(card.value, "Asks to leave the platform");
+        assert_eq!(card.signal_type, "caution");
+        assert_eq!(signals.len(), normal.len() + 1);
+        assert_eq!(
+            table_rank("Deal off the platform"),
+            table_rank("Urgency language")
         );
     }
 
