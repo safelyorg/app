@@ -22,6 +22,7 @@ use crate::services::features::signals::{
 };
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
 use crate::services::sources::databases::sanctions;
+use crate::services::sources::websites::EmailProtection;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1179,6 +1180,66 @@ pub fn founded_vs_domain_note(
     })
 }
 
+// ─────────────────────── email and website safety ───────────────────────
+
+/// "Email protection": can someone send email that looks like it comes
+/// from the vendor's domain? This is how fake "our bank details changed"
+/// emails are sent. No SPF and no DMARC is a warning.
+pub fn email_protection_card(domain: &str, level: EmailProtection) -> VendorCard {
+    match level {
+        EmailProtection::Protected => card(
+            "email_protection",
+            "Email protection",
+            "Protected",
+            "good",
+            format!("{domain} tells mail servers to block fake emails that use its name (DMARC)."),
+        ),
+        EmailProtection::Partly => card(
+            "email_protection",
+            "Email protection",
+            "Partly protected",
+            "info",
+            format!(
+                "{domain} has only basic protection, so fake emails in its name can still arrive. Confirm any payment or bank change by phone."
+            ),
+        ),
+        EmailProtection::None => card(
+            "email_protection",
+            "Email protection",
+            "Not protected",
+            "caution",
+            format!(
+                "{domain} has no SPF or DMARC record, so anyone can send email that looks like it comes from this vendor. Never pay or change bank details because of an email alone - call the vendor on a number you already know."
+            ),
+        ),
+    }
+}
+
+/// "Safe-browsing lists": is the vendor's website on Google's list of
+/// phishing and malware sites (Web Risk)?
+pub fn safe_browsing_vendor_card(site: &str, threats: &[String]) -> VendorCard {
+    if threats.is_empty() {
+        return card(
+            "safe_browsing",
+            "Safe-browsing lists",
+            "Not on the lists",
+            "good",
+            format!(
+                "Google's list of phishing and malware sites does not name {site}. The list only knows sites already reported."
+            ),
+        );
+    }
+    card(
+        "safe_browsing",
+        "Safe-browsing lists",
+        "Listed as dangerous",
+        "bad",
+        format!(
+            "Google lists {site} as a phishing, scam or malware site. Do not pay this vendor until you have checked who they are another way."
+        ),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1188,6 +1249,33 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn email_protection_and_safe_browsing_cards() {
+        let c = email_protection_card("acme.com", EmailProtection::None);
+        assert_eq!(
+            (c.key.as_str(), c.value.as_str(), c.kind.as_str()),
+            ("email_protection", "Not protected", "caution")
+        );
+        assert!(
+            c.detail
+                .contains("call the vendor on a number you already know")
+        );
+        assert_eq!(
+            email_protection_card("acme.com", EmailProtection::Partly).kind,
+            "info"
+        );
+        assert_eq!(
+            email_protection_card("acme.com", EmailProtection::Protected).kind,
+            "good"
+        );
+        assert_eq!(safe_browsing_vendor_card("acme.com", &[]).kind, "good");
+        let bad = safe_browsing_vendor_card("acme.com", &["MALWARE".to_string()]);
+        assert_eq!(
+            (bad.key.as_str(), bad.value.as_str(), bad.kind.as_str()),
+            ("safe_browsing", "Listed as dangerous", "bad")
+        );
     }
 
     #[test]

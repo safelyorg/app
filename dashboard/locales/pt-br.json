@@ -768,6 +768,8 @@
   "dash.before.call_proves_nothing_text": "Uma ligação ou chamada de vídeo não prova que a empresa é real: golpistas também falam com compradores. Confie em registros que você pode conferir, não em quanto alguém parece convincente.",
   "dash.vendors.card.bank_changed": "Dados bancários alterados",
   "dash.vendors.card.age_size": "Idade e tamanho da empresa",
+  "dash.vendors.card.email_protection": "Proteção do e-mail",
+  "dash.vendors.card.safe_browsing": "Listas de sites perigosos",
   "dash.vendors.account_title": "Confira uma conta antes de pagar",
   "dash.vendors.account_text": "Recebeu uma fatura ou um e-mail com dados bancários? Cole o número da conta aqui. O Safely compara com a conta que este fornecedor informou.",
   "dash.vendors.account_placeholder": "IBAN ou número da conta",

@@ -60,13 +60,17 @@ use crate::services::features::team_history::{HistoryWho, history_choices};
 use crate::services::features::vendor_checks::{
     DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict, address_cards,
     age_size_card, bank_cards, bank_change_card, bank_changes, clean_account, company_number_card,
-    document_cards, document_type, fetch_home_page, founded_vs_domain_note, map_search,
-    other_company_pages, phone_country_card, read_document, website_card,
+    document_cards, document_type, email_protection_card, fetch_home_page, founded_vs_domain_note,
+    map_search, other_company_pages, phone_country_card, read_document, safe_browsing_vendor_card,
+    website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::shared::standards::database_card_enabled;
 use crate::services::sources::databases::{
     OUTSIDE_RECORDS, SellerFacts, check_outside_records, sanctions,
+};
+use crate::services::sources::websites::{
+    email_protection, too_new_to_tell, web_risk_key, web_risk_threats,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -89,7 +93,7 @@ pub const CODE_TRIES: i32 = 5;
 pub const CODE_WAIT_SECONDS: i64 = 60;
 /// Invite, reminder and "please fix" emails to one address, per day,
 /// from all Safely customers together.
-pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 20;
+pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 3;
 /// The longest answer kept.
 const ANSWER_MAX: usize = 200;
 
@@ -2177,6 +2181,23 @@ pub async fn build_result(
             _ => None,
         }
     };
+    // Fake emails in the vendor's name (SPF / DMARC of its email
+    // domain), and Google's phishing and malware list for its website.
+    let protection = async {
+        match &email_dom {
+            Some(dom) => email_protection(dom).await,
+            None => None,
+        }
+    };
+    let threats = async {
+        match (&website, web_risk_key()) {
+            (Some(site), Some(key)) => {
+                let home = [format!("https://{site}/")];
+                web_risk_threats(&home, &key).await
+            }
+            _ => None,
+        }
+    };
     let documents = document_check(pool, check_id, answers, &name);
     let same_email = same_email_cards(pool, check_id, answers);
     let same_account = same_account_cards(pool, check_id, answers);
@@ -2193,6 +2214,8 @@ pub async fn build_result(
         docs,
         same,
         same_mail,
+        protection,
+        threats,
     ) = tokio::join!(
         website_age,
         email_age,
@@ -2206,6 +2229,8 @@ pub async fn build_result(
         documents,
         same_account,
         same_email,
+        protection,
+        threats,
     );
 
     if let Some(dom) = &email_dom {
@@ -2231,9 +2256,24 @@ pub async fn build_result(
             }
         }
     }
+    let website_days = website_age.as_ref().and_then(|(_, days)| *days);
     cards.extend(with_founded_note(website_age, answers));
     cards.extend(with_founded_note(email_age, answers));
     cards.extend(age_size_card(answers));
+    if let (Some(dom), Some(level)) = (&email_dom, protection) {
+        cards.push(email_protection_card(dom, level));
+    }
+    if let (Some(site), Some(threats)) = (&website, &threats) {
+        let mut lists = safe_browsing_vendor_card(site, threats);
+        if threats.is_empty()
+            && let Some((value, detail)) = too_new_to_tell(site, website_days)
+        {
+            lists.value = value;
+            lists.detail = detail;
+            lists.kind = "info".to_string();
+        }
+        cards.push(lists);
+    }
     cards.push(match reports {
         Some(0) => card(
             "scam_reports",

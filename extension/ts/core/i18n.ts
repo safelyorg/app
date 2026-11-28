@@ -380,6 +380,7 @@
     // Website check and outside records.
     "Website age": "Idade do site",
     "Company email": "E-mail da empresa",
+    "Safe-browsing lists": "Listas de sites perigosos",
     "Business details": "Dados do negócio",
     "Shop policies": "Políticas da loja",
     "Payment at checkout": "Pagamento na compra",
@@ -438,6 +439,8 @@
     "Risky methods only": "Só métodos arriscados",
     "Not shown": "Não mostrado",
     "Not on the lists": "Fora das listas",
+    "Listed as dangerous": "Listado como perigoso",
+    "Too new to tell": "Novo demais para saber",
     "Possible match": "Possível correspondência",
     "Online for years": "Online há anos",
     "Online for over a year": "Online há mais de um ano",

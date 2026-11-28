@@ -4,8 +4,10 @@
 //! buyer's browser after they click the button. Safely then:
 //! - reads emails, phone links, company numbers and policies itself
 //!   (pages.rs) and asks the AI the rest (ai.rs);
-//! - checks the domain: a copied brand name, its age (WHOIS / RDAP), and
-//!   whether it can receive email (DNS);
+//! - checks the domain: a copied brand name, its age (WHOIS / RDAP),
+//!   whether it can receive email and is protected against fake emails
+//!   (DNS: MX, SPF, DMARC), and whether Google lists it as phishing or
+//!   malware (Web Risk, when WEB_RISK_API_KEY is set);
 //! - runs the outside records (sanctions, GLEIF, company number, official
 //!   register) - the same checker as marketplace scans.
 //!
@@ -352,6 +354,218 @@ async fn receives_email(domain: &str) -> Option<bool> {
     }))
 }
 
+/// TXT records of a name, read through Google's public DNS, with the
+/// quotes taken off. None when the answer could not be read.
+async fn txt_records(name: &str) -> Option<Vec<String>> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let answer: serde_json::Value = client
+        .get(format!("https://dns.google/resolve?name={name}&type=TXT"))
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let records = answer
+        .get("Answer")
+        .and_then(|a| a.as_array())
+        .map(|list| {
+            list.iter()
+                .filter(|x| x.get("type").and_then(|t| t.as_u64()) == Some(16))
+                .filter_map(|x| x.get("data").and_then(|d| d.as_str()))
+                .map(|d| d.replace("\" \"", "").replace('"', ""))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(records)
+}
+
+/// How well a domain is protected against emails that fake it (someone
+/// sending "From: billing@supplier.com" without being the supplier).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EmailProtection {
+    /// DMARC tells mail servers to block or quarantine fakes.
+    Protected,
+    /// SPF or a DMARC that only watches (p=none): fakes can still arrive.
+    Partly,
+    /// No SPF and no DMARC: anyone can send email in this domain's name.
+    None,
+}
+
+/// Reads the SPF records (TXT on the domain) and DMARC records (TXT on
+/// _dmarc.domain).
+pub fn email_protection_from(domain_txt: &[String], dmarc_txt: &[String]) -> EmailProtection {
+    let spf = domain_txt
+        .iter()
+        .any(|t| t.trim().to_lowercase().starts_with("v=spf1"));
+    let dmarc = dmarc_txt
+        .iter()
+        .map(|t| t.to_lowercase().replace(' ', ""))
+        .find(|t| t.starts_with("v=dmarc1"));
+    let enforced = dmarc
+        .as_deref()
+        .is_some_and(|d| d.contains("p=reject") || d.contains("p=quarantine"));
+    if enforced {
+        EmailProtection::Protected
+    } else if spf || dmarc.is_some() {
+        EmailProtection::Partly
+    } else {
+        EmailProtection::None
+    }
+}
+
+/// SPF and DMARC of a domain, through Google's public DNS. None when
+/// either answer could not be read.
+pub async fn email_protection(domain: &str) -> Option<EmailProtection> {
+    let dmarc_name = format!("_dmarc.{domain}");
+    let (own, dmarc) = tokio::join!(txt_records(domain), txt_records(&dmarc_name));
+    Some(email_protection_from(&own?, &dmarc?))
+}
+
+/// The sentence added to "Company email" when nothing stops fake
+/// emails in the shop's name. A note only: it does not change the card.
+pub fn unprotected_email_note(domain: &str) -> String {
+    format!(
+        "{domain} has no SPF or DMARC record, so anyone can send email that looks like it comes from it. If an email asks you to pay or to change bank details, confirm by phone first."
+    )
+}
+
+/// The Web Risk key (Google's list of phishing and malware sites, the
+/// commercial version of Safe Browsing). No key = the check is off and
+/// its card is not shown. The first 100,000 lookups a month are free.
+pub fn web_risk_key() -> Option<String> {
+    std::env::var("WEB_RISK_API_KEY")
+        .ok()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+}
+
+/// Plain words for Web Risk's threat types.
+fn threat_words(kind: &str) -> &'static str {
+    match kind {
+        "SOCIAL_ENGINEERING" => "phishing or scam",
+        "MALWARE" => "malware",
+        "UNWANTED_SOFTWARE" => "unwanted software",
+        _ => "dangerous",
+    }
+}
+
+/// The threat types Web Risk gives for a list of addresses (empty = not
+/// listed). None when no address could be checked.
+pub async fn web_risk_threats(urls: &[String], key: &str) -> Option<Vec<String>> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let mut found: Vec<String> = Vec::new();
+    let mut checked = false;
+    for url in urls {
+        // The address with its parameters, encoded (the page address
+        // itself has its own "?" and "&").
+        let Ok(address) = reqwest::Url::parse_with_params(
+            "https://webrisk.googleapis.com/v1/uris:search",
+            &[
+                ("threatTypes", "MALWARE"),
+                ("threatTypes", "SOCIAL_ENGINEERING"),
+                ("threatTypes", "UNWANTED_SOFTWARE"),
+                ("uri", url.as_str()),
+                ("key", key),
+            ],
+        ) else {
+            continue;
+        };
+        let response = client.get(address).send().await;
+        let Ok(response) = response else { continue };
+        if !response.status().is_success() {
+            eprintln!("Safely: Web Risk answered {}", response.status());
+            continue;
+        }
+        let Ok(answer) = response.json::<serde_json::Value>().await else {
+            continue;
+        };
+        checked = true;
+        for kind in answer["threat"]["threatTypes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str())
+        {
+            if !found.iter().any(|f| f == kind) {
+                found.push(kind.to_string());
+            }
+        }
+    }
+    checked.then_some(found)
+}
+
+/// "Safe-browsing lists": is the site on Google's list of phishing and
+/// malware sites?
+pub fn safe_browsing_card(domain: &str, threats: &[String]) -> Signal {
+    if threats.is_empty() {
+        return card(
+            "Safe-browsing lists",
+            "Not on the lists",
+            "good",
+            format!(
+                "Google's list of phishing and malware sites does not name {domain}. The list only knows sites already reported, so a brand-new scam site may not be on it yet."
+            ),
+            "website",
+        );
+    }
+    let mut words: Vec<&str> = threats.iter().map(|t| threat_words(t)).collect();
+    words.dedup();
+    card(
+        "Safe-browsing lists",
+        "Listed as dangerous",
+        "caution",
+        format!(
+            "Google lists {domain} as {}. Do not pay, and do not type a password or card number on this site.",
+            words.join(" and ")
+        ),
+        "website",
+    )
+}
+
+/// Under this many days old, Google has had too little time to hear
+/// about a site, so "not on the lists" says little. The same 6 months
+/// as the "Website age" warning.
+pub const TOO_NEW_FOR_LISTS_DAYS: i64 = 183;
+
+/// A site that is not on the lists but too new for that to mean much:
+/// the card turns grey ("Too new to tell") and says so plainly. Used for
+/// websites and vendor websites.
+pub fn too_new_to_tell(domain: &str, age_days: Option<i64>) -> Option<(String, String)> {
+    let days = age_days.filter(|d| *d < TOO_NEW_FOR_LISTS_DAYS)?;
+    let age = if days < 30 {
+        "less than a month old".to_string()
+    } else {
+        format!("only {} months old", days / 30)
+    };
+    Some((
+        "Too new to tell".to_string(),
+        format!(
+            "Google's list of phishing and malware sites does not name {domain}, but this website is {age}. Google only knows sites that someone has already reported, so a new scam site is usually not on the list yet. Not being listed does not mean it is safe."
+        ),
+    ))
+}
+
+/// The addresses Web Risk is asked about: the home page, and the page
+/// the buyer is on when it is a different one.
+fn web_risk_urls(domain: &str, pages: &[WebsitePage]) -> Vec<String> {
+    let home = format!("https://{domain}/");
+    let mut urls = vec![home.clone()];
+    if let Some(first) = pages.first()
+        && first.url.starts_with("http")
+        && first.url != home
+    {
+        urls.push(first.url.clone());
+    }
+    urls
+}
+
 /// Removes the cards a standards file switches off.
 fn keep_enabled_cards(signals: &mut Vec<Signal>) {
     signals.retain(|s| {
@@ -563,19 +777,27 @@ pub async fn build_website_analysis(
     };
     let prompt = ai::website_prompt(pages, &known_facts, &image_urls);
     let has_own_email = emails.iter().any(|e| pages::is_own_domain_email(e, domain));
-    let (answer, age, mx, history) = tokio::join!(
+    let web_risk = web_risk_key();
+    let risk_urls = web_risk_urls(domain, pages);
+    let (answer, age, (mx, protection), history, threats) = tokio::join!(
         send_with_photo_fallback(prompt, &image_urls, || {
             ai::website_prompt_photos_blocked(pages, &known_facts, &image_urls)
         }),
         lookup(domain),
         async {
             if has_own_email {
-                receives_email(domain).await
+                tokio::join!(receives_email(domain), email_protection(domain))
             } else {
-                None
+                (None, None)
             }
         },
         build_network_memory_signal(pool, seller_id),
+        async {
+            match &web_risk {
+                Some(key) => web_risk_threats(&risk_urls, key).await,
+                None => None,
+            }
+        },
     );
     let answer = answer.map_err(|e| AnalyzeError::ClaudeAnalysisFailed(format!("{e:?}")))?;
     let analysis: ai::WebsiteClaudeAnalysis = serde_json::from_str(&answer)
@@ -585,7 +807,23 @@ pub async fn build_website_analysis(
     signals.extend(history);
     signals.push(domain_card(domain));
     signals.push(age_card(domain, &age));
-    signals.push(email_card(domain, &emails, mx));
+    let mut email = email_card(domain, &emails, mx);
+    if protection == Some(EmailProtection::None) && mx == Some(true) {
+        email.sub = format!("{} {}", email.sub, unprotected_email_note(domain));
+    }
+    signals.push(email);
+    if let Some(threats) = &threats {
+        let mut lists = safe_browsing_card(domain, threats);
+        if threats.is_empty()
+            && let Some((value, sub)) =
+                too_new_to_tell(domain, age.as_ref().ok().and_then(|a| a.age_days))
+        {
+            lists.value = value;
+            lists.sub = sub;
+            lists.signal_type = "info".to_string();
+        }
+        signals.push(lists);
+    }
     signals.push(policies_card(&policies));
     signals.extend(ai::ai_cards(&analysis));
     apply_age_size(
@@ -796,6 +1034,100 @@ mod tests {
         ];
         soften_policies_for_supplier_site(&mut shop);
         assert_eq!(shop[0].signal_type, "caution");
+    }
+
+    #[test]
+    fn email_protection_is_read_from_spf_and_dmarc() {
+        let t = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            email_protection_from(
+                &t(&["v=spf1 include:_spf.google.com ~all"]),
+                &t(&["v=DMARC1; p=reject"])
+            ),
+            EmailProtection::Protected
+        );
+        assert_eq!(
+            email_protection_from(
+                &t(&[]),
+                &t(&["v=DMARC1; p = quarantine; rua=mailto:x@y.com"])
+            ),
+            EmailProtection::Protected
+        );
+        assert_eq!(
+            email_protection_from(&t(&["v=spf1 -all"]), &t(&["v=DMARC1; p=none"])),
+            EmailProtection::Partly
+        );
+        assert_eq!(
+            email_protection_from(&t(&["google-site-verification=abc"]), &t(&[])),
+            EmailProtection::None
+        );
+        assert!(unprotected_email_note("shop.com").contains("confirm by phone first"));
+    }
+
+    #[test]
+    fn safe_browsing_cards() {
+        let clean = safe_browsing_card("shop.com", &[]);
+        assert_eq!(
+            (clean.value.as_str(), clean.signal_type.as_str()),
+            ("Not on the lists", "good")
+        );
+        let listed = safe_browsing_card(
+            "shop.com",
+            &["SOCIAL_ENGINEERING".to_string(), "MALWARE".to_string()],
+        );
+        assert_eq!(listed.value, "Listed as dangerous");
+        assert_eq!(listed.signal_type, "caution");
+        assert!(listed.sub.contains("phishing or scam and malware"));
+        assert_eq!(listed.label, "Safe-browsing lists");
+    }
+
+    #[test]
+    fn a_new_site_that_is_not_listed_is_too_new_to_tell() {
+        let (value, sub) = too_new_to_tell("shop.com", Some(12)).unwrap();
+        assert_eq!(value, "Too new to tell");
+        assert!(sub.contains("less than a month old"));
+        assert!(sub.contains("Not being listed does not mean it is safe"));
+        assert!(
+            too_new_to_tell("shop.com", Some(100))
+                .unwrap()
+                .1
+                .contains("only 3 months old")
+        );
+        assert!(too_new_to_tell("shop.com", Some(400)).is_none());
+        assert!(too_new_to_tell("shop.com", None).is_none());
+    }
+
+    #[test]
+    fn the_web_risk_address_encodes_the_page_address() {
+        let a = reqwest::Url::parse_with_params(
+            "https://webrisk.googleapis.com/v1/uris:search",
+            &[("uri", "https://shop.com/p?id=1&x=2"), ("key", "k")],
+        )
+        .unwrap();
+        assert_eq!(
+            a.as_str(),
+            "https://webrisk.googleapis.com/v1/uris:search?uri=https%3A%2F%2Fshop.com%2Fp%3Fid%3D1%26x%3D2&key=k"
+        );
+    }
+
+    #[test]
+    fn web_risk_checks_the_home_page_and_the_page_the_buyer_is_on() {
+        let page = |url: &str| WebsitePage {
+            url: url.into(),
+            title: String::new(),
+            text: String::new(),
+            links: vec![],
+            images: vec![],
+        };
+        assert_eq!(
+            web_risk_urls("shop.com", &[page("https://shop.com/p/1")]),
+            vec!["https://shop.com/", "https://shop.com/p/1"]
+        );
+        assert_eq!(
+            web_risk_urls("shop.com", &[page("https://shop.com/")]),
+            vec!["https://shop.com/"]
+        );
+        assert_eq!(web_risk_urls("shop.com", &[]), vec!["https://shop.com/"]);
     }
 
     #[test]

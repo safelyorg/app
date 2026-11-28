@@ -53,6 +53,8 @@ const VENDOR_CARD_TITLES = {
     no_website_free_email: ["dash.vendors.card.no_website_free_email", "No website and a free email"],
     bank_changed: ["dash.vendors.card.bank_changed", "Bank details changed"],
     age_size: ["dash.vendors.card.age_size", "Company age and size"],
+    email_protection: ["dash.vendors.card.email_protection", "Email protection"],
+    safe_browsing: ["dash.vendors.card.safe_browsing", "Safe-browsing lists"],
 };
 // The kinds of file a vendor can upload (backend vendor_checks.rs).
 const VENDOR_DOC_KINDS = {
