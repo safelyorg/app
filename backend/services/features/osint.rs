@@ -25,6 +25,13 @@ pub struct SerperOrganicResult {
     pub title: String,
     pub link: String,
     pub snippet: Option<String>,
+    /// The star rating Google shows under some results (review sites).
+    /// Kept as raw JSON so a number written as text never breaks the
+    /// whole answer; read with review_rating().
+    #[serde(default)]
+    pub rating: Option<serde_json::Value>,
+    #[serde(default, rename = "ratingCount")]
+    pub rating_count: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,6 +45,267 @@ pub struct SocialCandidateLink {
     pub platform: String,
     pub title: String,
     pub url: String,
+    /// Stars out of 5 and the number of reviews, when the result is a
+    /// review site's page and Google shows them (see review_rating).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating_count: Option<u64>,
+}
+
+/// Review sites whose star rating is read (out of 5).
+pub const REVIEW_SITES: &[(&str, &str)] = &[
+    ("trustpilot.com", "Trustpilot"),
+    ("sitejabber.com", "Sitejabber"),
+    ("reviews.io", "Reviews.io"),
+    ("resellerratings.com", "ResellerRatings"),
+];
+
+/// The review site a page belongs to, or None.
+pub fn review_site_name(url: &str) -> Option<&'static str> {
+    let host = url
+        .split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    REVIEW_SITES
+        .iter()
+        .find(|(domain, _)| host == *domain || host.ends_with(&format!(".{domain}")))
+        .map(|(_, name)| *name)
+}
+
+/// A number from raw JSON: 4.2, "4.2", "4,2", "1,234".
+fn json_number(value: &serde_json::Value) -> Option<f64> {
+    match value {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => {
+            let t = s.trim();
+            let t = if t.contains('.') || t.matches(',').count() != 1 || t.len() > 4 {
+                t.replace(',', "")
+            } else {
+                t.replace(',', ".")
+            };
+            t.parse().ok()
+        }
+        _ => None,
+    }
+}
+
+/// A count written with thousands marks: "1,234", "1.234", "812".
+fn count_of(text: &str) -> Option<u64> {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+static STARS_OUT_OF_5: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)(?:trustscore\s*|rated\s*|rating:?\s*)?(\d(?:[.,]\d)?)\s*(?:/\s*5|out of 5|-star rating|stars? (?:out of 5|from))",
+    )
+    .expect("valid pattern")
+});
+static REVIEW_COUNT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)(\d[\d,.]*)\s*(?:\+\s*)?(?:reviews|ratings|people have written|avaliações|opiniões)",
+    )
+    .expect("valid pattern")
+});
+
+/// Stars (out of 5) and number of reviews of a review site's result:
+/// from Google's own rating fields when Serper gives them, otherwise
+/// from the text ("Rated 1.3 / 5 · 812 reviews", "Do you agree with
+/// Acme's 2-star rating? Check out what 812 people have written",
+/// "4.2 stars from 120 reviews"). None when no rating is shown.
+pub fn review_rating(r: &SerperOrganicResult) -> Option<(f64, Option<u64>)> {
+    let text = format!("{} {}", r.title, r.snippet.as_deref().unwrap_or(""));
+    let stars = r
+        .rating
+        .as_ref()
+        .and_then(json_number)
+        .or_else(|| {
+            STARS_OUT_OF_5
+                .captures(&text)
+                .and_then(|c| c[1].replace(',', ".").parse().ok())
+        })
+        .filter(|s: &f64| (0.0..=5.0).contains(s))?;
+    let count = r
+        .rating_count
+        .as_ref()
+        .and_then(json_number)
+        .map(|c| c as u64)
+        .or_else(|| REVIEW_COUNT.captures(&text).and_then(|c| count_of(&c[1])));
+    Some((stars, count))
+}
+
+/// The review-site page found by the website address: Trustpilot and
+/// Sitejabber list a company under its domain (trustpilot.com/review/
+/// linkhouse.net), whatever its legal name is. A website check's
+/// company name is often the legal name ("Grupa KBR Chlewiński i
+/// Kozłowski S.K.A." for linkhouse.net, Nov 28), which the review sites
+/// do not use. One search. Only pages whose address holds the domain
+/// count. None when the search could not run.
+pub async fn domain_review_pages(domain: &str) -> Option<PlatformCheckResult> {
+    let query = format!("(site:trustpilot.com OR site:sitejabber.com) \"{domain}\"");
+    let response = run_serper_search(&query, Some("us")).await?;
+    let candidates: Vec<SocialCandidateLink> = response
+        .organic
+        .iter()
+        .take(5)
+        .filter(|r| review_site_name(&r.link).is_some() && review_page_of(&r.link, domain))
+        .map(|r| {
+            let rating = review_rating(r);
+            if let Some((stars, count)) = rating {
+                eprintln!(
+                    "Safely: review rating for {domain}: {stars} stars, {count:?} reviews ({})",
+                    r.link
+                );
+            }
+            SocialCandidateLink {
+                platform: "Reviews".to_string(),
+                title: r.title.clone(),
+                url: r.link.clone(),
+                rating: rating.map(|(s, _)| s),
+                rating_count: rating.and_then(|(_, c)| c),
+            }
+        })
+        .collect();
+    Some(PlatformCheckResult {
+        platform: "Reviews".to_string(),
+        variant_searched: domain.to_string(),
+        found: !candidates.is_empty(),
+        candidates,
+        scam_mention: false,
+    })
+}
+
+/// Adds the review pages found by website address to the "Online
+/// presence" rows: Trustpilot pages to the Trustpilot row, others to
+/// the Reviews row (a new row when there is none), so the list does not
+/// say "Not found on Trustpilot" next to a Trustpilot rating.
+pub fn merge_review_pages(results: &mut Vec<PlatformCheckResult>, extra: PlatformCheckResult) {
+    for mut page in extra.candidates {
+        let row_name = if review_site_name(&page.url) == Some("Trustpilot") {
+            "Trustpilot"
+        } else {
+            "Reviews"
+        };
+        page.platform = row_name.to_string();
+        let row = match results
+            .iter()
+            .position(|r| r.platform == row_name && !r.scam_mention)
+        {
+            Some(i) => &mut results[i],
+            None => {
+                results.push(PlatformCheckResult {
+                    platform: row_name.to_string(),
+                    variant_searched: extra.variant_searched.clone(),
+                    found: false,
+                    candidates: Vec::new(),
+                    scam_mention: false,
+                });
+                results.last_mut().expect("just pushed")
+            }
+        };
+        if !row.candidates.iter().any(|c| c.url == page.url) {
+            row.candidates.push(page);
+        }
+        row.found = true;
+    }
+}
+
+/// True when a review-site address is the page of this domain
+/// ("trustpilot.com/review/www.linkhouse.net", "sitejabber.com/reviews/
+/// linkhouse.net"), not of "notlinkhouse.net".
+fn review_page_of(url: &str, domain: &str) -> bool {
+    let url = url.to_lowercase();
+    let domain = domain.to_lowercase();
+    let domain = domain.trim_start_matches("www.");
+    ["/review/", "/reviews/"].iter().any(|part| {
+        url.split(part).nth(1).is_some_and(|rest| {
+            let page = rest.split(['/', '?', '#']).next().unwrap_or("");
+            let page = page.trim_start_matches("www.");
+            page == domain
+        })
+    })
+}
+
+/// Fewer reviews than this say too little to judge.
+pub const MIN_REVIEWS_TO_JUDGE: u64 = 20;
+/// Below this many stars (with enough reviews) is a warning.
+pub const POOR_RATING_BELOW: f64 = 2.5;
+/// This many stars or more (with enough reviews) is good.
+pub const GOOD_RATING_FROM: f64 = 4.0;
+
+/// The rating with the most reviews among the review-site pages found
+/// (not the scam-word searches): (site, stars, reviews, page).
+fn best_rating(
+    results: &[PlatformCheckResult],
+) -> Option<(&'static str, f64, Option<u64>, String)> {
+    results
+        .iter()
+        .filter(|r| r.found && !r.scam_mention)
+        .flat_map(|r| r.candidates.iter())
+        .filter_map(|c| {
+            let site = review_site_name(&c.url)?;
+            // The review page itself, not page 6 of it.
+            let page = c.url.split(['?', '#']).next().unwrap_or(&c.url).to_string();
+            Some((site, c.rating?, c.rating_count, page))
+        })
+        // Most reviews first; on a tie, the first one found.
+        .rev()
+        .max_by_key(|(_, _, count, _)| count.unwrap_or(0))
+}
+
+/// "Trustpilot: 1.3 out of 5 from 812 reviews."
+fn rating_words(site: &str, stars: f64, count: Option<u64>) -> String {
+    match count {
+        Some(n) => format!("{site}: {stars:.1} out of 5 from {n} reviews."),
+        None => format!("{site}: {stars:.1} out of 5."),
+    }
+}
+
+/// "Online reviews": the star rating on a review site (Trustpilot,
+/// Sitejabber...) read from the search results. None when no rating
+/// was found (the card is then not shown).
+/// - 20+ reviews and under 2.5 stars: a warning, "Poor rating";
+/// - 20+ reviews and 4+ stars: "Good rating";
+/// - 20+ reviews in between: a note, "Mixed rating";
+/// - fewer reviews (or no count): a note, "Few reviews".
+pub fn online_reviews_signal(results: &[PlatformCheckResult]) -> Option<Signal> {
+    let (site, stars, count, url) = best_rating(results)?;
+    let words = rating_words(site, stars, count);
+    let enough = count.is_some_and(|n| n >= MIN_REVIEWS_TO_JUDGE);
+    let (value, kind, advice) = if !enough {
+        (
+            "Few reviews",
+            "info",
+            " That is too few reviews to judge the company.",
+        )
+    } else if stars < POOR_RATING_BELOW {
+        (
+            "Poor rating",
+            "caution",
+            " Many buyers are unhappy - read the recent reviews before you pay.",
+        )
+    } else if stars >= GOOD_RATING_FROM {
+        ("Good rating", "good", "")
+    } else {
+        (
+            "Mixed rating",
+            "info",
+            " Read the recent reviews to see what buyers complain about.",
+        )
+    };
+    Some(Signal {
+        label: "Online reviews".to_string(),
+        sub: format!("{words}{advice} {url}"),
+        value: value.to_string(),
+        signal_type: kind.to_string(),
+        category: "external_intelligence".to_string(),
+        check_type: "pattern".to_string(),
+    })
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -200,6 +468,28 @@ pub fn build_web_scam_queries(company_name: Option<&str>) -> Vec<(String, String
         ));
     }
     queries
+}
+
+/// Court record sites (dockets). On them "complaint" is the legal word
+/// for any lawsuit ("complaint with jury demand"), which every big
+/// company has, so only real scam words count there ("fraud", "scam").
+/// Happen Bank (LendingClub), Nov 28: two ordinary lawsuits were counted
+/// as scam mentions.
+const COURT_RECORD_SITES: &[&str] = &[
+    "justia.com",
+    "pacermonitor.com",
+    "courtlistener.com",
+    "unicourt.com",
+    "casetext.com",
+    "plainsite.org",
+    "trellis.law",
+    "pacer.gov",
+    "uscourts.gov",
+];
+
+fn is_court_record_page(url: &str) -> bool {
+    let url = url.to_lowercase();
+    COURT_RECORD_SITES.iter().any(|s| url.contains(s))
 }
 
 /// True for a page of a "scam or legit?" checker site.
@@ -909,7 +1199,9 @@ async fn run_query_batch(
                     // itself talks about a scam or a complaint, close to
                     // the company's name.
                     if scam_mention {
-                        let near = if web_scam_row {
+                        let near = if web_scam_row && is_court_record_page(&r.link) {
+                            scam_word_near_name(&haystack, &variant)
+                        } else if web_scam_row {
                             !is_scam_checker_page(&r.link, &haystack)
                                 && web_scam_word_near_name(&haystack, &variant)
                         } else {
@@ -933,10 +1225,23 @@ async fn run_query_batch(
                             variant, r.link, haystack
                         );
                     }
+                    let rating = if scam_mention || review_site_name(&r.link).is_none() {
+                        None
+                    } else {
+                        review_rating(r)
+                    };
+                    if let Some((stars, count)) = rating {
+                        eprintln!(
+                            "Safely: review rating for \"{}\": {} stars, {:?} reviews ({})",
+                            variant, stars, count, r.link
+                        );
+                    }
                     real_candidates.push(SocialCandidateLink {
                         platform: platform_label.clone(),
                         title: r.title.clone(),
                         url: r.link.clone(),
+                        rating: rating.map(|(s, _)| s),
+                        rating_count: rating.and_then(|(_, c)| c),
                     });
                 }
             }
@@ -1044,6 +1349,13 @@ pub fn social_presence_signal(results: &[PlatformCheckResult]) -> Signal {
         )
     };
 
+    // The star rating on a review site, when one was read (Trustpilot,
+    // Sitejabber...). Website checks also get their own "Online
+    // reviews" card (websites/mod.rs).
+    let sub = match best_rating(results) {
+        Some((site, stars, count, _)) => format!("{sub} {}", rating_words(site, stars, count)),
+        None => sub,
+    };
     Signal {
         label: "Social presence check".to_string(),
         sub,
@@ -1195,6 +1507,228 @@ pub async fn verify_social_link(
 #[cfg(test)]
 mod web_scam_tests {
     use super::*;
+
+    fn result(title: &str, link: &str, snippet: &str) -> SerperOrganicResult {
+        SerperOrganicResult {
+            title: title.into(),
+            link: link.into(),
+            snippet: Some(snippet.into()),
+            rating: None,
+            rating_count: None,
+        }
+    }
+
+    #[test]
+    fn review_ratings_are_read_from_google_fields_or_the_text() {
+        // Google's own fields, as numbers or as text.
+        let mut r = result(
+            "Acme Reviews",
+            "https://www.trustpilot.com/review/acme.com",
+            "",
+        );
+        r.rating = Some(serde_json::json!(1.3));
+        r.rating_count = Some(serde_json::json!("1,234"));
+        assert_eq!(review_rating(&r), Some((1.3, Some(1234))));
+        // Trustpilot's own description.
+        let r = result(
+            "Acme Reviews | Read Customer Service Reviews of acme.com",
+            "https://www.trustpilot.com/review/acme.com",
+            "Do you agree with Acme's 2-star rating? Check out what 812 people have written so far, and share your own experience.",
+        );
+        assert_eq!(review_rating(&r), Some((2.0, Some(812))));
+        // Sitejabber and "x / 5".
+        let r = result(
+            "Acme Reviews",
+            "https://www.sitejabber.com/reviews/acme.com",
+            "Acme has a consumer rating of 4.2 stars from 120 reviews",
+        );
+        assert_eq!(review_rating(&r), Some((4.2, Some(120))));
+        let r = result(
+            "Acme",
+            "https://uk.trustpilot.com/review/acme.com",
+            "TrustScore 4,6 / 5 · 3.456 avaliações",
+        );
+        assert_eq!(review_rating(&r), Some((4.6, Some(3456))));
+        // No rating shown.
+        let r = result(
+            "Acme",
+            "https://www.trustpilot.com/review/acme.com",
+            "Acme sells shoes.",
+        );
+        assert_eq!(review_rating(&r), None);
+        assert_eq!(
+            review_site_name("https://uk.trustpilot.com/review/x"),
+            Some("Trustpilot")
+        );
+        assert_eq!(review_site_name("https://nottrustpilot.com/x"), None);
+    }
+
+    fn found(url: &str, rating: Option<f64>, count: Option<u64>) -> PlatformCheckResult {
+        PlatformCheckResult {
+            platform: "Trustpilot".into(),
+            variant_searched: "Acme".into(),
+            found: true,
+            candidates: vec![SocialCandidateLink {
+                platform: "Trustpilot".into(),
+                title: "Acme".into(),
+                url: url.into(),
+                rating,
+                rating_count: count,
+            }],
+            scam_mention: false,
+        }
+    }
+
+    #[test]
+    fn an_ordinary_lawsuit_is_not_a_scam_mention() {
+        // Real results (Happen Bank, Nov 28).
+        let link = "https://dockets.justia.com/docket/california/casdce/3:2026cv05020/869608";
+        let text = "larios v. happen bank, national association 3:2026cv05020 september 3, 2026, filing 1 complaint with jury demand against happen bank, national association ( filing fee $ 405";
+        let name = "Happen Bank, National Association";
+        assert!(is_court_record_page(link));
+        assert!(is_court_record_page(
+            "https://www.pacermonitor.com/public/case/66796078/Bingham_v_Happen_Bank"
+        ));
+        // On a court site only real scam words count.
+        assert!(!scam_word_near_name(text, name));
+        assert!(scam_word_near_name(
+            "united states v. acme shop - wire fraud complaint against acme shop",
+            "Acme Shop"
+        ));
+        // Elsewhere "complaints" still counts.
+        assert!(web_scam_word_near_name(
+            "acme shop complaints - complaintsboard",
+            "Acme Shop"
+        ));
+        assert!(!is_court_record_page(
+            "https://www.complaintsboard.com/acme"
+        ));
+    }
+
+    #[test]
+    fn a_review_page_is_found_by_its_website_address() {
+        assert!(review_page_of(
+            "https://www.trustpilot.com/review/linkhouse.net",
+            "linkhouse.net"
+        ));
+        assert!(review_page_of(
+            "https://pl.trustpilot.com/review/www.linkhouse.net?page=2",
+            "linkhouse.net"
+        ));
+        assert!(review_page_of(
+            "https://www.sitejabber.com/reviews/linkhouse.net",
+            "www.linkhouse.net"
+        ));
+        assert!(!review_page_of(
+            "https://www.trustpilot.com/review/notlinkhouse.net",
+            "linkhouse.net"
+        ));
+        assert!(!review_page_of(
+            "https://www.trustpilot.com/categories/seo",
+            "linkhouse.net"
+        ));
+    }
+
+    #[test]
+    fn review_pages_join_the_online_presence_rows() {
+        let empty = |platform: &str| PlatformCheckResult {
+            platform: platform.into(),
+            variant_searched: "Grupa KBR".into(),
+            found: false,
+            candidates: vec![],
+            scam_mention: false,
+        };
+        let mut rows = vec![empty("Facebook"), empty("Trustpilot")];
+        let mut extra = found(
+            "https://www.trustpilot.com/review/linkhouse.net",
+            Some(4.7),
+            Some(152),
+        );
+        extra.candidates.push(SocialCandidateLink {
+            platform: "Reviews".into(),
+            title: "Linkhouse".into(),
+            url: "https://www.sitejabber.com/reviews/linkhouse.net".into(),
+            rating: None,
+            rating_count: None,
+        });
+        merge_review_pages(&mut rows, extra);
+        assert!(rows[1].found && rows[1].candidates.len() == 1);
+        assert_eq!(rows[1].candidates[0].platform, "Trustpilot");
+        assert!(!rows[0].found);
+        // No Reviews row yet: one is added.
+        assert_eq!(rows[2].platform, "Reviews");
+        assert!(rows[2].found);
+        // The card still reads the rating.
+        assert_eq!(online_reviews_signal(&rows).unwrap().value, "Good rating");
+    }
+
+    #[test]
+    fn the_online_reviews_card() {
+        let tp = "https://www.trustpilot.com/review/acme.com";
+        let c = online_reviews_signal(&[found(tp, Some(1.3), Some(812))]).unwrap();
+        assert_eq!(
+            (c.value.as_str(), c.signal_type.as_str()),
+            ("Poor rating", "caution")
+        );
+        assert!(c.sub.contains("Trustpilot: 1.3 out of 5 from 812 reviews."));
+        let c = online_reviews_signal(&[found(tp, Some(4.5), Some(300))]).unwrap();
+        assert_eq!(
+            (c.value.as_str(), c.signal_type.as_str()),
+            ("Good rating", "good")
+        );
+        assert_eq!(
+            online_reviews_signal(&[found(tp, Some(3.1), Some(50))])
+                .unwrap()
+                .value,
+            "Mixed rating"
+        );
+        assert_eq!(
+            online_reviews_signal(&[found(tp, Some(1.0), Some(4))])
+                .unwrap()
+                .value,
+            "Few reviews"
+        );
+        assert_eq!(
+            online_reviews_signal(&[found(tp, Some(1.0), None)])
+                .unwrap()
+                .signal_type,
+            "info"
+        );
+        // No rating, or not a review site: no card.
+        assert!(online_reviews_signal(&[found(tp, None, None)]).is_none());
+        assert!(
+            online_reviews_signal(&[found("https://facebook.com/acme", Some(1.0), Some(900))])
+                .is_none()
+        );
+        // The page link without "?page=6".
+        let c = online_reviews_signal(&[found(
+            "https://www.trustpilot.com/review/acme.com?page=6",
+            Some(4.7),
+            Some(15076),
+        )])
+        .unwrap();
+        assert!(
+            c.sub
+                .ends_with("https://www.trustpilot.com/review/acme.com")
+        );
+        // The most-reviewed site wins.
+        let c = online_reviews_signal(&[
+            found(tp, Some(4.8), Some(10)),
+            found(
+                "https://www.sitejabber.com/reviews/acme.com",
+                Some(1.5),
+                Some(400),
+            ),
+        ])
+        .unwrap();
+        assert_eq!(c.value, "Poor rating");
+        // The presence card says it too.
+        let s = social_presence_signal(&[found(tp, Some(1.3), Some(812))]);
+        assert!(
+            s.sub
+                .ends_with("Trustpilot: 1.3 out of 5 from 812 reviews.")
+        );
+    }
 
     #[test]
     fn web_scam_searches_cover_the_whole_web_and_the_complaint_sites() {

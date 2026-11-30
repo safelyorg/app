@@ -10,13 +10,17 @@ use crate::{
         features::billing::{
             ScanCharge, ScanLimitError, give_back_scan, reserve_scan, scan_ended, scan_started,
         },
+        features::domain_age::lookup,
         features::fraud_reports::{
             already_reported, build_network_summary, count_fraud_reports, report_floor,
             report_points,
         },
         features::listings::get_monthly_visit_activity,
         features::network_memory::build_network_memory_signal,
-        features::osint::{PlatformCheckResult, build_social_presence_matrix},
+        features::osint::{
+            PlatformCheckResult, build_social_presence_matrix, domain_review_pages,
+            merge_review_pages, online_reviews_signal, social_presence_signal,
+        },
         features::risk_factors::{
             NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
         },
@@ -38,6 +42,10 @@ use crate::{
         sources::b2b::{B2bListingProfile, B2bSupplierProfile, SupplierRecord},
         sources::databases::{
             OUTSIDE_RECORDS, SellerFacts, check_outside_records, numbers::company_numbers_in,
+        },
+        sources::websites::{
+            email_protection, email_protection_note, safe_browsing_card, too_new_to_tell,
+            web_risk_key, web_risk_threats,
         },
     },
 };
@@ -515,6 +523,24 @@ pub fn resolve_supplier_website(
     };
 
     (supplier, signal)
+}
+
+/// Marketplaces whose pages are never a supplier's own website (an
+/// Alibaba mini-site "acme.en.alibaba.com" is a page on Alibaba), on top
+/// of config/platform_domains.json.
+const MARKETPLACE_HOSTS: &[&str] = &["alibaba.com", "made-in-china.com", "globalsources.com"];
+
+/// The supplier's own website domain ("acme.com"), for the website
+/// checks a scan runs on it: email protection (SPF/DMARC), Google's list
+/// of dangerous sites, and its review page. None when it has none, or
+/// when the "website" is a page on a marketplace.
+pub fn supplier_site_domain(url: Option<&str>) -> Option<String> {
+    // Leaves out the marketplaces Safely reads (config/platform_domains.json).
+    let domain = crate::services::sources::databases::website_records::site_domain(url?)?;
+    let on_marketplace = MARKETPLACE_HOSTS
+        .iter()
+        .any(|p| domain == *p || domain.ends_with(&format!(".{p}")));
+    (!on_marketplace).then_some(domain)
 }
 
 /// Same category of problem as resolve_supplier_website - b2bmap only
@@ -1019,6 +1045,69 @@ pub async fn build_b2b_analysis_path(
     } else {
         Vec::new()
     };
+    // The supplier's own website, when it has one: the same checks a
+    // website check runs on it.
+    // - email protection (SPF/DMARC): a sentence on "Seller website check";
+    // - Google's list of dangerous sites (only with WEB_RISK_API_KEY);
+    // - its page on Trustpilot / Sitejabber, found by the website address
+    //   (review sites list a company by domain, not by legal name).
+    let mut social_candidates = social_candidates;
+    if let Some(domain) = supplier_site_domain(supplier.website_url.as_deref()) {
+        let web_risk = web_risk_key();
+        let (protection, threats, reviews) = tokio::join!(
+            email_protection(&domain),
+            async {
+                match &web_risk {
+                    Some(key) => {
+                        let home = [format!("https://{domain}/")];
+                        web_risk_threats(&home, key).await
+                    }
+                    None => None,
+                }
+            },
+            async {
+                if serper_enabled() {
+                    domain_review_pages(&domain).await
+                } else {
+                    None
+                }
+            },
+        );
+        if let Some(level) = protection
+            && let Some(card) = signals
+                .iter_mut()
+                .find(|s| s.label == "Seller website check")
+        {
+            // "…was found: https://www.acme.com/" has no full stop.
+            let before = card.sub.trim().trim_end_matches('.');
+            card.sub = format!("{before}. {}", email_protection_note(&domain, level));
+        }
+        if let Some(threats) = &threats {
+            let mut lists = safe_browsing_card(&domain, threats);
+            if threats.is_empty() {
+                let days = lookup(&domain).await.ok().and_then(|a| a.age_days);
+                if let Some((value, sub)) = too_new_to_tell(&domain, days) {
+                    lists.value = value;
+                    lists.sub = sub;
+                    lists.signal_type = "info".to_string();
+                }
+            }
+            signals.push(lists);
+        }
+        if let Some(pages) = reviews.filter(|p| p.found) {
+            merge_review_pages(&mut social_candidates, pages);
+            // Worked out again, so it never says "No presence found" next
+            // to a Trustpilot page.
+            if let Some(card) = signals
+                .iter_mut()
+                .find(|s| s.label == "Social presence check")
+            {
+                *card = social_presence_signal(&social_candidates);
+            }
+        }
+    }
+    // The star rating on Trustpilot, Sitejabber... (osint.rs).
+    signals.extend(online_reviews_signal(&social_candidates));
     // The listing showed no website, but the web search above may have
     // found the company's own site ("goldensteelmill.com").
     let found_links: Vec<(&str, &str)> = social_candidates
@@ -1338,6 +1427,44 @@ mod b2b_cleanup_tests {
             clean_b2b_listing(listing).description.as_deref(),
             Some("A\nB")
         );
+    }
+}
+
+#[cfg(test)]
+mod supplier_site_tests {
+    use super::supplier_site_domain;
+
+    #[test]
+    fn the_email_sentence_follows_a_full_stop() {
+        let sub = "This supplier's website was found: https://www.fusion-inc.com/";
+        let before = sub.trim().trim_end_matches('.');
+        assert_eq!(
+            format!("{before}. x"),
+            "This supplier's website was found: https://www.fusion-inc.com/. x"
+        );
+    }
+
+    #[test]
+    fn only_the_suppliers_own_website_is_checked() {
+        assert_eq!(
+            supplier_site_domain(Some("https://www.acme-tools.com/about")).as_deref(),
+            Some("acme-tools.com")
+        );
+        // A page on a marketplace is not the supplier's own website.
+        assert_eq!(
+            supplier_site_domain(Some("https://acme.en.alibaba.com/")),
+            None
+        );
+        assert_eq!(
+            supplier_site_domain(Some("https://www.alibaba.com/x")),
+            None
+        );
+        assert_eq!(
+            supplier_site_domain(Some("https://acme.en.made-in-china.com")),
+            None
+        );
+        assert_eq!(supplier_site_domain(Some("not a website")), None);
+        assert_eq!(supplier_site_domain(None), None);
     }
 }
 

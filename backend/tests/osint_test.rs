@@ -281,6 +281,8 @@ fn result(platform: &str, found: bool, scam_mention: bool) -> PlatformCheckResul
                 platform: platform.to_string(),
                 title: "Acme Co".to_string(),
                 url: "https://example.com".to_string(),
+                rating: None,
+                rating_count: None,
             }]
         } else {
             Vec::new()

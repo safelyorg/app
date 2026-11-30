@@ -52,8 +52,9 @@ use crate::services::features::email::{VendorEmailText, send_vendor_email};
 use crate::services::features::fraud_reports::{already_reported, count_fraud_reports};
 use crate::services::features::lookalike::{check_against, check_brands, parse_domain};
 use crate::services::features::osint::{
-    PlatformCheckResult, SCAM_MENTIONS_FOUND, build_social_presence_matrix, is_web_scam_row,
-    run_serper_search,
+    PlatformCheckResult, SCAM_MENTIONS_FOUND, build_social_presence_matrix, domain_review_pages,
+    is_web_scam_row, merge_review_pages, online_reviews_signal, run_serper_search,
+    social_presence_signal,
 };
 use crate::services::features::team::{clean_invite_email, plan_holder};
 use crate::services::features::team_history::{HistoryWho, history_choices};
@@ -2198,6 +2199,14 @@ pub async fn build_result(
             _ => None,
         }
     };
+    // The vendor's page on Trustpilot / Sitejabber, found by its website
+    // address (review sites list companies by domain, not legal name).
+    let reviews = async {
+        match &website {
+            Some(site) if serper_enabled() => domain_review_pages(site).await,
+            _ => None,
+        }
+    };
     let documents = document_check(pool, check_id, answers, &name);
     let same_email = same_email_cards(pool, check_id, answers);
     let same_account = same_account_cards(pool, check_id, answers);
@@ -2216,6 +2225,7 @@ pub async fn build_result(
         same_mail,
         protection,
         threats,
+        reviews,
     ) = tokio::join!(
         website_age,
         email_age,
@@ -2231,6 +2241,7 @@ pub async fn build_result(
         same_email,
         protection,
         threats,
+        reviews,
     );
 
     if let Some(dom) = &email_dom {
@@ -2297,6 +2308,24 @@ pub async fn build_result(
             "The name is too short to compare safely.".to_string(),
         ),
     });
+    // The review pages join the online presence (and its card is worked
+    // out again, so it never says "No presence found" next to a
+    // Trustpilot page), then give the "Online reviews" card.
+    let mut web = web;
+    let mut review_rows: Vec<PlatformCheckResult> = Vec::new();
+    if let Some(pages) = reviews.filter(|p| p.found) {
+        match &mut web {
+            WebSearch::Done(signal, results) => {
+                merge_review_pages(results, pages);
+                *signal = social_presence_signal(results);
+            }
+            _ => review_rows.push(pages),
+        }
+    }
+    if let WebSearch::Done(_, results) = &web {
+        review_rows = results.clone();
+    }
+    cards.extend(online_reviews_card(&review_rows));
     let (online, presence, social_candidates) = web_cards(&mut cards, web, &name, country);
     cards.extend(phone);
     if let Some(p) = answers.get("phone") {
@@ -2602,6 +2631,20 @@ pub async fn download_document(
 }
 
 /// What the web search gave.
+/// "Online reviews": the star rating on Trustpilot, Sitejabber... (the
+/// same rule as website checks, osint.rs online_reviews_signal). None
+/// when no rating was found.
+fn online_reviews_card(rows: &[PlatformCheckResult]) -> Option<VendorCard> {
+    let s = online_reviews_signal(rows)?;
+    Some(card(
+        "online_reviews",
+        "Online reviews",
+        &s.value,
+        &s.signal_type,
+        s.sub,
+    ))
+}
+
 enum WebSearch {
     /// No company name to search with.
     NoName,
@@ -3832,6 +3875,8 @@ mod tests {
             platform: "x".into(),
             title: "Page".into(),
             url: url.into(),
+            rating: None,
+            rating_count: None,
         };
         let row = |platform: &str, scam: bool, url: &str| PlatformCheckResult {
             platform: platform.into(),

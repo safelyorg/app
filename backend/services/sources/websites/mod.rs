@@ -26,7 +26,10 @@ use crate::{
             domain_age::{LookupError, lookup, normalize_domain},
             fraud_reports::{report_floor, report_points},
             network_memory::build_network_memory_signal,
-            osint::{PlatformCheckResult, build_social_presence_matrix},
+            osint::{
+                PlatformCheckResult, build_social_presence_matrix, domain_review_pages,
+                merge_review_pages, online_reviews_signal, social_presence_signal,
+            },
             risk_factors::{
                 NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
             },
@@ -433,6 +436,18 @@ pub fn unprotected_email_note(domain: &str) -> String {
     )
 }
 
+/// The sentence added to "Company email" for each level, so the buyer
+/// sees the check ran. Never changes the card or the score.
+pub fn email_protection_note(domain: &str, level: EmailProtection) -> String {
+    match level {
+        EmailProtection::Protected => format!("{domain} blocks fake emails that use its name."),
+        EmailProtection::Partly => format!(
+            "{domain} has only basic protection, so fake emails in its name can still arrive."
+        ),
+        EmailProtection::None => unprotected_email_note(domain),
+    }
+}
+
 /// The Web Risk key (Google's list of phishing and malware sites, the
 /// commercial version of Safe Browsing). No key = the check is off and
 /// its card is not shown. The first 100,000 lookups a month are free.
@@ -807,9 +822,14 @@ pub async fn build_website_analysis(
     signals.extend(history);
     signals.push(domain_card(domain));
     signals.push(age_card(domain, &age));
+    eprintln!(
+        "Safely: email check for {domain}: own email {has_own_email}, receives email {mx:?}, protection {protection:?}"
+    );
     let mut email = email_card(domain, &emails, mx);
-    if protection == Some(EmailProtection::None) && mx == Some(true) {
-        email.sub = format!("{} {}", email.sub, unprotected_email_note(domain));
+    if mx == Some(true)
+        && let Some(note) = protection.map(|level| email_protection_note(domain, level))
+    {
+        email.sub = format!("{} {}", email.sub, note);
     }
     signals.push(email);
     if let Some(threats) = &threats {
@@ -856,7 +876,23 @@ pub async fn build_website_analysis(
         )
         .await
         .map_err(AnalyzeError::ClaudeAnalysisFailed)?;
+        // The star rating on Trustpilot, Sitejabber... when the search
+        // results show one: the name searches above, plus one search by
+        // the website address (review sites list a company under its
+        // domain, not its legal name).
+        let mut candidates = candidates;
+        let mut social_signal = social_signal;
+        if let Some(pages) = domain_review_pages(domain).await
+            && pages.found
+        {
+            merge_review_pages(&mut candidates, pages);
+            // Worked out again with the review pages, so it never says
+            // "No presence found" next to a Trustpilot page (linkhouse.net,
+            // Nov 28).
+            social_signal = social_presence_signal(&candidates);
+        }
         signals.push(social_signal);
+        signals.extend(online_reviews_signal(&candidates));
         candidates
     } else {
         Vec::new()
@@ -1062,6 +1098,18 @@ mod tests {
             EmailProtection::None
         );
         assert!(unprotected_email_note("shop.com").contains("confirm by phone first"));
+        assert_eq!(
+            email_protection_note("happen.com", EmailProtection::Protected),
+            "happen.com blocks fake emails that use its name."
+        );
+        assert!(
+            email_protection_note("shop.com", EmailProtection::Partly)
+                .contains("only basic protection")
+        );
+        assert!(
+            email_protection_note("shop.com", EmailProtection::None)
+                .contains("confirm by phone first")
+        );
     }
 
     #[test]
