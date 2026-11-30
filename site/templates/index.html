@@ -47,6 +47,7 @@
         <link rel="stylesheet" href="css/marquee.css?v=20261006a">
         <link rel="stylesheet" href="css/reviews.css?v=20261015a" />
         <link rel="stylesheet" href="css/records.css?v=20261105a" />
+        <link rel="stylesheet" href="css/motion.css?v=20261130a" />
         <!-- Meta Pixel Code (Safely Pixel). Not loaded when this page is
              shown inside another page (the sign-in box on the home page),
              so one visit counts as one PageView. -->
@@ -478,7 +479,7 @@
                         <h3 data-i18n="how.step3.title">See the risk score</h3>
                         <p data-i18n="how.step3.body">
                             A risk score from 0–100 appears with a full
-                            breakdown of 15 fraud signals, seller history,
+                            breakdown of 19 fraud signals, seller history,
                             community fraud reports, and plain-language
                             recommendations.
                         </p>
@@ -531,7 +532,7 @@
                             AI-powered supplier due diligence
                         </h3>
                         <p class="colp" data-i18n="features.f1.body">
-                            Every supplier is checked across 15 distinct
+                            Every supplier is checked across 19 distinct
                             signals using Claude AI. From company registration
                             consistency and listing completeness to social
                             presence across the web and platform verification —
@@ -539,7 +540,7 @@
                             why, in plain language.
                         </p>
                         <div class="f1-stats">
-                            <div><b>15</b><span data-i18n="features.stat1">signals checked</span></div>
+                            <div><b>19</b><span data-i18n="features.stat1">signals checked</span></div>
                             <div><b>3</b><span data-i18n="features.stat2">layers: listing, seller, company</span></div>
                             <div><b>1</b><span data-i18n="features.stat3">clear verdict</span></div>
                         </div>
@@ -721,7 +722,7 @@
                 <!-- all signals -->
                 <div class="sigx reveal">
                     <div class="sigx-head">
-                        <span class="t"><b>15</b> <span data-i18n="features.sigx.title">signals checked on every supplier</span></span>
+                        <span class="t"><b class="sigx-num">19</b> <span data-i18n="features.sigx.title">signals checked on every supplier</span></span>
                         <span class="ai"><i></i><span data-i18n="features.sigx.ai">Analyzed by Claude AI</span></span>
                     </div>
                     <div class="sigx-grid">
@@ -731,32 +732,48 @@
                             <li><span class="n">01</span><span data-i18n="features.sig1">Price analysis</span></li>
                             <li><span class="n">02</span><span data-i18n="features.sig2">Urgency language</span></li>
                             <li><span class="n">03</span><span data-i18n="features.sig3">Advance payment request</span></li>
-                            <li><span class="n">04</span><span data-i18n="features.sig4">Image authenticity</span></li>
-                            <li><span class="n">05</span><span data-i18n="features.sig5">Listing detail</span></li>
-                            <li><span class="n">06</span><span data-i18n="features.sig6">Listing completeness (MOQ, pricing, port)</span></li>
+                            <li><span class="n">04</span><span data-i18n="features.sig16">Asks to deal off the platform</span></li>
+                            <li><span class="n">05</span><span data-i18n="features.sig4">Image authenticity</span></li>
+                            <li><span class="n">06</span><span data-i18n="features.sig5">Listing detail</span></li>
+                            <li><span class="n">07</span><span data-i18n="features.sig6">Listing completeness (MOQ, pricing, port)</span></li>
                         </ol>
                     </div>
                     <div class="sigx-col" style="--c: var(--sun)">
                         <h4 data-i18n="features.sigx.g2">The seller</h4>
                         <ol>
-                            <li><span class="n">07</span><span data-i18n="features.sig7">Account age</span></li>
-                            <li><span class="n">08</span><span data-i18n="features.sig8">Platform verification badge</span></li>
-                            <li><span class="n">09</span><span data-i18n="features.sig9">Contact info check</span></li>
-                            <li><span class="n">10</span><span data-i18n="features.sig10">Seller website check</span></li>
-                            <li><span class="n">11</span><span data-i18n="features.sig11">Safely report history</span></li>
+                            <li><span class="n">08</span><span data-i18n="features.sig7">Account age</span></li>
+                            <li><span class="n">09</span><span data-i18n="features.sig8">Platform verification badge</span></li>
+                            <li><span class="n">10</span><span data-i18n="features.sig9">Contact info check</span></li>
+                            <li><span class="n">11</span><span data-i18n="features.sig10">Seller website check</span></li>
+                            <li><span class="n">12</span><span data-i18n="features.sig17">Online presence &amp; scam warnings</span></li>
+                            <li><span class="n">13</span><span data-i18n="features.sig18">Online review ratings</span></li>
+                            <li><span class="n">14</span><span data-i18n="features.sig11">Safely report history</span></li>
                         </ol>
                     </div>
                     <div class="sigx-col" style="--c: var(--sky-deep)">
                         <h4 data-i18n="features.sigx.g3">The company</h4>
                         <ol>
-                            <li><span class="n">12</span><span data-i18n="features.sig12">Registration consistency</span></li>
-                            <li><span class="n">13</span><span data-i18n="features.sig13">Company profile completeness</span></li>
-                            <li><span class="n">14</span><span data-i18n="features.sig14">Overall legitimacy check</span></li>
-                            <li><span class="n">15</span><span data-i18n="features.sig15">Domain &amp; lookalike-site check</span></li>
+                            <li><span class="n">15</span><span data-i18n="features.sig12">Registration consistency</span></li>
+                            <li><span class="n">16</span><span data-i18n="features.sig13">Company profile completeness</span></li>
+                            <li><span class="n">17</span><span data-i18n="features.sig19">Company age vs size</span></li>
+                            <li><span class="n">18</span><span data-i18n="features.sig14">Overall legitimacy check</span></li>
+                            <li><span class="n">19</span><span data-i18n="features.sig15">Domain &amp; lookalike-site check</span></li>
                         </ol>
                     </div>
                     </div>
-                    <div class="sigx-foot"><span data-i18n="features.sigx.extra">Plus, when relevant: regulated product check and social presence check.</span> <a class="sigx-soon" href="#records" data-i18n="features.sigx.soon">New: seller websites · Soon: official records →</a></div>
+                    <div class="sigx-foot">
+                        <p data-i18n="features.sigx.extra">Plus, when relevant: regulated products, certificates, product range and the seller's track record on the platform.</p>
+                        <div class="sigx-beyond">
+                            <span class="sigx-beyond-l" data-i18n="features.sigx.beyond">Also looked up outside the listing</span>
+                            <ul class="sigx-chips">
+                                <li style="--c: var(--sky-card)" data-i18n="features.sigx.c1">Sanctions lists</li>
+                                <li style="--c: var(--sun-2)" data-i18n="features.sigx.c2">Company registers</li>
+                                <li style="--c: var(--mint)" data-i18n="features.sigx.c3">Trade fairs</li>
+                                <li style="--c: var(--coral-card)" data-i18n="features.sigx.c4">Review sites</li>
+                                <li style="--c: var(--sky-card)" data-i18n="features.sigx.c5">Website history</li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- bento -->
@@ -950,7 +967,7 @@
             </div>
         </section>
 
-        <!-- ============ OUTSIDE RECORDS (coming soon) ============ -->
+        <!-- ============ OUTSIDE RECORDS ============ -->
         <section class="sec rec-sec" id="records">
             <div class="wv down" aria-hidden="true">
                 <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
@@ -963,13 +980,13 @@
             <div class="wrap">
                 <div class="head">
                     <span class="badge o reveal"
-                        ><span class="bd"></span><span data-i18n="records.badge">Coming soon · Beyond the listing</span></span
+                        ><span class="bd"></span><span data-i18n="records.badge">Live now · Beyond the listing</span></span
                     >
                     <h2 class="disp gasoek reveal d1" data-i18n="records.title">Checked against the real world.</h2>
                     <p class="reveal d2" data-i18n="records.sub">
-                        A listing only tells you what the seller wants you to see. Safely will also look the
+                        A listing only tells you what the seller wants you to see. Safely also looks the
                         company up on government registers, trade-fair exhibitor lists and review sites, and
-                        show what it finds in its own section.
+                        shows what it finds in its own section.
                     </p>
                 </div>
 
@@ -1029,6 +1046,8 @@
                             <ul class="rec-tags">
                                 <li>Reclame Aqui</li>
                                 <li>BBB</li>
+                                <li>Trustpilot</li>
+                                <li>Sitejabber</li>
                             </ul>
                         </div>
                         <div class="rec-card reveal d1" style="--c: var(--mint)">
@@ -1039,6 +1058,7 @@
                                 <li data-i18n="records.t.archive">Web archive</li>
                                 <li data-i18n="records.t.traffic">Traffic rank</li>
                                 <li data-i18n="records.t.ssl">Security certificate</li>
+                                <li data-i18n="records.t.email">Email protection</li>
                             </ul>
                         </div>
                     </div>
@@ -1052,7 +1072,7 @@
             </div>
         </section>
 
-        <!-- ============ SELLER WEBSITES (coming soon) ============ -->
+        <!-- ============ SELLER WEBSITES ============ -->
         <section class="sec web-sec" id="websites" style="background: var(--cream-2)">
             <div class="wv down" aria-hidden="true">
                 <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
@@ -1121,7 +1141,7 @@
                 </div>
                 <div class="statbar reveal">
                     <div class="it">
-                        <div class="num disp">15</div>
+                        <div class="num disp">19</div>
                         <div class="cap" data-i18n="stats.cap1">Signals checked per supplier</div>
                     </div>
                     <div class="it">
@@ -1286,7 +1306,7 @@
                     <table class="comp-table">
                         <thead>
                             <tr>
-                                <th class="fcol-h"><span class="fh-t" data-i18n="pricing.comp.compare_plans">Compare plans</span><span class="fh-s" data-i18n="pricing.comp.compare_sub">Every plan checks all 15 signals. Paid plans show the full result.</span></th>
+                                <th class="fcol-h"><span class="fh-t" data-i18n="pricing.comp.compare_plans">Compare plans</span><span class="fh-s" data-i18n="pricing.comp.compare_sub">Every plan checks all 19 signals. Paid plans show the full result.</span></th>
                                 <th class="free-col">
                                     <span class="th-name" data-i18n="pricing.free.name">Free</span>
                                     <span class="th-price">$0<small>/mo</small></span>
@@ -1476,7 +1496,7 @@
                                 information, and contact data from the page.
                                 This is combined with a real-time check of the
                                 supplier's presence across the web, then sent to
-                                Claude AI to analyze 15 distinct signals and
+                                Claude AI to analyze 19 distinct signals and
                                 return a risk score from 0–100 with a detailed
                                 breakdown of every finding.
                             </p>
@@ -1585,7 +1605,7 @@
                             ></span>
                         </summary>
                         <div class="ans">
-                            <p data-i18n="faq.q8.a">Yes, this is coming soon. Safely will look the company up on sanctions lists, company registers, the EU VAT system, US government and stock-market records, trade-fair exhibitor lists (like the Canton Fair), chambers of commerce, and complaint sites like Reclame Aqui and BBB. It starts with China, Hong Kong, the USA, Brazil and France. What it finds shows in its own "Outside records" section, with a link to each source.</p>
+                            <p data-i18n="faq.q8.a">Yes. Safely looks the company up on sanctions lists, company registers, the EU VAT system, US government and stock-market records, trade-fair exhibitor lists (like the Canton Fair), chambers of commerce, and complaint sites like Reclame Aqui and BBB. The country checks cover China, Hong Kong, the USA, Brazil and France; sanctions lists cover every country. What it finds shows in its own "Outside records" section, with a link to each source.</p>
                         </div>
                     </details>
                     <details class="acc" name="faq">
@@ -2498,7 +2518,7 @@
                         Safely is purpose-built around one question: is this
                         specific listing and seller safe to send money to.
                         That's the only thing it does, which is why it can go
-                        deep on it — 15 distinct fraud signals, seller history,
+                        deep on it — 19 distinct fraud signals, seller history,
                         and a community fraud report network, all in one focused
                         tool.
                     </p>

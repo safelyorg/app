@@ -1,0 +1,191 @@
+/* ============================================================
+   MOTION — tilted "sticker" cards that straighten on hover.
+   Uses the separate `rotate` property, so it never fights the
+   scroll-reveal animation (which moves `translate`) or the hover
+   lifts (which move `transform`).
+   ============================================================ */
+
+:root {
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- signals box: the big number as a sticker ---------- */
+.sigx-head .t .sigx-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.9em;
+    padding: 0.05em 0.35em;
+    margin-right: 0.2em;
+    border: var(--bd-thin);
+    border-color: var(--sun);
+    border-radius: 12px;
+    background: var(--sun);
+    color: var(--ink);
+    rotate: -5deg;
+    transition: rotate 0.5s var(--spring);
+}
+.sigx:hover .sigx-head .t .sigx-num {
+    rotate: 3deg;
+}
+
+/* ---------- signals box: footer with "also looked up" chips ---------- */
+.sigx-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 28px 20px;
+}
+.sigx-beyond {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+}
+.sigx-beyond-l {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+}
+.sigx-chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.sigx-chips li {
+    padding: 6px 14px;
+    border: var(--bd-thin);
+    border-radius: 999px;
+    background: var(--c, var(--paper));
+    box-shadow: var(--sh-sm);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    rotate: -2deg;
+    transition:
+        rotate 0.45s var(--spring),
+        transform 0.2s ease;
+}
+.sigx-chips li:nth-child(even) {
+    rotate: 2deg;
+}
+.sigx-chips li:nth-child(3n) {
+    rotate: -1deg;
+}
+.sigx-chips li:hover {
+    rotate: 0deg;
+    transform: translateY(-2px);
+}
+
+/* ---------- feature stats ---------- */
+.f1-stats > div {
+    rotate: -1.5deg;
+    transition: rotate 0.45s var(--spring);
+}
+.f1-stats > div:nth-child(even) {
+    rotate: 1.5deg;
+}
+.f1-stats > div:hover {
+    rotate: 0deg;
+}
+
+/* ---------- bento cards ---------- */
+.bento .bcard {
+    rotate: -0.8deg;
+    transition:
+        rotate 0.5s var(--spring),
+        transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1),
+        box-shadow 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.bento .bcard:nth-child(even) {
+    rotate: 0.8deg;
+}
+.bento .bcard:hover {
+    rotate: 0deg;
+}
+
+/* ---------- outside records: example panel and the four cards ---------- */
+.rec-panel {
+    rotate: -1.6deg;
+    transition: rotate 0.6s var(--spring);
+}
+.rec-panel:hover {
+    rotate: 0deg;
+}
+.rec-cards .rec-card {
+    rotate: 1.2deg;
+    transition:
+        rotate 0.5s var(--spring),
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
+}
+.rec-cards .rec-card:nth-child(even) {
+    rotate: -1.2deg;
+}
+.rec-cards .rec-card:nth-child(3) {
+    rotate: -0.8deg;
+}
+.rec-cards .rec-card:nth-child(4) {
+    rotate: 1deg;
+}
+.rec-cards .rec-card:hover {
+    rotate: 0deg;
+    transform: translate(-3px, -3px);
+}
+.rec-countries .rec-cc {
+    display: inline-block;
+    rotate: -2deg;
+    transition: rotate 0.45s var(--spring);
+}
+.rec-countries .rec-cc:nth-child(odd) {
+    rotate: 2deg;
+}
+.rec-countries .rec-cc:hover {
+    rotate: 0deg;
+}
+
+/* ---------- seller websites: the four steps ---------- */
+.web-list li {
+    rotate: -0.7deg;
+    transition: rotate 0.5s var(--spring);
+}
+.web-list li:nth-child(even) {
+    rotate: 0.7deg;
+}
+.web-list li:hover {
+    rotate: 0deg;
+}
+
+/* ---------- phones: smaller tilts, so nothing touches the edge ---------- */
+@media (max-width: 700px) {
+    .rec-panel {
+        rotate: -0.8deg;
+    }
+    .rec-cards .rec-card,
+    .rec-cards .rec-card:nth-child(n),
+    .bento .bcard,
+    .bento .bcard:nth-child(n),
+    .web-list li,
+    .web-list li:nth-child(n) {
+        rotate: 0deg;
+    }
+    .sigx-foot {
+        padding: 16px 18px 18px;
+    }
+}
+
+/* ---------- people who turn motion off: keep the tilt, drop the bounce ---------- */
+@media (prefers-reduced-motion: reduce) {
+    .sigx-head .t .sigx-num,
+    .sigx-chips li,
+    .f1-stats > div,
+    .bento .bcard,
+    .rec-panel,
+    .rec-cards .rec-card,
+    .rec-countries .rec-cc,
+    .web-list li {
+        transition: none;
+    }
+}
