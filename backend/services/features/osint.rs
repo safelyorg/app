@@ -274,6 +274,102 @@ fn rating_words(site: &str, stars: f64, count: Option<u64>) -> String {
 /// - 20+ reviews in between: a note, "Mixed rating";
 /// - fewer reviews (or no count): a note, "Few reviews".
 pub fn online_reviews_signal(results: &[PlatformCheckResult]) -> Option<Signal> {
+    online_reviews_signal_for(results, None)
+}
+
+/// The website a review page is about: "trustpilot.com/review/www.acme.com"
+/// -> "acme.com". None for other pages.
+pub fn review_page_domain(url: &str) -> Option<String> {
+    let lower = url.to_lowercase();
+    ["/review/", "/reviews/"].iter().find_map(|part| {
+        let rest = lower.split(part).nth(1)?;
+        let page = rest
+            .split(['/', '?', '#'])
+            .next()?
+            .trim_start_matches("www.");
+        page.contains('.').then(|| page.to_string())
+    })
+}
+
+/// online_reviews_signal, and when the company's own website is known
+/// and the review page is about another website, it says so
+/// (SpiderHunts, Nov 30: its site is spiderhunts.com, the Trustpilot page
+/// is spiderhuntstechnologies.com). The page was found by the company's
+/// name, so it is usually the same company, but the buyer should check.
+pub fn online_reviews_signal_for(
+    results: &[PlatformCheckResult],
+    own_domain: Option<&str>,
+) -> Option<Signal> {
+    let mut card = online_reviews_card(results)?;
+    let own = own_domain.map(|d| d.trim().trim_start_matches("www.").to_lowercase());
+    let page = card
+        .sub
+        .split_whitespace()
+        .last()
+        .and_then(review_page_domain);
+    if let (Some(own), Some(page)) = (own, page)
+        && !own.is_empty()
+        && page != own
+    {
+        card.sub = format!(
+            "{} This review page is for {page}, not {own} - check it is the same company.",
+            card.sub
+        );
+    }
+    Some(card)
+}
+
+/// Trustpilot pages found by another search (the "Reviews" search finds
+/// them too) are shown in the Trustpilot row, so the list never says
+/// "Not found on Trustpilot" next to a Trustpilot rating (SpiderHunts,
+/// Nov 30).
+pub fn show_trustpilot_pages_in_their_row(results: &mut Vec<PlatformCheckResult>) {
+    let mut moved: Vec<SocialCandidateLink> = Vec::new();
+    for row in results
+        .iter_mut()
+        .filter(|r| !r.scam_mention && r.platform != "Trustpilot" && !is_web_scam_row(&r.platform))
+    {
+        let (trustpilot, rest): (Vec<_>, Vec<_>) = row
+            .candidates
+            .drain(..)
+            .partition(|c| review_site_name(&c.url) == Some("Trustpilot"));
+        row.candidates = rest;
+        row.found = !row.candidates.is_empty();
+        moved.extend(trustpilot);
+    }
+    if moved.is_empty() {
+        return;
+    }
+    let variant = results
+        .first()
+        .map(|r| r.variant_searched.clone())
+        .unwrap_or_default();
+    let row = match results
+        .iter()
+        .position(|r| r.platform == "Trustpilot" && !r.scam_mention)
+    {
+        Some(i) => &mut results[i],
+        None => {
+            results.push(PlatformCheckResult {
+                platform: "Trustpilot".to_string(),
+                variant_searched: variant,
+                found: false,
+                candidates: Vec::new(),
+                scam_mention: false,
+            });
+            results.last_mut().expect("just pushed")
+        }
+    };
+    for mut page in moved {
+        page.platform = "Trustpilot".to_string();
+        if !row.candidates.iter().any(|c| c.url == page.url) {
+            row.candidates.push(page);
+        }
+    }
+    row.found = !row.candidates.is_empty();
+}
+
+fn online_reviews_card(results: &[PlatformCheckResult]) -> Option<Signal> {
     let (site, stars, count, url) = best_rating(results)?;
     let words = rating_words(site, stars, count);
     let enough = count.is_some_and(|n| n >= MIN_REVIEWS_TO_JUDGE);
@@ -449,11 +545,15 @@ pub fn is_web_scam_row(platform: &str) -> bool {
 /// the complaint sites. Separate from build_osint_query_matrix, which
 /// searches the social sites and stays as it is.
 pub fn build_web_scam_queries(company_name: Option<&str>) -> Vec<(String, String, String)> {
-    let Some(name) = company_name.filter(|n| !n.trim().is_empty()) else {
-        return Vec::new();
-    };
+    build_web_scam_queries_for(&variants_of(company_name))
+}
+
+/// build_web_scam_queries for names already chosen (see search_names),
+/// or for a website address ("linkhouse.net"): only one company owns an
+/// address, so it is the most exact search of all.
+pub fn build_web_scam_queries_for(variants: &[String]) -> Vec<(String, String, String)> {
     let mut queries = Vec::new();
-    for variant in build_name_variants(name) {
+    for variant in variants {
         for group in WEB_SCAM_WORD_GROUPS {
             queries.push((
                 WEB_SCAM_SEARCH.to_string(),
@@ -703,6 +803,14 @@ fn scam_word_near_name_in(text: &str, name: &str, extra: &[&str]) -> bool {
     name_starts.iter().any(|&name_start| {
         let name_end = name_start + name_words.len() - 1;
         scam_spans.iter().any(|&(start, end)| {
+            // "Acme protects payphones from tampering and fraud", "Acme
+            // fraud protection": the company guards against scams, it is
+            // not one (Strong Metal Design, Nov 30). "Protect yourself
+            // from the Acme scam" still counts: the word is before the
+            // name.
+            if start > name_end && protective_around(&words, name_end + 1, start, end) {
+                return false;
+            }
             let gap = if start > name_end {
                 start - name_end - 1
             } else if name_start > end {
@@ -750,6 +858,93 @@ fn negated_before(words: &[String], at: usize) -> bool {
     words[at.saturating_sub(3)..at]
         .iter()
         .any(|w| SCAM_NEGATIONS.contains(&w.as_str()) || (english && w == "no"))
+}
+
+/// Words that, just before a scam word, mean guarding against it
+/// ("protects ... from fraud", "anti-fraud", "prevents scams").
+const PROTECTIVE_BEFORE: &[&str] = &[
+    "protect",
+    "protects",
+    "protecting",
+    "protected",
+    "protection",
+    "prevent",
+    "prevents",
+    "preventing",
+    "prevention",
+    "anti",
+    "safeguard",
+    "safeguards",
+    "detect",
+    "detects",
+    "detecting",
+    "detection",
+    "resist",
+    "resists",
+    "resistant",
+    "tamper",
+    "tampering",
+];
+
+/// Words that, just after a scam word, mean the same ("fraud
+/// protection", "scam detection", "fraud-proof").
+const PROTECTIVE_AFTER: &[&str] = &[
+    "protection",
+    "prevention",
+    "detection",
+    "proof",
+    "resistant",
+    "resistance",
+    "safeguards",
+];
+
+/// True when the scam word at start..=end is about guarding against
+/// scams: a protective word up to 5 words before it (but not before
+/// `from`, the word after the company's name), or right after it.
+fn protective_around(words: &[String], from: usize, start: usize, end: usize) -> bool {
+    words[start.saturating_sub(5).max(from)..start]
+        .iter()
+        .any(|w| PROTECTIVE_BEFORE.contains(&w.as_str()))
+        || words
+            .get(end + 1)
+            .is_some_and(|w| PROTECTIVE_AFTER.contains(&w.as_str()))
+}
+
+/// Social sites and link pages. When a supplier gives one of these as
+/// its "website" (Strong Metal Design gave facebook.com/MicajDurak,
+/// Nov 30), it has no website of its own: checking facebook.com's email
+/// protection, Trustpilot page (1.2 stars) or age says nothing about
+/// the supplier.
+const SOCIAL_SITES: &[(&str, &str)] = &[
+    ("facebook.com", "Facebook"),
+    ("fb.com", "Facebook"),
+    ("fb.me", "Facebook"),
+    ("instagram.com", "Instagram"),
+    ("linkedin.com", "LinkedIn"),
+    ("tiktok.com", "TikTok"),
+    ("x.com", "X"),
+    ("twitter.com", "X"),
+    ("youtube.com", "YouTube"),
+    ("youtu.be", "YouTube"),
+    ("wa.me", "WhatsApp"),
+    ("whatsapp.com", "WhatsApp"),
+    ("t.me", "Telegram"),
+    ("telegram.me", "Telegram"),
+    ("linktr.ee", "Linktree"),
+    ("vk.com", "VK"),
+    ("pinterest.com", "Pinterest"),
+];
+
+/// "Facebook" for "https://m.facebook.com/acme" or "facebook.com". None
+/// for a company's own website.
+pub fn social_site_name(url_or_domain: &str) -> Option<&'static str> {
+    let lower = url_or_domain.trim().to_lowercase();
+    let rest = lower.split("://").last().unwrap_or("");
+    let host = rest.split(['/', '?', '#', ':']).next().unwrap_or("");
+    SOCIAL_SITES
+        .iter()
+        .find(|(site, _)| host == *site || host.ends_with(&format!(".{site}")))
+        .map(|(_, name)| *name)
 }
 
 /// True when this query is one of the scam-word searches.
@@ -925,6 +1120,16 @@ const LEGAL_SUFFIXES: &[&str] = &[
     "oy",
     "ab",
     "as",
+    // Poland ("S.K.A.", "Sp. z o.o."), Czechia, Hungary, the Balkans,
+    // Russia, and partnerships.
+    "ska",
+    "sp",
+    "oo",
+    "sro",
+    "kft",
+    "doo",
+    "ooo",
+    "llp",
 ];
 
 /// The company name without its legal ending: "Loyal Vina Co., Ltd" ->
@@ -1010,6 +1215,52 @@ fn has_identity_clue(haystack: &str, clues: &[String]) -> bool {
 /// and video games all over the world. Used by both the primary and
 /// the location-fallback query builders below, so the two tiers always
 /// search the exact same set of name variants.
+/// The names searched for one company name (none when it is empty).
+fn variants_of(company_name: Option<&str>) -> Vec<String> {
+    company_name
+        .filter(|n| !n.trim().is_empty())
+        .map(build_name_variants)
+        .unwrap_or_default()
+}
+
+/// The most names searched for one company. Each name costs about 40
+/// searches (6 sites x 6 searches + reviews + the whole-web searches).
+pub const MAX_SEARCH_NAMES: usize = 2;
+
+/// The names a company is searched under, brand name FIRST: the name
+/// buyers and review sites use ("Linkhouse"), then the legal name
+/// without its ending ("Grupa KBR Chlewiński i Kozłowski" for "...
+/// S.K.A."). The legal name is the backup, for companies known only by
+/// it (most marketplace suppliers). The same name is never searched
+/// twice ("Palmer Holland" and "Palmer Holland Inc" are one search), and
+/// at most MAX_SEARCH_NAMES names are searched, so it costs no more than
+/// before.
+pub fn search_names(brand: Option<&str>, legal: Option<&str>) -> Vec<String> {
+    let squash = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let mut names: Vec<String> = Vec::new();
+    if let Some(b) = brand.map(str::trim).filter(|b| !b.is_empty()) {
+        names.push(b.to_string());
+    }
+    if let Some(legal) = legal.map(str::trim).filter(|l| !l.is_empty()) {
+        // The short legal name first ("Loyal Vina" for "Loyal Vina Co., Ltd").
+        // When it is the brand name, it is not searched again.
+        let variants = build_name_variants(legal);
+        let already = variants
+            .iter()
+            .any(|v| names.iter().any(|n| squash(n) == squash(v)));
+        if !already && let Some(first) = variants.into_iter().find(|v| !squash(v).is_empty()) {
+            names.push(first);
+        }
+    }
+    names.truncate(MAX_SEARCH_NAMES);
+    names
+}
+
 fn build_name_variants(company_name: &str) -> Vec<String> {
     let full = company_name.trim().to_string();
     let mut variants: Vec<String> = Vec::new();
@@ -1035,12 +1286,19 @@ pub fn build_osint_query_matrix(
     contact_name: Option<&str>,
     phone: Option<&str>,
 ) -> Vec<(String, String, String)> {
-    let mut queries = Vec::new();
-    let Some(name) = company_name.filter(|n| !n.trim().is_empty()) else {
-        return queries;
-    };
+    build_osint_query_matrix_for(&variants_of(company_name), contact_name, phone)
+}
 
-    let variants = build_name_variants(name);
+/// build_osint_query_matrix for names already chosen (see search_names).
+pub fn build_osint_query_matrix_for(
+    variants: &[String],
+    contact_name: Option<&str>,
+    phone: Option<&str>,
+) -> Vec<(String, String, String)> {
+    let mut queries = Vec::new();
+    if variants.is_empty() {
+        return queries;
+    }
 
     let platforms: Vec<(&str, &str)> = vec![
         ("Facebook", "site:facebook.com"),
@@ -1051,7 +1309,7 @@ pub fn build_osint_query_matrix(
         ("Trustpilot", "site:trustpilot.com"),
     ];
 
-    for variant in &variants {
+    for variant in variants {
         for (platform_label, site_filter) in &platforms {
             queries.push((
                 platform_label.to_string(),
@@ -1121,6 +1379,15 @@ pub fn build_location_fallback_queries(
     raw_location: &str,
     needed: &HashSet<(String, String)>,
 ) -> Vec<(String, String, String)> {
+    build_location_fallback_queries_for(&build_name_variants(company_name), raw_location, needed)
+}
+
+/// build_location_fallback_queries for names already chosen.
+fn build_location_fallback_queries_for(
+    variants: &[String],
+    raw_location: &str,
+    needed: &HashSet<(String, String)>,
+) -> Vec<(String, String, String)> {
     let mut queries = Vec::new();
 
     let clean_location = raw_location
@@ -1132,8 +1399,6 @@ pub fn build_location_fallback_queries(
         return queries;
     };
 
-    let variants = build_name_variants(company_name);
-
     let platforms: Vec<(&str, &str)> = vec![
         ("Facebook", "site:facebook.com"),
         ("LinkedIn", "site:linkedin.com"),
@@ -1143,7 +1408,7 @@ pub fn build_location_fallback_queries(
         ("Trustpilot", "site:trustpilot.com"),
     ];
 
-    for variant in &variants {
+    for variant in variants {
         for (platform_label, site_filter) in &platforms {
             let key = (platform_label.to_string(), variant.clone());
             if !needed.contains(&key) {
@@ -1378,7 +1643,30 @@ pub async fn build_social_presence_matrix(
     phone: Option<&str>,
     platform: &str,
 ) -> Result<(Signal, Vec<PlatformCheckResult>), String> {
-    let mut primary_queries = build_osint_query_matrix(company_name, contact_name, phone);
+    social_presence_search(
+        &variants_of(company_name),
+        None,
+        contact_name,
+        location,
+        phone,
+        platform,
+    )
+    .await
+}
+
+/// build_social_presence_matrix for names already chosen (search_names:
+/// brand name first, legal name second), plus the whole-web scam
+/// searches for the company's own website address when it has one
+/// ("linkhouse.net" next to scam words).
+pub async fn social_presence_search(
+    names: &[String],
+    website_domain: Option<&str>,
+    contact_name: Option<&str>,
+    location: Option<&str>,
+    phone: Option<&str>,
+    platform: &str,
+) -> Result<(Signal, Vec<PlatformCheckResult>), String> {
+    let mut primary_queries = build_osint_query_matrix_for(names, contact_name, phone);
     if primary_queries.is_empty() {
         return Ok((
             Signal {
@@ -1403,7 +1691,10 @@ pub async fn build_social_presence_matrix(
     };
 
     // The whole-web scam searches run in the same batch.
-    primary_queries.extend(build_web_scam_queries(company_name));
+    primary_queries.extend(build_web_scam_queries_for(names));
+    if let Some(domain) = website_domain.map(str::trim).filter(|d| d.contains('.')) {
+        primary_queries.extend(build_web_scam_queries_for(&[domain.to_lowercase()]));
+    }
     let total_primary = primary_queries.len();
     let clues = Arc::new(identity_clues(location, phone));
     let (mut results, mut real_search_failures) =
@@ -1420,10 +1711,7 @@ pub async fn build_social_presence_matrix(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty());
 
-    if let (Some(name), Some(loc)) = (
-        company_name.filter(|n| !n.trim().is_empty()),
-        clean_location,
-    ) {
+    if let (false, Some(loc)) = (names.is_empty(), clean_location) {
         let needed: HashSet<(String, String)> = results
             .iter()
             .filter(|r| !r.found && !r.scam_mention)
@@ -1431,7 +1719,7 @@ pub async fn build_social_presence_matrix(
             .collect();
 
         if !needed.is_empty() {
-            let fallback_queries = build_location_fallback_queries(name, loc, &needed);
+            let fallback_queries = build_location_fallback_queries_for(names, loc, &needed);
             if !fallback_queries.is_empty() {
                 total_queries += fallback_queries.len();
                 let (fallback_results, fallback_failures) =
@@ -1471,6 +1759,7 @@ pub async fn build_social_presence_matrix(
         );
     }
 
+    show_trustpilot_pages_in_their_row(&mut results);
     Ok((social_presence_signal(&results), results))
 }
 
@@ -1663,6 +1952,112 @@ mod web_scam_tests {
     }
 
     #[test]
+    fn trustpilot_pages_found_by_the_reviews_search_show_in_the_trustpilot_row() {
+        // SpiderHunts (Nov 30): the rating came from the "Reviews" search.
+        let mut reviews = found(
+            "https://www.trustpilot.com/review/spiderhuntstechnologies.com",
+            Some(4.5),
+            Some(13),
+        );
+        reviews.platform = "Reviews".into();
+        reviews.candidates.push(SocialCandidateLink {
+            platform: "Reviews".into(),
+            title: "Spiderhunts on Glassdoor".into(),
+            url: "https://www.glassdoor.com/x".into(),
+            rating: None,
+            rating_count: None,
+        });
+        let empty_tp = PlatformCheckResult {
+            platform: "Trustpilot".into(),
+            variant_searched: "Acme".into(),
+            found: false,
+            candidates: vec![],
+            scam_mention: false,
+        };
+        let mut rows = vec![reviews, empty_tp];
+        show_trustpilot_pages_in_their_row(&mut rows);
+        assert!(rows[1].found && rows[1].candidates.len() == 1);
+        assert_eq!(rows[1].candidates[0].platform, "Trustpilot");
+        assert_eq!(rows[0].candidates.len(), 1, "Glassdoor stays in Reviews");
+        // The rating is still read.
+        assert_eq!(online_reviews_signal(&rows).unwrap().value, "Few reviews");
+    }
+
+    #[test]
+    fn a_review_page_for_another_website_is_pointed_out() {
+        let rows = [found(
+            "https://www.trustpilot.com/review/spiderhuntstechnologies.com",
+            Some(4.5),
+            Some(13),
+        )];
+        let c = online_reviews_signal_for(&rows, Some("spiderhunts.com")).unwrap();
+        assert!(c.sub.ends_with(
+            "This review page is for spiderhuntstechnologies.com, not spiderhunts.com - check it is the same company."
+        ));
+        let c = online_reviews_signal_for(&rows, Some("www.spiderhuntstechnologies.com")).unwrap();
+        assert!(!c.sub.contains("check it is the same company"));
+        assert!(
+            !online_reviews_signal_for(&rows, None)
+                .unwrap()
+                .sub
+                .contains("not ")
+        );
+        assert_eq!(
+            review_page_domain("https://pl.trustpilot.com/review/www.Acme.com?page=2").as_deref(),
+            Some("acme.com")
+        );
+        assert_eq!(
+            review_page_domain("https://www.trustpilot.com/categories/seo"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_product_that_protects_from_fraud_is_not_a_scam_mention() {
+        // Strong Metal Design (Nov 30), a payphone keypad page.
+        let text = "why upgrade to a durable metal payphone keypad in 2025? strong metal design protects payphones from tampering and fraud, ensuring reliable service.";
+        assert!(!scam_word_near_name(text, "Strong Metal Design"));
+        assert!(!scam_word_near_name(
+            "Acme fraud protection for shops",
+            "Acme"
+        ));
+        assert!(!scam_word_near_name("Acme anti-fraud tools", "Acme"));
+        // Real warnings still count.
+        assert!(scam_word_near_name(
+            "Acme is a scam, they took my money",
+            "Acme"
+        ));
+        assert!(scam_word_near_name(
+            "I lost money to Acme fraud last year",
+            "Acme"
+        ));
+        assert!(scam_word_near_name(
+            "How to protect yourself from the Acme scam",
+            "Acme"
+        ));
+    }
+
+    #[test]
+    fn social_pages_are_not_a_website() {
+        assert_eq!(
+            social_site_name("https://www.facebook.com/MicajDurak"),
+            Some("Facebook")
+        );
+        assert_eq!(social_site_name("m.facebook.com"), Some("Facebook"));
+        assert_eq!(
+            social_site_name("https://wa.me/38344530388"),
+            Some("WhatsApp")
+        );
+        assert_eq!(
+            social_site_name("https://www.linkedin.com/company/acme"),
+            Some("LinkedIn")
+        );
+        assert_eq!(social_site_name("https://acme.com"), None);
+        assert_eq!(social_site_name("https://box.com"), None);
+        assert_eq!(social_site_name("https://notfacebook.com"), None);
+    }
+
+    #[test]
     fn the_online_reviews_card() {
         let tp = "https://www.trustpilot.com/review/acme.com";
         let c = online_reviews_signal(&[found(tp, Some(1.3), Some(812))]).unwrap();
@@ -1747,6 +2142,45 @@ mod web_scam_tests {
         );
         assert!(build_web_scam_queries(None).is_empty());
         assert!(build_web_scam_queries(Some("  ")).is_empty());
+    }
+
+    #[test]
+    fn the_brand_name_is_searched_first_and_the_legal_name_second() {
+        // linkhouse.net (Nov 28): the legal name found nothing.
+        assert_eq!(
+            search_names(
+                Some("Linkhouse"),
+                Some("Grupa KBR Chlewiński i Kozłowski S.K.A.")
+            ),
+            vec![
+                "Linkhouse".to_string(),
+                "Grupa KBR Chlewiński i Kozłowski".to_string()
+            ]
+        );
+        // The same name is searched once.
+        assert_eq!(
+            search_names(Some("Palmer Holland"), Some("Palmer Holland Inc")),
+            vec!["Palmer Holland".to_string()]
+        );
+        // No brand: the legal name (short form first), as before.
+        assert_eq!(
+            search_names(None, Some("Loyal Vina Co., Ltd")),
+            vec!["Loyal Vina".to_string()]
+        );
+        assert_eq!(search_names(Some("Acme"), None), vec!["Acme".to_string()]);
+        assert!(search_names(Some(" "), None).is_empty());
+        // The same queries as the name-only functions, per name.
+        let names = search_names(Some("Linkhouse"), None);
+        assert_eq!(build_osint_query_matrix_for(&names, None, None).len(), 37);
+        let domain = build_web_scam_queries_for(&["linkhouse.net".to_string()]);
+        assert_eq!(domain.len(), 5);
+        assert!(domain[0].1.starts_with("\"linkhouse.net\" ("));
+        // A website address is never a one-word name.
+        assert!(!is_single_word_name("linkhouse.net"));
+        assert!(web_scam_word_near_name(
+            "linkhouse.net scam - avoid",
+            "linkhouse.net"
+        ));
     }
 
     #[test]

@@ -18,8 +18,9 @@ use crate::{
         features::listings::get_monthly_visit_activity,
         features::network_memory::build_network_memory_signal,
         features::osint::{
-            PlatformCheckResult, build_social_presence_matrix, domain_review_pages,
-            merge_review_pages, online_reviews_signal, social_presence_signal,
+            PlatformCheckResult, domain_review_pages, merge_review_pages,
+            online_reviews_signal_for, search_names, social_presence_search,
+            social_presence_signal, social_site_name,
         },
         features::risk_factors::{
             NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
@@ -503,7 +504,22 @@ pub fn resolve_supplier_website(
         }
     }
 
+    let social = supplier.website_url.as_deref().and_then(social_site_name);
     let signal = match supplier.website_url.as_deref() {
+        // A Facebook page as the "website" (Strong Metal Design, Nov 30):
+        // the supplier has no website of its own, and the website checks
+        // are skipped (supplier_site_domain).
+        Some(url) if social.is_some() => Signal {
+            label: "Seller website check".to_string(),
+            sub: format!(
+                "This supplier gives only a {} page as its website ({url}), not a website of its own.",
+                social.unwrap_or_default()
+            ),
+            value: "No website found".to_string(),
+            signal_type: "info".to_string(),
+            category: "website".to_string(),
+            check_type: "existence".to_string(),
+        },
         Some(url) => Signal {
             label: "Seller website check".to_string(),
             sub: format!("This supplier's website was found: {}", url),
@@ -533,8 +549,12 @@ const MARKETPLACE_HOSTS: &[&str] = &["alibaba.com", "made-in-china.com", "global
 /// The supplier's own website domain ("acme.com"), for the website
 /// checks a scan runs on it: email protection (SPF/DMARC), Google's list
 /// of dangerous sites, and its review page. None when it has none, or
-/// when the "website" is a page on a marketplace.
+/// when the "website" is a page on a marketplace or a social site
+/// (facebook.com/acme).
 pub fn supplier_site_domain(url: Option<&str>) -> Option<String> {
+    if url.and_then(social_site_name).is_some() {
+        return None;
+    }
     // Leaves out the marketplaces Safely reads (config/platform_domains.json).
     let domain = crate::services::sources::databases::website_records::site_domain(url?)?;
     let on_marketplace = MARKETPLACE_HOSTS
@@ -1031,8 +1051,12 @@ pub async fn build_b2b_analysis_path(
     // scan never calls Serper by accident. When off, the "Social
     // presence check" row is simply left out of the scan.
     let social_candidates = if serper_enabled() {
-        let (social_presence_signal, social_candidates) = build_social_presence_matrix(
-            supplier.company_name.as_deref(),
+        // The supplier's name on the platform (short legal form first),
+        // and its own website address next to scam words when it has one.
+        let site = supplier_site_domain(supplier.website_url.as_deref());
+        let (social_presence_signal, social_candidates) = social_presence_search(
+            &search_names(None, supplier.company_name.as_deref()),
+            site.as_deref(),
             supplier.contact_name.as_deref(),
             supplier.country.as_deref(),
             supplier.contact_phone.as_deref(),
@@ -1107,7 +1131,12 @@ pub async fn build_b2b_analysis_path(
         }
     }
     // The star rating on Trustpilot, Sitejabber... (osint.rs).
-    signals.extend(online_reviews_signal(&social_candidates));
+    // It also says when the review page is for another website.
+    let own_site = supplier_site_domain(supplier.website_url.as_deref());
+    signals.extend(online_reviews_signal_for(
+        &social_candidates,
+        own_site.as_deref(),
+    ));
     // The listing showed no website, but the web search above may have
     // found the company's own site ("goldensteelmill.com").
     let found_links: Vec<(&str, &str)> = social_candidates
@@ -1127,7 +1156,12 @@ pub async fn build_b2b_analysis_path(
     let facts = SellerFacts {
         company_name: supplier.company_name.clone(),
         country: supplier.country.clone(),
-        website: supplier.website_url.clone(),
+        // Not a Facebook page: facebook.com's age and traffic say nothing
+        // about the supplier (Strong Metal Design, Nov 30).
+        website: supplier
+            .website_url
+            .clone()
+            .filter(|url| social_site_name(url).is_none()),
         // Numbers the scraper wrote into the description (Kompass:
         // "Registration number: ...", "VAT number: ...").
         company_numbers: supplier
@@ -1464,6 +1498,10 @@ mod supplier_site_tests {
             None
         );
         assert_eq!(supplier_site_domain(Some("not a website")), None);
+        assert_eq!(
+            supplier_site_domain(Some("https://www.facebook.com/MicajDurak")),
+            None
+        );
         assert_eq!(supplier_site_domain(None), None);
     }
 }

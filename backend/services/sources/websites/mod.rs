@@ -27,8 +27,9 @@ use crate::{
             fraud_reports::{report_floor, report_points},
             network_memory::build_network_memory_signal,
             osint::{
-                PlatformCheckResult, build_social_presence_matrix, domain_review_pages,
-                merge_review_pages, online_reviews_signal, social_presence_signal,
+                PlatformCheckResult, domain_review_pages, merge_review_pages,
+                online_reviews_signal_for, search_names, social_presence_search,
+                social_presence_signal,
             },
             risk_factors::{
                 NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
@@ -860,15 +861,19 @@ pub async fn build_website_analysis(
     let phone = non_empty(&analysis.phone).or_else(|| phones.first().cloned());
 
     // Social presence search (Serper, costs credits): off unless
-    // SERPER_ENABLED=true, the same switch a marketplace scan uses. A
-    // website gives no contact name and often no phone, so when the AI
-    // read no company name, the home page title is searched instead.
+    // SERPER_ENABLED=true, the same switch a marketplace scan uses.
+    // Searched by the brand name first (the site's own name from its home
+    // page title or domain, "Linkhouse"), then by the legal name the AI
+    // read ("Grupa KBR Chlewiński i Kozłowski S.K.A."), and the website
+    // address next to scam words ("linkhouse.net").
     let social_candidates = if serper_enabled() {
-        let search_name = company_name
-            .clone()
-            .or_else(|| website_display_name(pages, domain));
-        let (social_signal, candidates) = build_social_presence_matrix(
-            search_name.as_deref(),
+        let names = search_names(
+            website_display_name(pages, domain).as_deref(),
+            company_name.as_deref(),
+        );
+        let (social_signal, candidates) = social_presence_search(
+            &names,
+            Some(domain),
             None,
             country.as_deref(),
             phone.as_deref(),
@@ -892,7 +897,7 @@ pub async fn build_website_analysis(
             social_signal = social_presence_signal(&candidates);
         }
         signals.push(social_signal);
-        signals.extend(online_reviews_signal(&candidates));
+        signals.extend(online_reviews_signal_for(&candidates, Some(domain)));
         candidates
     } else {
         Vec::new()

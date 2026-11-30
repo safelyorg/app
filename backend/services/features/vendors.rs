@@ -52,9 +52,9 @@ use crate::services::features::email::{VendorEmailText, send_vendor_email};
 use crate::services::features::fraud_reports::{already_reported, count_fraud_reports};
 use crate::services::features::lookalike::{check_against, check_brands, parse_domain};
 use crate::services::features::osint::{
-    PlatformCheckResult, SCAM_MENTIONS_FOUND, build_social_presence_matrix, domain_review_pages,
-    is_web_scam_row, merge_review_pages, online_reviews_signal, run_serper_search,
-    social_presence_signal,
+    PlatformCheckResult, SCAM_MENTIONS_FOUND, domain_review_pages, is_web_scam_row,
+    merge_review_pages, online_reviews_signal_for, run_serper_search, search_names,
+    social_presence_search, social_presence_signal, social_site_name,
 };
 use crate::services::features::team::{clean_invite_email, plan_holder};
 use crate::services::features::team_history::{HistoryWho, history_choices};
@@ -1736,7 +1736,10 @@ fn facts_of(answers: &BTreeMap<String, String>) -> SellerFacts {
     SellerFacts {
         company_name: answers.get("company_name").cloned(),
         country: answers.get("country").cloned(),
-        website: answers.get("website").cloned(),
+        website: answers
+            .get("website")
+            .filter(|w| social_site_name(w).is_none())
+            .cloned(),
         company_numbers: answers.get("company_number").cloned().into_iter().collect(),
         about: None,
     }
@@ -2098,7 +2101,12 @@ pub async fn build_result(
     email_confirmed: Option<&str>,
 ) -> VendorResult {
     let mut cards = answer_cards(known, answers, email_confirmed);
-    let website = answers.get("website").and_then(|w| normalize_domain(w));
+    // A Facebook or WhatsApp link is not the vendor's own website: its
+    // age, email protection and reviews are Facebook's (Nov 30).
+    let website = answers
+        .get("website")
+        .filter(|w| social_site_name(w).is_none())
+        .and_then(|w| normalize_domain(w));
     let email_dom = answers
         .get("email")
         .and_then(|e| email_domain(e))
@@ -2131,8 +2139,11 @@ pub async fn build_result(
         } else if !serper_enabled() {
             WebSearch::Off
         } else {
-            match build_social_presence_matrix(
-                Some(&name),
+            // The name the vendor gave (short legal form first), and its
+            // website address next to scam words.
+            match social_presence_search(
+                &search_names(None, Some(&name)),
+                website.as_deref(),
                 None,
                 answers.get("country").map(String::as_str),
                 answers.get("phone").map(String::as_str),
@@ -2325,7 +2336,7 @@ pub async fn build_result(
     if let WebSearch::Done(_, results) = &web {
         review_rows = results.clone();
     }
-    cards.extend(online_reviews_card(&review_rows));
+    cards.extend(online_reviews_card(&review_rows, website.as_deref()));
     let (online, presence, social_candidates) = web_cards(&mut cards, web, &name, country);
     cards.extend(phone);
     if let Some(p) = answers.get("phone") {
@@ -2634,8 +2645,8 @@ pub async fn download_document(
 /// "Online reviews": the star rating on Trustpilot, Sitejabber... (the
 /// same rule as website checks, osint.rs online_reviews_signal). None
 /// when no rating was found.
-fn online_reviews_card(rows: &[PlatformCheckResult]) -> Option<VendorCard> {
-    let s = online_reviews_signal(rows)?;
+fn online_reviews_card(rows: &[PlatformCheckResult], website: Option<&str>) -> Option<VendorCard> {
+    let s = online_reviews_signal_for(rows, website)?;
     Some(card(
         "online_reviews",
         "Online reviews",
