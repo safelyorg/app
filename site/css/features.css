@@ -23,7 +23,7 @@
     margin-top: 16px;
     max-width: 46ch;
 }
-/* f1 mini stats: 15 signals / 3 layers / 1 verdict */
+/* f1 mini stats: 19 signals / 3 layers / 1 verdict */
 .f1-stats {
     display: flex;
     gap: 0;
@@ -56,7 +56,7 @@
     line-height: 1.35;
 }
 
-/* ---------- signal index (all 15 signals) ---------- */
+/* ---------- signal index (all 19 signals) ---------- */
 .sigx {
     margin-top: clamp(48px, 6vw, 72px);
     background: var(--paper);
