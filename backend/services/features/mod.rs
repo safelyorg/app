@@ -1,6 +1,9 @@
 //! What the handlers call directly: one file per thing a user can do.
 //! Each of these is used by at least one handler (backend/handlers).
-pub mod analysis;
+//!
+//! The manufacturing checks now live in services/niches/manufacturing/.
+//! They are re-exported here so the old paths
+//! (services::features::analysis and the others) keep working.
 pub mod auth;
 pub mod billing;
 pub mod blogs;
@@ -19,15 +22,13 @@ pub mod outcomes;
 pub mod pdf_report;
 pub mod results;
 pub mod reviews;
-pub mod risk_factors;
 pub mod sellers;
-pub mod signals;
 pub mod team;
 pub mod team_history;
 pub mod templates;
 pub mod tools;
 pub mod translation;
-pub mod vendor_checks;
-pub mod vendor_pdf;
-pub mod vendors;
-pub mod watch;
+
+pub use crate::services::niches::manufacturing::{
+    analysis, risk_factors, signals, vendor_checks, vendor_pdf, vendors, watch,
+};

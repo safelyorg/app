@@ -1,10 +1,15 @@
 //! Safely's standards: what each kind of source reads and checks, and
-//! how much each check adds to the score. One file per kind, in
-//! backend/standards/ (b2b.json, websites.json, social.json), plus the
-//! databases/ folder: global.json for every seller and one file per
-//! country (china.json, usa.json...) for the outside records only that
-//! country has. Checks that two kinds share are written in both files on
-//! purpose, so each kind can be changed on its own.
+//! how much each check adds to the score.
+//!
+//! One folder per niche in backend/standards/, one file per kind of
+//! source inside it:
+//! - manufacturing/: b2b.json, websites.json, social.json (supplier checks).
+//! - banking/: merchant and message checks (not built yet).
+//!
+//! The databases/ folder is shared by every niche: global.json for every
+//! seller and one file per country (china.json, usa.json...) for the
+//! outside records only that country has. Checks that two kinds share are
+//! written in both files on purpose, so each can be changed on its own.
 //!
 //! The files are built into the program (like config/platform_domains.json),
 //! so a change takes effect at the next deploy. A broken file stops the
@@ -185,16 +190,24 @@ impl Standards {
     }
 }
 
-static B2B: LazyLock<Standards> =
-    LazyLock::new(|| Standards::parse("b2b.json", include_str!("../../standards/b2b.json")));
-static WEBSITES: LazyLock<Standards> = LazyLock::new(|| {
+static B2B: LazyLock<Standards> = LazyLock::new(|| {
     Standards::parse(
-        "websites.json",
-        include_str!("../../standards/websites.json"),
+        "manufacturing/b2b.json",
+        include_str!("../../standards/manufacturing/b2b.json"),
     )
 });
-static SOCIAL: LazyLock<Standards> =
-    LazyLock::new(|| Standards::parse("social.json", include_str!("../../standards/social.json")));
+static WEBSITES: LazyLock<Standards> = LazyLock::new(|| {
+    Standards::parse(
+        "manufacturing/websites.json",
+        include_str!("../../standards/manufacturing/websites.json"),
+    )
+});
+static SOCIAL: LazyLock<Standards> = LazyLock::new(|| {
+    Standards::parse(
+        "manufacturing/social.json",
+        include_str!("../../standards/manufacturing/social.json"),
+    )
+});
 static DATABASES: LazyLock<Standards> = LazyLock::new(|| {
     Standards::parse(
         "databases/global.json",
@@ -236,17 +249,17 @@ static COUNTRIES: LazyLock<Vec<CountryStandards>> = LazyLock::new(|| {
         .collect()
 });
 
-/// B2B marketplaces (backend/standards/b2b.json).
+/// B2B marketplaces (backend/standards/manufacturing/b2b.json).
 pub fn b2b() -> &'static Standards {
     &B2B
 }
 
-/// Sellers' own websites (backend/standards/websites.json).
+/// Sellers' own websites (backend/standards/manufacturing/websites.json).
 pub fn websites() -> &'static Standards {
     &WEBSITES
 }
 
-/// Social media sellers (backend/standards/social.json).
+/// Social media sellers (backend/standards/manufacturing/social.json).
 pub fn social() -> &'static Standards {
     &SOCIAL
 }
