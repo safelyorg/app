@@ -1,15 +1,15 @@
 use crate::{
     models::analysis::Signal,
     services::{
-        shared::claude::{
+        trust_engine::claude::{
             B2bClaudeAnalysis, Finding, IMAGE_ANALYSIS_ENABLED, ImageAssessment, PriceAssessment,
         },
-        shared::standards::{
+        trust_engine::standards::{
             self, HIDDEN_COMPANY_FIGURES, NO_FOUNDING_YEAR_FIELD, NO_ORDER_DETAILS,
             PRICES_FOR_SIGNED_IN, SUPPLIER_PAGE_SCANS,
         },
-        shared::whois::WhoisResult,
-        sources::b2b::{
+        trust_engine::whois::WhoisResult,
+        data_collection::marketplaces::{
             B2bListingProfile, B2bSupplierProfile, SupplierRecord,
             china::madeinchina::{
                 AUDITED_PREFIX as MIC_AUDITED_PREFIX, LICENCE_CHECKED as MIC_LICENCE_CHECKED,
@@ -894,7 +894,7 @@ fn claim_sentence(sub: &str) -> String {
 }
 
 /// Uses the platform's own record of a supplier (see SupplierRecord in
-/// sources/b2b - only Alibaba has one for now) to correct two cards
+/// data_collection/marketplaces - only Alibaba has one for now) to correct two cards
 /// and add one. Runs after the normal B2B cards are built and before
 /// the score is added up. With no record, nothing changes.
 ///
@@ -2730,7 +2730,7 @@ mod b2b_signal_tests {
         apply_supplier_page_note(&mut cards, &empty_listing("wholesalecentral"));
         assert_eq!(cards[0].value, PRICE_HIDDEN);
     }
-    use crate::services::shared::claude::{ImageAssessment, PriceAssessment};
+    use crate::services::trust_engine::claude::{ImageAssessment, PriceAssessment};
 
     fn f(found: bool) -> Finding {
         Finding {

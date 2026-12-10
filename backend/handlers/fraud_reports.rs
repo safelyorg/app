@@ -10,7 +10,7 @@ use crate::services::features::network_memory::fraud_report_history;
 use crate::services::features::risk_factors::{derive_risk_factors, not_enough_information_factor};
 use crate::services::features::sellers::find_seller;
 use crate::services::features::team_history::scan_owner_for_viewer;
-use crate::services::sources::websites::website_score_from_signals;
+use crate::services::data_collection::websites::website_score_from_signals;
 use crate::{errors::fraud_reports::FraudReportError, models::fraud_reports::FraudReportsRequest};
 use axum::{
     Json,
@@ -91,7 +91,7 @@ fn new_score(
                 .filter(|s| !is_company_page_note(s))
                 .cloned()
                 .collect();
-            if platform == crate::services::sources::websites::PLATFORM {
+            if platform == crate::services::data_collection::websites::PLATFORM {
                 website_score_from_signals(&scored, total_reports)
             } else {
                 b2b_score_from_signals(&scored, total_reports)

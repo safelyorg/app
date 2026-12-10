@@ -39,9 +39,9 @@ use backend::{
         features::risk_factors::{derive_risk_factors, find_signal, is_new_account},
         features::sellers::{create_seller, find_seller},
         features::signals::build_domain_signal,
-        shared::confidence::calculate_confidence,
-        shared::evidence::{record_evidence, record_risk_factors},
-        sources::b2b::B2bSupplierProfile,
+        trust_engine::confidence::calculate_confidence,
+        trust_engine::evidence::{record_evidence, record_risk_factors},
+        data_collection::marketplaces::B2bSupplierProfile,
     },
 };
 use chrono::{Datelike, Duration as chrono_duration, NaiveDate, Utc};

@@ -5,18 +5,26 @@
 //!   every niche.
 //! - `niches`: the checks for one kind of customer, one folder per niche
 //!   (manufacturing: supplier checks; banking: merchant and message
-//!   checks). Each niche picks the sources and standards it needs.
-//! - `shared`: helpers the features use but no handler calls on its own
-//!   (Claude, WHOIS, ScraperAPI, evidence, confidence...).
-//! - `sources`: where Safely reads sellers from, one folder per kind of
-//!   source (B2B marketplaces, sellers' own websites, social media,
-//!   company databases). Shared by every niche.
+//!   checks). Each niche picks the data and standards it needs and turns
+//!   them into cards.
+//! - `trust_engine`: what turns data into a result, used by every niche
+//!   but called by no handler on its own (Claude, WHOIS, ScraperAPI,
+//!   evidence, confidence, standards...).
+//! - `data_collection`: where Safely gathers information, one folder per
+//!   kind (marketplaces, sellers' own websites, social media, public
+//!   records). Shared by every niche.
+//!
+//! Later: `verification_services`, the outside companies Safely asks to
+//! verify one thing (USPS: address; Middesk: business and EIN; Stripe:
+//! identity; Plaid: bank account; Twilio: phone), each with its own on/off
+//! switch.
 //!
 //! To add a file: if it checks something only one niche needs, put it in
 //! that niche's folder; if every niche or a handler uses it, put it in
-//! `features`; if only other services use it, put it in `shared`; if it
-//! reads a kind of seller page, put it in the matching `sources` folder.
+//! `features`; if only other services use it, put it in `trust_engine`;
+//! if it gathers information, put it in the matching `data_collection`
+//! folder.
+pub mod data_collection;
 pub mod features;
 pub mod niches;
-pub mod shared;
-pub mod sources;
+pub mod trust_engine;

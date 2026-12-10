@@ -4,7 +4,7 @@ use backend::{
     services::{
         features::auth::{create_session, find_or_create_user_by_email},
         features::osint::SellerIdentifiers,
-        sources::b2b::{B2bListingProfile, B2bSupplierProfile},
+        data_collection::marketplaces::{B2bListingProfile, B2bSupplierProfile},
     },
 };
 use chrono::{DateTime, Utc};

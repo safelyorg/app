@@ -1,6 +1,6 @@
 use backend::services::{
     features::signals::build_b2b_claude_signals,
-    shared::claude::{
+    trust_engine::claude::{
         B2bClaudeAnalysis, Finding, IMAGE_ANALYSIS_ENABLED, ImageAssessment, PriceAssessment,
     },
 };

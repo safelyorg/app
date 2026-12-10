@@ -66,11 +66,11 @@ use crate::services::features::vendor_checks::{
     website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
-use crate::services::shared::standards::database_card_enabled;
-use crate::services::sources::databases::{
+use crate::services::trust_engine::standards::database_card_enabled;
+use crate::services::data_collection::public_records::{
     OUTSIDE_RECORDS, SellerFacts, check_outside_records, sanctions,
 };
-use crate::services::sources::websites::{
+use crate::services::data_collection::websites::{
     email_protection, too_new_to_tell, web_risk_key, web_risk_threats,
 };
 use chrono::{DateTime, Utc};
@@ -347,7 +347,7 @@ pub fn phones_match(a: &str, b: &str) -> bool {
 /// True when two countries are the same ("Brasil" = "Brazil" when the
 /// country files know both; else compared as written).
 pub fn countries_match(a: &str, b: &str) -> bool {
-    use crate::services::sources::databases::country_in_words;
+    use crate::services::data_collection::public_records::country_in_words;
     let words = |s: &str| {
         country_in_words(Some(s))
             .unwrap_or_else(|| s.to_string())
@@ -2177,7 +2177,7 @@ pub async fn build_result(
         match answers.get("bank_holder") {
             Some(h) if !names_match(h, &name) => {
                 sanctions::sanctions_signal(Some(
-                    crate::services::sources::databases::name_for_lists(h),
+                    crate::services::data_collection::public_records::name_for_lists(h),
                 ))
                 .await
             }

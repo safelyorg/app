@@ -36,15 +36,15 @@ use crate::{
         },
         features::team::plan_holder,
         features::watch::remember_seller_facts,
-        shared::claude::{CallB2bClaudeArguments, call_b2b_claude},
-        shared::confidence::calculate_confidence,
-        shared::evidence::{record_evidence, record_risk_factors},
-        shared::standards::{self, PRICES_FOR_SIGNED_IN},
-        sources::b2b::{B2bListingProfile, B2bSupplierProfile, SupplierRecord},
-        sources::databases::{
+        trust_engine::claude::{CallB2bClaudeArguments, call_b2b_claude},
+        trust_engine::confidence::calculate_confidence,
+        trust_engine::evidence::{record_evidence, record_risk_factors},
+        trust_engine::standards::{self, PRICES_FOR_SIGNED_IN},
+        data_collection::marketplaces::{B2bListingProfile, B2bSupplierProfile, SupplierRecord},
+        data_collection::public_records::{
             OUTSIDE_RECORDS, SellerFacts, check_outside_records, numbers::company_numbers_in,
         },
-        sources::websites::{
+        data_collection::websites::{
             email_protection, email_protection_note, safe_browsing_card, too_new_to_tell,
             web_risk_key, web_risk_threats,
         },
@@ -556,7 +556,7 @@ pub fn supplier_site_domain(url: Option<&str>) -> Option<String> {
         return None;
     }
     // Leaves out the marketplaces Safely reads (config/platform_domains.json).
-    let domain = crate::services::sources::databases::website_records::site_domain(url?)?;
+    let domain = crate::services::data_collection::public_records::website_records::site_domain(url?)?;
     let on_marketplace = MARKETPLACE_HOSTS
         .iter()
         .any(|p| domain == *p || domain.ends_with(&format!(".{p}")));
@@ -833,7 +833,7 @@ fn b2b_risk_score(base_score: i16, serious_count: i16, compound_count: i16) -> i
 
 /// Serper (web search for the social presence check) is only called
 /// when SERPER_ENABLED is set to "true" / "1". Default: off. Shared
-/// with the website check (sources/websites/mod.rs), which runs the
+/// with the website check (data_collection/websites/mod.rs), which runs the
 /// same search.
 pub(crate) fn serper_enabled() -> bool {
     std::env::var("SERPER_ENABLED")
@@ -1312,7 +1312,7 @@ mod b2b_score_tests {
         assert_eq!(info_points(&mixed), 5, "only info cards count");
         // "Not in the register" is information that never adds points.
         let mut register = sig("Company register (GLEIF)", "Not in the register", "info");
-        register.category = crate::services::sources::databases::OUTSIDE_RECORDS.to_string();
+        register.category = crate::services::data_collection::public_records::OUTSIDE_RECORDS.to_string();
         assert_eq!(info_points(&[register]), 0);
     }
 
@@ -1352,7 +1352,7 @@ mod b2b_score_tests {
     #[test]
     fn score_parts_add_up_to_the_score() {
         use super::{b2b_score_from_signals, score_parts};
-        use crate::services::sources::websites::website_score_from_signals;
+        use crate::services::data_collection::websites::website_score_from_signals;
         let cases: Vec<(Vec<Signal>, i64)> = vec![
             (vec![sig("Price analysis", "normal", "good")], 0),
             (

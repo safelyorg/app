@@ -19,11 +19,11 @@ use crate::{
         features::translation::{
             AnalysisTranslation, get_or_create_translation, save_english_baseline,
         },
-        sources::b2b::{
+        data_collection::marketplaces::{
             b2b_page_from_browser, b2b_page_from_browser_first, fetch_b2b_page,
             get_scraper_for_platform,
         },
-        sources::websites::{self, WebsiteCheckRequest, build_website_analysis, own_pages},
+        data_collection::websites::{self, WebsiteCheckRequest, build_website_analysis, own_pages},
     },
 };
 use axum::{Json, extract::State, http::HeaderMap};
@@ -79,7 +79,7 @@ pub async fn analyze(
     let mut request = request;
     let reader_language = reader_language(request.language.as_deref());
     request.language = Some("en".to_string());
-    // Only the supported B2B marketplaces (services/sources/b2b) are scanned.
+    // Only the supported B2B marketplaces (services/data_collection/marketplaces) are scanned.
     // Anything else is refused before a page is fetched; the scan held
     // above is given back.
     if get_scraper_for_platform(&request.platform).is_none() {

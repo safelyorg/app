@@ -1,6 +1,6 @@
 use crate::{
     models::history::HistoryDetailResponse,
-    services::{features::osint::is_web_scam_row, sources::websites::PLATFORM as WEBSITE},
+    services::{features::osint::is_web_scam_row, data_collection::websites::PLATFORM as WEBSITE},
 };
 use genpdf::{Alignment, Document, Element, Margins, SimplePageDecorator, elements, fonts, style};
 use serde_json::Value;

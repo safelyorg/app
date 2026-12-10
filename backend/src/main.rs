@@ -8,7 +8,7 @@ use backend::routes::{
 };
 use backend::services::features::vendors::start_vendor_scheduler;
 use backend::services::features::watch::start_watch_scheduler;
-use backend::services::shared::scraper_client::warn_if_scraperapi_key_missing;
+use backend::services::trust_engine::scraper_client::warn_if_scraperapi_key_missing;
 use dotenvy::dotenv;
 use sqlx::{Pool, Postgres};
 use tokio::net::TcpListener;

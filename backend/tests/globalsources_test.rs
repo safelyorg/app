@@ -1,4 +1,4 @@
-use backend::services::sources::b2b::{b2b_page_from_browser_first, get_scraper_for_platform};
+use backend::services::data_collection::marketplaces::{b2b_page_from_browser_first, get_scraper_for_platform};
 
 // Small pages built from the real Global Sources pages (October 2026):
 // the same elements and classes, with most of the text left out.
@@ -403,7 +403,7 @@ fn the_page_data_gives_the_website_address_and_registration() {
     // The number on its own line, so the "Company number" check reads it
     // (Fujian New Century Communications, Nov 5: it was never checked).
     assert_eq!(
-        backend::services::sources::databases::numbers::company_numbers_in(&d),
+        backend::services::data_collection::public_records::numbers::company_numbers_in(&d),
         vec!["91441303594089865C".to_string()]
     );
 }
@@ -425,7 +425,7 @@ fn a_global_sources_page_is_never_the_suppliers_website_and_hidden_numbers_are_m
         .parse_supplier(&page, PRODUCT_URL)
         .company_description
         .unwrap();
-    assert!(backend::services::sources::databases::numbers::company_numbers_in(&d).is_empty());
+    assert!(backend::services::data_collection::public_records::numbers::company_numbers_in(&d).is_empty());
 }
 
 #[test]

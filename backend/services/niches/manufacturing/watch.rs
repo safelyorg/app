@@ -26,8 +26,8 @@ use crate::services::features::email::send_watch_alert_email;
 use crate::services::features::osint::web_scam_pages;
 use crate::services::features::team::plan_holder;
 use crate::services::features::team_history::scan_owner_for_viewer;
-use crate::services::shared::standards::database_card_enabled;
-use crate::services::sources::databases::{
+use crate::services::trust_engine::standards::database_card_enabled;
+use crate::services::data_collection::public_records::{
     OUTSIDE_RECORDS, SellerFacts, check_outside_records,
     numbers::{REGISTER_CLOSED, REGISTER_LABEL},
     sanctions,

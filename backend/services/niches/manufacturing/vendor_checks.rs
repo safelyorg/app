@@ -21,8 +21,8 @@ use crate::services::features::signals::{
     AgeSize, age_size_mismatch, age_size_sentence, founding_year_in, staff_range,
 };
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
-use crate::services::sources::databases::sanctions;
-use crate::services::sources::websites::EmailProtection;
+use crate::services::data_collection::public_records::sanctions;
+use crate::services::data_collection::websites::EmailProtection;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

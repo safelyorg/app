@@ -3,8 +3,8 @@ use crate::services::features::osint::SCAM_MENTIONS_FOUND;
 use crate::services::features::signals::{
     COMMODITY_SCAM_PATTERN, FULL_PREPAYMENT, REGULATED_NOT_MAKER, UNTRACEABLE_PAYMENT,
 };
-use crate::services::shared::confidence::calculate_confidence;
-use crate::services::sources::databases::{
+use crate::services::trust_engine::confidence::calculate_confidence;
+use crate::services::data_collection::public_records::{
     eu_vat, numbers, sam_gov,
     trade_shows::{CANTON_LABEL, CLAIM_NOT_FOUND},
 };
