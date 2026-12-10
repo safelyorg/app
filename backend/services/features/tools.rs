@@ -188,7 +188,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "tools.cta_sub",
-        "Safely checks 15 signals on any supplier page and shows a 0 to 100 risk score with the reasons in about 10 seconds. The free plan covers 5 scans a month, no card needed.",
+        "Safely checks 19 signals on any supplier page and shows a 0 to 100 risk score with the reasons in about 10 seconds. The free plan covers 5 scans a month, no card needed.",
     ),
     // Blogs
     ("blogs.empty", "The first blogs are on their way."),
