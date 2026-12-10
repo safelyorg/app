@@ -18,7 +18,7 @@ use crate::{
         features::listings::get_monthly_visit_activity,
         features::network_memory::build_network_memory_signal,
         features::osint::{
-            PlatformCheckResult, domain_review_pages, merge_review_pages,
+            PlatformCheckResult, domain_review_pages, merge_review_pages, no_online_reviews_signal,
             online_reviews_signal_for, search_names, social_presence_search,
             social_presence_signal, social_site_name,
         },
@@ -29,10 +29,10 @@ use crate::{
         features::signals::{
             apply_found_website, apply_missing_price_note, apply_no_photos_note,
             apply_risky_payment_note, apply_supplier_claims, apply_supplier_page_note,
-            apply_supplier_record, build_b2b_claude_signals, build_b2b_company_age_signal,
-            build_b2b_listing_completeness_signal, build_b2b_transparency_signal,
-            build_b2b_verification_signal, build_domain_signal, is_supplier_page_scan,
-            soften_no_presence, stated_founding_year,
+            apply_supplier_record, build_b2b_age_size_signal, build_b2b_claude_signals,
+            build_b2b_company_age_signal, build_b2b_listing_completeness_signal,
+            build_b2b_transparency_signal, build_b2b_verification_signal, build_domain_signal,
+            is_supplier_page_scan, soften_no_presence, stated_founding_year,
         },
         features::team::plan_holder,
         features::watch::remember_seller_facts,
@@ -1037,6 +1037,8 @@ pub async fn build_b2b_analysis_path(
     apply_supplier_page_note(&mut signals, &listing);
     signals.push(build_b2b_verification_signal(&supplier));
     signals.push(build_b2b_company_age_signal(&supplier));
+    // Age vs size: its own card on every scan (Dec 10).
+    signals.push(build_b2b_age_size_signal(&supplier));
     // The platform's own record (Alibaba: on-site check, paid
     // membership, years on Alibaba, orders, rating). Corrects the two
     // cards above and adds "Seller track record". None elsewhere.
@@ -1049,7 +1051,7 @@ pub async fn build_b2b_analysis_path(
     // Social presence search runs on Serper, which costs credits. It is
     // OFF unless SERPER_ENABLED=true is set in the environment, so a
     // scan never calls Serper by accident. When off, the "Social
-    // presence check" row is simply left out of the scan.
+    // presence check" card says "Not checked".
     let social_candidates = if serper_enabled() {
         // The supplier's name on the platform (short legal form first),
         // and its own website address next to scam words when it has one.
@@ -1067,6 +1069,16 @@ pub async fn build_b2b_analysis_path(
         signals.push(social_presence_signal);
         social_candidates
     } else {
+        // Search switched off: the card still shows (Dec 10), so every
+        // scan has all its cards.
+        signals.push(Signal {
+            label: "Social presence check".to_string(),
+            sub: "The web search was switched off for this scan, so Facebook, LinkedIn and the other sites were not searched.".to_string(),
+            value: "Not checked".to_string(),
+            signal_type: "info".to_string(),
+            category: "external_intelligence".to_string(),
+            check_type: "existence".to_string(),
+        });
         Vec::new()
     };
     // The supplier's own website, when it has one: the same checks a
@@ -1133,10 +1145,11 @@ pub async fn build_b2b_analysis_path(
     // The star rating on Trustpilot, Sitejabber... (osint.rs).
     // It also says when the review page is for another website.
     let own_site = supplier_site_domain(supplier.website_url.as_deref());
-    signals.extend(online_reviews_signal_for(
-        &social_candidates,
-        own_site.as_deref(),
-    ));
+    // Always shown (Dec 10): "Not found" when no rating was found.
+    signals.push(
+        online_reviews_signal_for(&social_candidates, own_site.as_deref())
+            .unwrap_or_else(|| no_online_reviews_signal(serper_enabled())),
+    );
     // The listing showed no website, but the web search above may have
     // found the company's own site ("goldensteelmill.com").
     let found_links: Vec<(&str, &str)> = social_candidates

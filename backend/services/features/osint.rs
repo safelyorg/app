@@ -273,6 +273,31 @@ fn rating_words(site: &str, stars: f64, count: Option<u64>) -> String {
 /// - 20+ reviews and 4+ stars: "Good rating";
 /// - 20+ reviews in between: a note, "Mixed rating";
 /// - fewer reviews (or no count): a note, "Few reviews".
+/// The "Online reviews" card when no rating was found, so the card is
+/// always shown (Dec 10). `searched`: false when the web search is off
+/// (SERPER_ENABLED), then it says "Not checked" instead of "Not found".
+pub fn no_online_reviews_signal(searched: bool) -> Signal {
+    let (value, sub) = if searched {
+        (
+            "Not found",
+            "No page with star ratings for this company was found on Trustpilot, Sitejabber, Reviews.io or ResellerRatings. Many real suppliers have none, but you cannot read what other buyers say.",
+        )
+    } else {
+        (
+            "Not checked",
+            "Review sites were not searched for this scan.",
+        )
+    };
+    Signal {
+        label: "Online reviews".into(),
+        sub: sub.into(),
+        value: value.into(),
+        signal_type: "info".into(),
+        category: "external_intelligence".into(),
+        check_type: "pattern".into(),
+    }
+}
+
 pub fn online_reviews_signal(results: &[PlatformCheckResult]) -> Option<Signal> {
     online_reviews_signal_for(results, None)
 }
@@ -2055,6 +2080,16 @@ mod web_scam_tests {
         assert_eq!(social_site_name("https://acme.com"), None);
         assert_eq!(social_site_name("https://box.com"), None);
         assert_eq!(social_site_name("https://notfacebook.com"), None);
+    }
+
+    #[test]
+    fn no_rating_still_shows_the_online_reviews_card() {
+        let c = no_online_reviews_signal(true);
+        assert_eq!(
+            (c.value.as_str(), c.signal_type.as_str()),
+            ("Not found", "info")
+        );
+        assert_eq!(no_online_reviews_signal(false).value, "Not checked");
     }
 
     #[test]

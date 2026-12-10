@@ -710,22 +710,13 @@ pub fn build_b2b_company_age_signal(supplier: &B2bSupplierProfile) -> Signal {
     // would just be counted from 1 January and mean nothing.
     let age_years = current_year - established_year;
     let value = company_age_from_year(age_years);
-    let mut signal_type = if age_years <= 1 { "caution" } else { "good" };
-    let mut sub = format!(
+    let signal_type = if age_years <= 1 { "caution" } else { "good" };
+    // Age vs size (new but very large, old but very small) is its own
+    // card now: build_b2b_age_size_signal.
+    let sub = format!(
         "This company states it was established in {}.",
         established_year
     );
-    // Case 1 (new but very large) and case 2 (old but tiny): a warning.
-    let staff = supplier.employee_count.as_deref();
-    let sales = supplier.sales_revenue.as_deref();
-    if let Some(kind) = age_size_mismatch(age_years, staff, sales) {
-        signal_type = "caution";
-        sub = format!(
-            "{} {}",
-            sub,
-            age_size_sentence(kind, "It", established_year, staff, sales)
-        );
-    }
     Signal {
         label: "Account age".to_string(),
         sub,
@@ -733,6 +724,91 @@ pub fn build_b2b_company_age_signal(supplier: &B2bSupplierProfile) -> Signal {
         signal_type: signal_type.to_string(),
         category: "company".to_string(),
         check_type: "anomaly".to_string(),
+    }
+}
+
+/// The "Company age vs size" card, on every marketplace scan (Dec 10:
+/// all cards are always shown, so the buyer sees what was checked).
+pub const AGE_SIZE_LABEL: &str = "Company age vs size";
+pub const AGE_SIZE_FITS: &str = "Fits";
+pub const AGE_SIZE_NEW_LARGE: &str = "New but very large";
+pub const AGE_SIZE_OLD_TINY: &str = "Old but very small";
+pub const AGE_SIZE_NOT_ENOUGH: &str = "Not enough details";
+
+/// Compares the founding year with the employees and yearly sales the
+/// company gives (the same rule as website and vendor checks):
+/// - "New but very large" / "Old but very small": warning;
+/// - "Fits": good;
+/// - "Not enough details": info, the year or both size figures missing;
+/// - "Not shown on this platform": info, the platform hides the figures.
+pub fn build_b2b_age_size_signal(supplier: &B2bSupplierProfile) -> Signal {
+    let card = |value: &str, kind: &str, sub: String| Signal {
+        label: AGE_SIZE_LABEL.to_string(),
+        sub,
+        value: value.to_string(),
+        signal_type: kind.to_string(),
+        category: "company".to_string(),
+        check_type: "consistency".to_string(),
+    };
+    let staff = supplier
+        .employee_count
+        .as_deref()
+        .filter(|s| staff_range(s).is_some());
+    let sales = supplier
+        .sales_revenue
+        .as_deref()
+        .filter(|s| sales_floor_usd(s).is_some());
+    let year = stated_founding_year(supplier.year_established.as_deref())
+        .and_then(read_founding_year)
+        .filter(|y| *y <= Utc::now().year());
+    let Some(year) = year else {
+        return card(
+            AGE_SIZE_NOT_ENOUGH,
+            "info",
+            "Safely compares how old a company is with how big it says it is. This supplier does not give a founding year, so the two could not be compared.".to_string(),
+        );
+    };
+    if staff.is_none() && sales.is_none() {
+        if standards::b2b().platform_has(HIDDEN_COMPANY_FIGURES, &supplier.source_platform) {
+            return card(
+                "Not shown on this platform",
+                "info",
+                "This platform does not show employee or sales figures for every supplier, so its age and size could not be compared. This is not counted against the supplier.".to_string(),
+            );
+        }
+        return card(
+            AGE_SIZE_NOT_ENOUGH,
+            "info",
+            format!(
+                "The company says it was founded in {year} but gives no number of employees or yearly sales, so its age and size could not be compared."
+            ),
+        );
+    }
+    let age_years = Utc::now().year() - year;
+    match age_size_mismatch(age_years, staff, sales) {
+        Some(kind) => {
+            let value = match kind {
+                AgeSize::NewButLarge => AGE_SIZE_NEW_LARGE,
+                AgeSize::OldButTiny => AGE_SIZE_OLD_TINY,
+            };
+            card(
+                value,
+                "caution",
+                age_size_sentence(kind, "It", year, staff, sales),
+            )
+        }
+        None => {
+            let size = match (staff, sales) {
+                (Some(s), _) => format!("{s} employees"),
+                (None, Some(s)) => format!("yearly sales of {s}"),
+                (None, None) => String::new(),
+            };
+            card(
+                AGE_SIZE_FITS,
+                "good",
+                format!("Founded in {year}, with {size}: its age and size fit together."),
+            )
+        }
     }
 }
 
@@ -1922,30 +1998,40 @@ pub fn build_b2b_claude_signals(analysis: &B2bClaudeAnalysis) -> Vec<Signal> {
     {
         signals.push(regulated);
     }
-    signals.extend(b2b_off_platform_signal(&analysis.off_platform_request));
+    signals.push(b2b_off_platform_signal(&analysis.off_platform_request));
     signals
 }
 
-/// "Deal off the platform" card - shown ONLY when the supplier's own
-/// text pushes the buyer to leave the platform (WhatsApp / WeChat /
-/// email for a better price, pay directly, no Trade Assurance). A
-/// warning (yellow). Listings without it do not get this card, so their
-/// card count does not change.
+/// "Deal off the platform" card, on every scan (Dec 10). A warning
+/// (yellow) when the supplier's own text pushes the buyer to leave the
+/// platform (WhatsApp / WeChat / email for a better price, pay directly,
+/// no Trade Assurance); otherwise a good card, "None found".
 pub const OFF_PLATFORM_LABEL: &str = "Deal off the platform";
 pub const OFF_PLATFORM_VALUE: &str = "Asks to leave the platform";
+pub const OFF_PLATFORM_NONE: &str = "None found";
 
-fn b2b_off_platform_signal(finding: &Finding) -> Option<Signal> {
-    if !finding.found {
-        return None;
-    }
-    Some(Signal {
+fn b2b_off_platform_signal(finding: &Finding) -> Signal {
+    let (value, kind, sub) = if finding.found {
+        (
+            OFF_PLATFORM_VALUE,
+            "caution",
+            finding.evidence.trim().to_string(),
+        )
+    } else {
+        (
+            OFF_PLATFORM_NONE,
+            "good",
+            "The listing and company description do not ask you to move to WhatsApp, email or another chat, or to pay outside the platform.".to_string(),
+        )
+    };
+    Signal {
         label: OFF_PLATFORM_LABEL.to_string(),
-        sub: finding.evidence.trim().to_string(),
-        value: OFF_PLATFORM_VALUE.to_string(),
-        signal_type: "caution".to_string(),
+        sub,
+        value: value.to_string(),
+        signal_type: kind.to_string(),
         category: "communication".to_string(),
         check_type: "pattern".to_string(),
-    })
+    }
 }
 
 /// "Regulated product" card - shown ONLY when the product needs a
@@ -2288,6 +2374,8 @@ fn table_rank(label: &str) -> u8 {
         "Deal off the platform" => 2,
         "Advance payment request" => 3,
         "Account age" => 4,
+        // Shown right after Account age.
+        "Company age vs size" => 4,
         "Listing detail" => 5,
         // Shown right after Listing detail (same rank, added after it).
         "Regulated product" => 5,
@@ -2978,7 +3066,12 @@ mod b2b_signal_tests {
     fn a_push_off_the_platform_is_a_yellow_card_only_when_found() {
         let a = analysis(true, true);
         let normal = build_b2b_claude_signals(&a);
-        assert!(normal.iter().all(|s| s.label != "Deal off the platform"));
+        // Always shown: "None found" (good) when there is no push.
+        let none = get(&normal, "Deal off the platform");
+        assert_eq!(
+            (none.value.as_str(), none.signal_type.as_str()),
+            ("None found", "good")
+        );
 
         let mut a = analysis(true, true);
         a.off_platform_request = Finding {
@@ -2989,7 +3082,7 @@ mod b2b_signal_tests {
         let card = get(&signals, "Deal off the platform");
         assert_eq!(card.value, "Asks to leave the platform");
         assert_eq!(card.signal_type, "caution");
-        assert_eq!(signals.len(), normal.len() + 1);
+        assert_eq!(signals.len(), normal.len());
         assert_eq!(
             table_rank("Deal off the platform"),
             table_rank("Urgency language")
@@ -3001,10 +3094,16 @@ mod b2b_signal_tests {
         let year = Utc::now().year();
         let mut s = with_year(&(year - 12).to_string());
         s.employee_count = Some("Fewer than 5 People".into());
-        let card = build_b2b_company_age_signal(&s);
+        // Account age itself stays good; the age-size card warns.
+        let age = build_b2b_company_age_signal(&s);
+        assert_eq!(
+            (age.value.as_str(), age.signal_type.as_str()),
+            ("About 12 years", "good")
+        );
+        let card = build_b2b_age_size_signal(&s);
         assert_eq!(
             (card.value.as_str(), card.signal_type.as_str()),
-            ("About 12 years", "caution")
+            ("Old but very small", "caution")
         );
         assert!(
             card.sub
@@ -3014,8 +3113,11 @@ mod b2b_signal_tests {
 
         let mut s = with_year(&year.to_string());
         s.employee_count = Some("Above 1000 People".into());
-        let card = build_b2b_company_age_signal(&s);
-        assert_eq!(card.signal_type, "caution");
+        let card = build_b2b_age_size_signal(&s);
+        assert_eq!(
+            (card.value.as_str(), card.signal_type.as_str()),
+            ("New but very large", "caution")
+        );
         assert!(
             card.sub
                 .contains("very large for a company founded this year")
@@ -3024,17 +3126,30 @@ mod b2b_signal_tests {
         let mut s = with_year(&year.to_string());
         s.sales_revenue = Some("US$10 Million - US$50 Million".into());
         assert!(
-            build_b2b_company_age_signal(&s)
+            build_b2b_age_size_signal(&s)
                 .sub
                 .contains("its yearly sales as \"US$10 Million - US$50 Million\"")
         );
 
-        // Fits: an old company with 51-100 people stays good.
+        // Fits: an old company with 51-100 people is good.
         let mut s = with_year(&(year - 12).to_string());
         s.employee_count = Some("51 - 100 People".into());
-        let card = build_b2b_company_age_signal(&s);
-        assert_eq!(card.signal_type, "good");
-        assert!(!card.sub.contains("gives its staff"));
+        let card = build_b2b_age_size_signal(&s);
+        assert_eq!(
+            (card.value.as_str(), card.signal_type.as_str()),
+            ("Fits", "good")
+        );
+
+        // No size figures, or no year: not enough details (info).
+        let s = with_year(&(year - 12).to_string());
+        assert_eq!(build_b2b_age_size_signal(&s).value, "Not enough details");
+        let mut s = with_year("N/A");
+        s.employee_count = Some("51 - 100 People".into());
+        let card = build_b2b_age_size_signal(&s);
+        assert_eq!(
+            (card.value.as_str(), card.signal_type.as_str()),
+            ("Not enough details", "info")
+        );
     }
 
     #[test]

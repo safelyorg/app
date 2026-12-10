@@ -582,9 +582,12 @@ pub async fn sanctions_signal(company_name: Option<&str>) -> Option<Signal> {
     }
     let name = company_name?.trim();
     compared_name(name)?;
-    let Some(index) = current_index().await else {
-        eprintln!("Safely: sanctions lists not downloaded yet - sanctions card skipped");
-        return None;
+    // Right after a restart the lists may still be downloading: wait for
+    // them a little instead of leaving the card out (Dec 10: a scan just
+    // after starting the server had no Sanctions card).
+    let Some(index) = index_waiting_for_download().await else {
+        eprintln!("Safely: sanctions lists still loading - card says \"Not checked\"");
+        return Some(still_loading_card());
     };
     let matches = index.find(name);
     Some(sanctions_card(
@@ -593,6 +596,40 @@ pub async fn sanctions_signal(company_name: Option<&str>) -> Option<Signal> {
         index.updated,
         &index.sources,
     ))
+}
+
+/// How long a scan waits for lists that are still downloading.
+const WAIT_FOR_DOWNLOAD: Duration = Duration::from_secs(15);
+
+/// current_index, but when the lists are not in memory and a download is
+/// running, waits up to WAIT_FOR_DOWNLOAD for it to finish.
+async fn index_waiting_for_download() -> Option<Arc<SanctionsIndex>> {
+    if let Some(index) = current_index().await {
+        return Some(index);
+    }
+    let started = std::time::Instant::now();
+    while DOWNLOADING.load(Ordering::SeqCst) && started.elapsed() < WAIT_FOR_DOWNLOAD {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if let Some(index) = INDEX.read().ok().and_then(|i| i.clone()) {
+            return Some(index);
+        }
+    }
+    None
+}
+
+/// The value when the lists could not be read in time.
+pub const NOT_CHECKED_VALUE: &str = "Not checked";
+
+/// The card when the lists are still loading: honest, never "Not listed".
+pub fn still_loading_card() -> Signal {
+    Signal {
+        label: LABEL.to_string(),
+        sub: "The sanctions lists were still loading when this scan ran, so this company was not checked against them. Scan again in a minute to include them.".to_string(),
+        value: NOT_CHECKED_VALUE.to_string(),
+        signal_type: "info".to_string(),
+        category: OUTSIDE_RECORDS.to_string(),
+        check_type: "existence".to_string(),
+    }
 }
 
 /// The card itself. A match is a warning; no match is a good sign.
@@ -677,6 +714,14 @@ fn lists_in_words(sources: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lists_still_loading_say_not_checked() {
+        let c = super::still_loading_card();
+        assert_eq!(c.value, "Not checked");
+        assert_eq!(c.signal_type, "info");
+        assert!(c.sub.contains("Scan again"));
+    }
+
     use super::*;
 
     // Trimmed from the real OFAC and UN files (made-up companies).

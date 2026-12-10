@@ -56,10 +56,11 @@ fn make_analysis(
 }
 
 #[test]
-fn produces_exactly_eight_signals() {
+fn produces_exactly_nine_signals() {
+    // "Deal off the platform" is shown on every scan (Dec 10).
     let analysis = make_analysis(true, true, true, true);
     let signals = build_b2b_claude_signals(&analysis);
-    assert_eq!(signals.len(), 8);
+    assert_eq!(signals.len(), 9);
 }
 
 #[test]
@@ -262,14 +263,22 @@ fn urgency_and_advance_payment_show_good_when_not_found() {
 }
 
 #[test]
-fn a_push_off_the_platform_adds_one_yellow_card() {
+fn a_push_off_the_platform_turns_its_card_yellow() {
     let mut analysis = make_analysis(true, true, true, true);
-    let before = build_b2b_claude_signals(&analysis).len();
+    let clean = build_b2b_claude_signals(&analysis);
+    let before = clean.len();
+    let card = clean
+        .iter()
+        .find(|s| s.label == "Deal off the platform")
+        .unwrap();
+    assert_eq!(card.value, "None found");
+    assert_eq!(card.signal_type, "good");
     analysis.off_platform_request.found = true;
     analysis.off_platform_request.evidence =
         "\"Contact me on WhatsApp for best price\"".to_string();
     let signals = build_b2b_claude_signals(&analysis);
-    assert_eq!(signals.len(), before + 1);
+    // The same card changes; no card is added.
+    assert_eq!(signals.len(), before);
     let card = signals
         .iter()
         .find(|s| s.label == "Deal off the platform")

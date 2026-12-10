@@ -18,7 +18,7 @@
 //!   large, old but very small) and against the website's age.
 
 use crate::services::features::signals::{
-    AgeSize, age_size_mismatch, age_size_sentence, founding_year_in,
+    AgeSize, age_size_mismatch, age_size_sentence, founding_year_in, staff_range,
 };
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
 use crate::services::sources::databases::sanctions;
@@ -1143,16 +1143,47 @@ fn founded_year(answers: &BTreeMap<String, String>) -> Option<i32> {
 /// Case 1 (founded this year or last year but 500+ employees) and case
 /// 2 (founded 10+ years ago but 5 or fewer employees): a warning. The
 /// same rule as marketplace scans and website checks (signals.rs).
-pub fn age_size_card(answers: &BTreeMap<String, String>) -> Option<VendorCard> {
-    let founded = founded_year(answers)?;
-    let staff = answer(answers, "employees");
+/// Shown on every vendor check (Dec 10): "Fits" when they fit, "Not
+/// enough details" when the year or the number of employees is missing.
+pub fn age_size_card(answers: &BTreeMap<String, String>) -> VendorCard {
+    let staff = answer(answers, "employees").filter(|s| staff_range(s).is_some());
+    let Some(founded) = founded_year(answers) else {
+        return card(
+            "age_size",
+            "Company age and size",
+            "Not enough details",
+            "info",
+            "The vendor did not give the year the company was founded, so its age and size could not be compared.".to_string(),
+        );
+    };
+    let Some(staff_text) = staff else {
+        return card(
+            "age_size",
+            "Company age and size",
+            "Not enough details",
+            "info",
+            format!(
+                "The vendor says it was founded in {founded} but did not give its number of employees, so its age and size could not be compared."
+            ),
+        );
+    };
     let age_years = chrono::Utc::now().year() - founded;
-    let kind = age_size_mismatch(age_years, staff, None)?;
+    let Some(kind) = age_size_mismatch(age_years, staff, None) else {
+        return card(
+            "age_size",
+            "Company age and size",
+            "Fits",
+            "good",
+            format!(
+                "Founded in {founded}, with {staff_text} employees: its age and size fit together."
+            ),
+        );
+    };
     let value = match kind {
         AgeSize::NewButLarge => "New but very large",
         AgeSize::OldButTiny => "Old but very small",
     };
-    Some(card(
+    card(
         "age_size",
         "Company age and size",
         value,
@@ -1161,7 +1192,7 @@ pub fn age_size_card(answers: &BTreeMap<String, String>) -> Option<VendorCard> {
             "The vendor says it was founded in {founded}. {}",
             age_size_sentence(kind, "It", founded, staff, None)
         ),
-    ))
+    )
 }
 
 /// The sentence added to the website's (or email domain's) age card
@@ -1282,20 +1313,31 @@ mod tests {
     fn old_but_tiny_and_new_but_large_vendors() {
         let year = chrono::Utc::now().year();
         let old = (year - 12).to_string();
-        let c = age_size_card(&answers(&[("founded_year", &old), ("employees", "3")])).unwrap();
+        let c = age_size_card(&answers(&[("founded_year", &old), ("employees", "3")]));
         assert_eq!(
             (c.key.as_str(), c.value.as_str(), c.kind.as_str()),
             ("age_size", "Old but very small", "caution")
         );
         assert!(c.detail.contains("founded 12 years ago"));
         let now = year.to_string();
-        let c = age_size_card(&answers(&[("founded_year", &now), ("employees", "800")])).unwrap();
+        let c = age_size_card(&answers(&[("founded_year", &now), ("employees", "800")]));
         assert_eq!(c.value, "New but very large");
-        // Fits, missing or a future year: no card.
-        assert!(age_size_card(&answers(&[("founded_year", &old), ("employees", "40")])).is_none());
-        assert!(age_size_card(&answers(&[("employees", "3")])).is_none());
+        // Fits; missing or a future year: "Not enough details".
+        let c = age_size_card(&answers(&[("founded_year", &old), ("employees", "40")]));
+        assert_eq!((c.value.as_str(), c.kind.as_str()), ("Fits", "good"));
+        assert_eq!(
+            age_size_card(&answers(&[("employees", "3")])).value,
+            "Not enough details"
+        );
+        assert_eq!(
+            age_size_card(&answers(&[("founded_year", &old)])).value,
+            "Not enough details"
+        );
         let next = (year + 1).to_string();
-        assert!(age_size_card(&answers(&[("founded_year", &next), ("employees", "3")])).is_none());
+        assert_eq!(
+            age_size_card(&answers(&[("founded_year", &next), ("employees", "3")])).value,
+            "Not enough details"
+        );
         // The domain.
         let a = answers(&[("founded_year", &old)]);
         assert!(

@@ -628,16 +628,7 @@ pub fn answer_cards(
             "The vendor has no website and writes from a free email. A real company usually has at least its own website or email domain. Ask for one, or check the company another way (registration document, video call).".to_string(),
         ));
     }
-    if get("website").is_none() {
-        cards.push(card(
-            "website_missing",
-            "Website",
-            "None given",
-            "info",
-            "The vendor did not give a website, so its age, history and traffic were not checked."
-                .to_string(),
-        ));
-    }
+    // No website: the website cards say "Not given" (fill_missing_cards).
     cards
 }
 
@@ -2281,7 +2272,7 @@ pub async fn build_result(
     let website_days = website_age.as_ref().and_then(|(_, days)| *days);
     cards.extend(with_founded_note(website_age, answers));
     cards.extend(with_founded_note(email_age, answers));
-    cards.extend(age_size_card(answers));
+    cards.push(age_size_card(answers));
     if let (Some(dom), Some(level)) = (&email_dom, protection) {
         cards.push(email_protection_card(dom, level));
     }
@@ -2337,6 +2328,7 @@ pub async fn build_result(
         review_rows = results.clone();
     }
     cards.extend(online_reviews_card(&review_rows, website.as_deref()));
+    let web_searched = matches!(web, WebSearch::Done(..));
     let (online, presence, social_candidates) = web_cards(&mut cards, web, &name, country);
     cards.extend(phone);
     if let Some(p) = answers.get("phone") {
@@ -2384,6 +2376,14 @@ pub async fn build_result(
     if !number_checked && let Some(number) = answers.get("company_number") {
         cards.push(company_number_card(number, country));
     }
+    fill_missing_cards(
+        &mut cards,
+        answers,
+        website.as_deref(),
+        email_dom.as_deref(),
+        web_searched,
+        number_checked,
+    );
     VendorResult {
         cards,
         records,
@@ -2391,6 +2391,248 @@ pub async fn build_result(
         presence,
         social_candidates,
     }
+}
+
+/// Every vendor check shows the same 26 cards (Dec 10), like scans. A
+/// card whose check did not run is added here as a note: "Not given"
+/// (the vendor left the answer empty), "Not uploaded" (a document) or
+/// "Not checked" (with the reason). Notes add no points to the score.
+/// Warning-only cards (no website and a free email, a mailbox address,
+/// the account name on sanctions lists, bank details changed) still only
+/// show when they apply.
+pub fn fill_missing_cards(
+    cards: &mut Vec<VendorCard>,
+    answers: &BTreeMap<String, String>,
+    website: Option<&str>,
+    email_dom: Option<&str>,
+    web_searched: bool,
+    number_in_records: bool,
+) {
+    let given = |f: &str| answers.get(f).is_some_and(|v| !v.trim().is_empty());
+    let email = answers.get("email").map(String::as_str).unwrap_or("");
+    let free = email_domain(email).is_some_and(|d| is_free_email(&d));
+    // A Facebook or WhatsApp link was given instead of a website.
+    let social_page = given("website") && website.is_none();
+    let not_given =
+        |what: &str| format!("The vendor did not give {what}, so this was not checked.");
+    let no_site = || {
+        if social_page {
+            (
+                "Not checked",
+                "The vendor gave a social media page, not its own website, so this was not checked."
+                    .to_string(),
+            )
+        } else {
+            ("Not given", not_given("a website"))
+        }
+    };
+    let knew_something = cards.iter().any(|c| c.key.starts_with("known_"));
+    let mut add = |key: &str, label: &str, (value, detail): (&str, String)| {
+        if !cards.iter().any(|c| c.key == key) {
+            cards.push(card(key, label, value, "info", detail));
+        }
+    };
+    let no_email = || ("Not given", not_given("an email address"));
+
+    add(
+        "free_email",
+        "Email address",
+        if given("email") {
+            (
+                "Not checked",
+                "The email address could not be read.".to_string(),
+            )
+        } else {
+            no_email()
+        },
+    );
+    add(
+        "email_protection",
+        "Email protection",
+        if !given("email") {
+            no_email()
+        } else if free {
+            (
+                "Not checked",
+                "The email is on a free service. This is only checked for a company's own email domain."
+                    .to_string(),
+            )
+        } else {
+            (
+                "Not checked",
+                "The email domain's settings could not be read. Try again later.".to_string(),
+            )
+        },
+    );
+    let same_as_site = match (email_dom, website) {
+        (Some(dom), Some(site)) => dom == site || dom.ends_with(&format!(".{site}")),
+        _ => false,
+    };
+    add(
+        "email_domain_age",
+        "Email domain age",
+        if !given("email") {
+            no_email()
+        } else if free {
+            (
+                "Not checked",
+                "The email is on a free service, whose age says nothing about the company."
+                    .to_string(),
+            )
+        } else if same_as_site {
+            (
+                "Same as the website",
+                "The email is on the website's own domain, so its age is the website's age."
+                    .to_string(),
+            )
+        } else {
+            (
+                "Not checked",
+                "The domain registry did not answer. Try again later.".to_string(),
+            )
+        },
+    );
+    add("same_email", "Email used for another company", no_email());
+    add(
+        "email_website",
+        "Email and website",
+        if website.is_none() {
+            no_site()
+        } else if !given("email") {
+            no_email()
+        } else if free {
+            (
+                "Not checked",
+                "The email is on a free service, so it was not compared with the website."
+                    .to_string(),
+            )
+        } else {
+            (
+                "Not checked",
+                "The email and the website could not be compared.".to_string(),
+            )
+        },
+    );
+    if !knew_something {
+        add(
+            "known_all",
+            "What you already knew",
+            (
+                "Nothing to compare",
+                "You did not give details about this vendor when inviting it, so there was nothing to compare with its answers."
+                    .to_string(),
+            ),
+        );
+    }
+    add("website_age", "Website age", no_site());
+    add("website_content", "Website content", no_site());
+    add(
+        "safe_browsing",
+        "Safe-browsing lists",
+        if website.is_none() {
+            no_site()
+        } else {
+            (
+                "Not checked",
+                "Google's list of phishing and malware sites was not checked for this website."
+                    .to_string(),
+            )
+        },
+    );
+    add(
+        "online_reviews",
+        "Online reviews",
+        if web_searched {
+            (
+                "Not found",
+                "No rating was found on Trustpilot, Sitejabber, Reviews.io or ResellerRatings. Many real companies have none."
+                    .to_string(),
+            )
+        } else {
+            (
+                "Not checked",
+                "The web search did not run, so review sites were not searched.".to_string(),
+            )
+        },
+    );
+    let no_phone = || ("Not given", not_given("a phone number"));
+    add("phone_scam", "Phone in scam reports", no_phone());
+    add("phone_online", "Phone number online", no_phone());
+    add(
+        "phone_country",
+        "Phone country",
+        if given("phone") {
+            (
+                "Not checked",
+                "The phone number's country or the company's country could not be read, so they were not compared."
+                    .to_string(),
+            )
+        } else {
+            no_phone()
+        },
+    );
+    add(
+        "address_map",
+        "Address on the map",
+        ("Not given", not_given("an address")),
+    );
+    if !number_in_records {
+        add(
+            "company_number",
+            "Company number",
+            ("Not given", not_given("a company number")),
+        );
+    }
+    add(
+        "bank_name",
+        "Bank account name",
+        if given("bank_holder") {
+            (
+                "Not checked",
+                "There was no company name to compare the account name with.".to_string(),
+            )
+        } else {
+            ("Not given", not_given("the name on the bank account"))
+        },
+    );
+    add(
+        "bank_account",
+        "Bank account number",
+        ("Not given", not_given("a bank account number")),
+    );
+    add(
+        "bank_code",
+        "Bank code (SWIFT/BIC)",
+        ("Not given", not_given("a bank code")),
+    );
+    add(
+        "same_account",
+        "Bank account used by another vendor",
+        if given("bank_account") {
+            (
+                "Not checked",
+                "The account number is too short to compare with other vendors.".to_string(),
+            )
+        } else {
+            ("Not given", not_given("a bank account number"))
+        },
+    );
+    add(
+        "doc_registration",
+        "Registration document",
+        (
+            "Not uploaded",
+            "The vendor did not upload a registration document.".to_string(),
+        ),
+    );
+    add(
+        "doc_bank",
+        "Bank document",
+        (
+            "Not uploaded",
+            "The vendor did not upload a bank document.".to_string(),
+        ),
+    );
 }
 
 /// Another vendor gave the same bank account number. In the team: its
@@ -3745,7 +3987,77 @@ mod tests {
         assert_eq!(find("known_email").unwrap().kind, "bad");
         assert!(find("known_country").is_none());
         assert!(find("known_all").is_none());
-        assert_eq!(find("website_missing").unwrap().kind, "info");
+        // No website: the website cards are added later, "Not given".
+        assert!(find("website_missing").is_none());
+    }
+
+    #[test]
+    fn every_vendor_check_shows_the_same_cards() {
+        let a = answers(&[
+            ("company_name", "Acme Trading Ltda"),
+            ("country", "Brazil"),
+            ("email", "acme.sales@gmail.com"),
+            ("phone", "+55 11 5555 0100"),
+            ("bank_holder", "Acme Trading Ltda"),
+        ]);
+        let mut cards = answer_cards(&Known::default(), &a, None);
+        cards.push(age_size_card(&a));
+        fill_missing_cards(&mut cards, &a, None, None, false, false);
+        let keys = [
+            "email_code",
+            "free_email",
+            "email_protection",
+            "email_domain_age",
+            "same_email",
+            "email_website",
+            "known_all",
+            "website_age",
+            "website_content",
+            "safe_browsing",
+            "online_reviews",
+            "phone_scam",
+            "phone_online",
+            "phone_country",
+            "address_map",
+            "age_size",
+            "company_number",
+            "bank_name",
+            "bank_account",
+            "bank_code",
+            "same_account",
+            "doc_registration",
+            "doc_bank",
+        ];
+        for k in keys {
+            assert!(cards.iter().any(|c| c.key == k), "missing {k}");
+        }
+        let find = |k: &str| cards.iter().find(|c| c.key == k).cloned().unwrap();
+        assert_eq!(find("website_age").value, "Not given");
+        assert_eq!(find("address_map").value, "Not given");
+        assert_eq!(find("doc_bank").value, "Not uploaded");
+        assert_eq!(find("online_reviews").value, "Not checked");
+        assert_eq!(find("known_all").value, "Nothing to compare");
+        assert_eq!(find("age_size").value, "Not enough details");
+        // Cards already there are left alone.
+        assert_eq!(find("bank_name").value, "Same name");
+        // Notes add no points.
+        assert_eq!(
+            score(&cards, &[]).0,
+            score(&answer_cards(&Known::default(), &a, None), &[]).0
+        );
+        // A searched name with no rating: "Not found". A number checked
+        // in the outside records: no second card.
+        let mut cards = Vec::new();
+        fill_missing_cards(&mut cards, &a, None, None, true, true);
+        assert_eq!(
+            cards
+                .iter()
+                .find(|c| c.key == "online_reviews")
+                .unwrap()
+                .value,
+            "Not found"
+        );
+        assert!(!cards.iter().any(|c| c.key == "company_number"));
     }
 
     #[test]
