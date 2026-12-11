@@ -247,6 +247,8 @@ pub enum VendorError {
     EmailLimit,
     /// A file that is not a PDF, JPG, PNG or WebP, or over 5 MB.
     BadFile,
+    /// Only the team owner may archive or delete checks.
+    OwnerOnly,
     Database(String),
 }
 
@@ -274,6 +276,7 @@ impl VendorError {
             VendorError::AlreadyReported => "already_reported",
             VendorError::EmailLimit => "email_limit",
             VendorError::BadFile => "bad_file",
+            VendorError::OwnerOnly => "owner_only",
             VendorError::Database(_) => "internal_error",
         }
     }
@@ -938,6 +941,8 @@ pub struct CheckRow {
     pub reminder_sent_at: Option<DateTime<Utc>>,
     pub scan_counted: bool,
     pub updated_at: DateTime<Utc>,
+    /// Hidden from the list (Archived tab); None = in the list.
+    pub archived_at: Option<DateTime<Utc>>,
 }
 
 async fn load(pool: &Pool<Postgres>, id: Uuid) -> Result<CheckRow, VendorError> {
@@ -1178,6 +1183,7 @@ pub async fn vendor_list(
     // Free: the vendors invited while the plan was paid are still
     // listed ("paid": false; no invites or actions).
     let (owner, paid) = plan_of(pool, viewer).await?;
+    let is_owner = owner == viewer;
     let (in_team, can_see_all, people) = history_choices(pool, viewer).await?;
     let who = match who {
         HistoryWho::AllTeam if in_team && can_see_all => HistoryWho::AllTeam,
@@ -1242,6 +1248,9 @@ pub async fn vendor_list(
         .into_iter()
         .map(|(r, by_email, by_name)| {
             let status = shown_status(&r, now);
+            let archived = r.archived_at.is_some();
+            // Archived checks are not counted in the numbers on top.
+            if !archived {
             match status.as_str() {
                 "invited" | "opened" | "more_info" | "checking" | "no_scans" => {
                     *counts.entry("waiting").or_default() += 1
@@ -1252,6 +1261,7 @@ pub async fn vendor_list(
             }
             if r.risk_level.as_deref() == Some("high") && status != "rejected" {
                 *counts.entry("flagged").or_default() += 1;
+            }
             }
             let answers = answers_from(&r.answers);
             json!({
@@ -1269,6 +1279,12 @@ pub async fn vendor_list(
                 "invited_by_name": by_name,
                 "invited_by_you": r.invited_by == Some(viewer),
                 "watching": r.seller_id.is_some_and(|s| watched.contains(&s)),
+                "archived": archived,
+                // The business filled in and sent the form.
+                "sent": r.submitted_at.is_some(),
+                // The owner may delete any check (the dashboard warns
+                // first; for a merchant that sent its form, strongly).
+                "can_delete": is_owner,
             })
         })
         .collect();
@@ -1279,6 +1295,8 @@ pub async fn vendor_list(
     };
     Ok(json!({
         "kind": kind,
+        // Only the team owner may archive or delete.
+        "is_owner": is_owner,
         "paid": paid,
         "who": who_text,
         "team": in_team,
@@ -1288,6 +1306,61 @@ pub async fn vendor_list(
         "counts": counts,
         "items": items,
     }))
+}
+
+/// Archives (hides from the list) or brings back some of the team's
+/// checks. Team owner only. Returns how many changed.
+pub async fn archive_checks(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    ids: &[Uuid],
+    archive: bool,
+) -> Result<u64, VendorError> {
+    let owner = team_for(pool, viewer).await?;
+    if owner != viewer {
+        return Err(VendorError::OwnerOnly);
+    }
+    let done = query(
+        "UPDATE onboarding_checks
+         SET archived_at = CASE WHEN $3 THEN COALESCE(archived_at, NOW()) ELSE NULL END
+         WHERE team_owner_id = $1 AND id = ANY($2)",
+    )
+    .bind(owner)
+    .bind(ids)
+    .bind(archive)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Deletes a check for good (its links and files go with it). Team owner
+/// only; the owner decides, after the dashboard's warning (banks usually
+/// must keep merchant onboarding records). A vendor that Safely watches
+/// stops being watched. Scam reports about the business stay, and the
+/// scan is not given back.
+pub async fn delete_check(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    id: Uuid,
+) -> Result<(), VendorError> {
+    let owner = team_for(pool, viewer).await?;
+    if owner != viewer {
+        return Err(VendorError::OwnerOnly);
+    }
+    let r = load_for_team(pool, viewer, id).await?;
+    if let Some(seller) = r.seller_id {
+        query("DELETE FROM watched_suppliers WHERE team_owner_id = $1 AND seller_id = $2")
+            .bind(owner)
+            .bind(seller)
+            .execute(pool)
+            .await?;
+    }
+    query("DELETE FROM onboarding_checks WHERE id = $1 AND team_owner_id = $2")
+        .bind(id)
+        .bind(owner)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// The status the buyer sees: an open link past its date is "expired"
@@ -1772,8 +1845,10 @@ pub async fn report_vendor(
     Ok(())
 }
 
-/// Adds the vendor to Watched suppliers (watch.rs): Safely checks its
-/// outside records, scam reports and website again later.
+/// Adds the vendor to Watched suppliers, or the merchant to Watched
+/// merchants (watch.rs): Safely checks its outside records, scam reports
+/// and website again later (a merchant's owner on the sanctions lists
+/// too).
 pub async fn watch_vendor(
     pool: &Pool<Postgres>,
     viewer: Uuid,
@@ -1838,10 +1913,16 @@ async fn watch_limit(pool: &Pool<Postgres>, owner: Uuid) -> Option<i64> {
     }
 }
 
+/// The facts a watch checks again (watch.rs). A merchant is a US
+/// business (its form has no country question).
 fn facts_of(answers: &BTreeMap<String, String>) -> SellerFacts {
+    let country = answers
+        .get("country")
+        .cloned()
+        .or_else(|| is_merchant_answers(answers).then(|| "United States".to_string()));
     SellerFacts {
         company_name: answers.get("company_name").cloned(),
-        country: answers.get("country").cloned(),
+        country,
         website: answers
             .get("website")
             .filter(|w| social_site_name(w).is_none())
@@ -4158,6 +4239,16 @@ pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
                 ask_fields = CASE WHEN result IS NOT NULL THEN '[]'::jsonb ELSE ask_fields END,
                 updated_at = NOW()
          WHERE status IN ('invited', 'opened', 'more_info') AND expires_at < NOW()",
+    )
+    .execute(pool)
+    .await;
+
+    // Links canceled or expired for 30 days move to Archived by
+    // themselves (they can be brought back).
+    let _ = query(
+        "UPDATE onboarding_checks SET archived_at = NOW()
+         WHERE archived_at IS NULL AND status IN ('canceled', 'expired')
+           AND updated_at < NOW() - INTERVAL '30 days'",
     )
     .execute(pool)
     .await;

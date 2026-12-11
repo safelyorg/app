@@ -84,6 +84,34 @@ let vendorWho = "me";
 let vendorRisk = "all";
 let vendorSearch = "";
 let vendorOpenId = null;
+// The list's tab ("open" = everything not closed or archived), sort,
+// how many rows are shown (25 more each "Show more"), and the rows
+// the owner ticked.
+let vendorTab = "open";
+let vendorSort = "newest";
+let vendorShown = 25;
+const VENDOR_PAGE = 25;
+const vendorPicked = new Set();
+// Which tab a status belongs to.
+function vendorGroup(status) {
+    if (status === "ready")
+        return "to_review";
+    if (status === "approved" || status === "rejected")
+        return status;
+    if (status === "canceled" || status === "expired")
+        return "closed";
+    return "waiting";
+}
+// True when a row belongs in a tab (the open one by default).
+function inVendorTab(group, archived, tab = vendorTab) {
+    if (tab === "archived")
+        return archived;
+    if (archived)
+        return false;
+    if (tab === "open")
+        return group !== "closed";
+    return group === tab;
+}
 // Which page this script draws: the Vendors page ("vendor") or the
 // Merchants page ("merchant": a bank or payment company onboarding
 // merchants). The same code and API (onboarding checks), with its own
@@ -168,6 +196,10 @@ function vendorListQuery() {
 function useVendorKind(kind) {
     if (kind === vendorKind)
         return;
+    vendorTab = "open";
+    vendorSort = "newest";
+    vendorShown = VENDOR_PAGE;
+    vendorPicked.clear();
     const other = vendorsBody();
     if (other) {
         other.innerHTML =
@@ -478,12 +510,76 @@ function buildVendorsPage(list) {
             vEsc(vt("dash.vendors.empty_text", 'Click "Invite vendor" to send your first form.')) +
             "</div></div>");
     }
+    // Tabs (where each check is), the sort, and the owner's tools.
+    const owner = !!list.is_owner;
+    const tabCount = (id) => list.items.filter((i) => inVendorTab(vendorGroup(i.status), !!i.archived, id)).length;
+    const tab = (id, label) => '<button type="button" data-vendor-tab="' +
+        id +
+        '" class="px-2.5 py-1.5 rounded-lg text-[12px] font-bold transition whitespace-nowrap ' +
+        (vendorTab === id ? "bg-ink text-bg" : "text-muted hover:text-ink hover:bg-surface2") +
+        '">' +
+        vEsc(label) +
+        ' <span class="opacity-70 num">' +
+        tabCount(id) +
+        "</span></button>";
+    html +=
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="flex flex-wrap gap-1">' +
+            tab("open", t("dash.filter.all", "All")) +
+            tab("to_review", vt("dash.vendors.tab_review", "To review")) +
+            tab("waiting", vt("dash.vendors.tab_waiting", "Waiting")) +
+            tab("approved", vt("dash.vendors.tab_approved", "Approved")) +
+            tab("rejected", vt("dash.vendors.tab_rejected", "Rejected")) +
+            tab("closed", vt("dash.vendors.tab_closed", "Closed")) +
+            tab("archived", vt("dash.vendors.tab_archived", "Archived")) +
+            '</div><label class="flex items-center gap-2 text-[12px] font-semibold text-muted">' +
+            vEsc(vt("dash.vendors.sort", "Sort")) +
+            ' <select data-vendor-sort class="bg-surface border border-line rounded-lg px-2 py-1.5 text-[12px] font-semibold text-ink outline-none focus:border-brand">' +
+            '<option value="newest"' +
+            (vendorSort === "newest" ? " selected" : "") +
+            ">" +
+            vEsc(vt("dash.vendors.sort_newest", "Newest first")) +
+            '</option><option value="risk"' +
+            (vendorSort === "risk" ? " selected" : "") +
+            ">" +
+            vEsc(vt("dash.vendors.sort_risk", "Highest risk first")) +
+            "</option></select></label></div>";
+    if (owner) {
+        html +=
+            '<div id="vendor-bulk" class="hidden mb-3 rounded-xl border border-line bg-surface2 px-4 py-3">' +
+                '<div class="flex flex-wrap items-center gap-2"><span id="vendor-bulk-count" class="text-[12.5px] font-bold mr-1"></span>' +
+                '<button type="button" data-vendor-archive class="' +
+                V_BTN +
+                '"></button>' +
+                '<button type="button" data-vendor-delete class="px-3.5 py-2 rounded-lg border border-coral/40 text-coral text-[12.5px] font-bold hover:bg-coral/10 transition">' +
+                vEsc(vt("dash.vendors.delete", "Delete")) +
+                '</button></div>' +
+                '<div id="vendor-delete-confirm" class="hidden mt-3 pt-3 border-t border-line">' +
+                '<div id="vendor-delete-text" class="text-[12.5px] text-ink leading-relaxed"></div>' +
+                '<div class="flex gap-2 mt-2.5"><button type="button" data-vendor-delete-yes class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition">' +
+                vEsc(vt("dash.vendors.delete_yes", "Delete for good")) +
+                '</button><button type="button" data-vendor-delete-no class="' +
+                V_BTN +
+                '">' +
+                vEsc(t("dash.common.cancel", "Cancel")) +
+                "</button></div></div></div>";
+    }
+    const rows = list.items.slice();
+    if (vendorSort === "risk") {
+        rows.sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1));
+    }
     html +=
         '<div class="bg-surface border border-line rounded-2xl overflow-hidden"><table class="w-full table-fixed">' +
-            "<colgroup><col />" +
+            "<colgroup>" +
+            (owner ? '<col style="width:44px" />' : "") +
+            "<col />" +
             (allTeam ? '<col class="hidden sm:table-column" style="width:170px" />' : "") +
             '<col style="width:170px" /><col class="hidden sm:table-column" style="width:120px" /><col style="width:90px" /></colgroup>' +
             '<thead><tr class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line">' +
+            (owner
+                ? '<th class="pl-4 py-3"><input type="checkbox" data-vendor-pick-all aria-label="' +
+                    vEsc(vt("dash.vendors.pick_all", "Select all shown")) +
+                    '" /></th>'
+                : "") +
             '<th class="px-4 py-3">' +
             vEsc(vt("dash.vendors.col_vendor", "Vendor")) +
             "</th>" +
@@ -495,16 +591,33 @@ function buildVendorsPage(list) {
             '</th><th class="hidden sm:table-cell px-4 py-3">' +
             vEsc(t("dash.table.risk", "Risk")) +
             "</th><th></th></tr></thead><tbody>";
-    list.items.forEach((item) => {
+    rows.forEach((item) => {
         const who = item.invited_by_you
             ? t("dash.watch.added_by_you", "You")
             : item.invited_by_name || item.invited_by || "—";
         html +=
-            '<tr class="border-b border-line last:border-0" data-vendor-row data-vendor-level="' +
+            '<tr class="border-b border-line last:border-0" data-vendor-row data-vendor-id="' +
+                vEsc(item.id) +
+                '" data-vendor-group="' +
+                vendorGroup(item.status) +
+                '" data-vendor-archived="' +
+                (item.archived ? "1" : "0") +
+                '" data-vendor-deletable="' +
+                (item.can_delete ? "1" : "0") +
+                '" data-vendor-sent="' +
+                (item.sent ? "1" : "0") +
+                '" data-vendor-level="' +
                 vEsc(item.risk_level || "none") +
                 '" data-vendor-text="' +
                 vEsc((item.vendor_name + " " + item.vendor_email + " " + (item.invited_by || "")).toLowerCase()) +
                 '">' +
+                (owner
+                    ? '<td class="pl-4 py-3.5"><input type="checkbox" data-vendor-pick="' +
+                        vEsc(item.id) +
+                        '"' +
+                        (vendorPicked.has(item.id) ? " checked" : "") +
+                        " /></td>"
+                    : "") +
                 '<td class="px-4 py-3.5"><div class="text-[13.5px] font-semibold truncate">' +
                 vEsc(item.vendor_name) +
                 '</div><div class="text-[11.5px] text-muted mt-0.5 truncate">' +
@@ -526,7 +639,9 @@ function buildVendorsPage(list) {
     html +=
         '</tbody></table><div id="vendor-no-match" class="hidden text-center text-muted text-[13px] py-10">' +
             vEsc(vt("dash.vendors.no_match", "No vendors match your search.")) +
-            "</div></div>";
+            '</div></div><div class="text-center mt-4"><button type="button" id="vendor-more" data-vendor-more class="hidden ' +
+            V_BTN +
+            '"></button></div>';
     return html;
 }
 // "My vendors" / "All team vendors" / one person, like History's
@@ -587,12 +702,18 @@ function buildVendorWho(list) {
 // already loaded).
 function filterVendorRows() {
     const words = vendorSearch.trim().toLowerCase();
+    let matching = 0;
     let shown = 0;
     document.querySelectorAll("#" + vendorsBodyId() + " tr[data-vendor-row]").forEach((tr) => {
         const el = tr;
+        const okTab = inVendorTab(el.dataset.vendorGroup || "", el.dataset.vendorArchived === "1");
         const okRisk = vendorRisk === "all" || el.dataset.vendorLevel === vendorRisk;
         const okText = !words || (el.dataset.vendorText || "").indexOf(words) !== -1;
-        const show = okRisk && okText;
+        const match = okTab && okRisk && okText;
+        if (match)
+            matching++;
+        // 25 rows at a time ("Show more").
+        const show = match && matching <= vendorShown;
         el.classList.toggle("hidden", !show);
         if (show)
             shown++;
@@ -600,6 +721,104 @@ function filterVendorRows() {
     const none = document.getElementById("vendor-no-match");
     if (none)
         none.classList.toggle("hidden", shown > 0 || !document.querySelector("#" + vendorsBodyId() + " tr[data-vendor-row]"));
+    const more = document.getElementById("vendor-more");
+    if (more) {
+        const left = matching - shown;
+        more.classList.toggle("hidden", left <= 0);
+        more.textContent = vt("dash.vendors.show_more", "Show more ({n} left)").replace("{n}", String(left));
+    }
+    updateVendorBulk();
+}
+// The owner's tools for the ticked rows: Archive (or Bring back in the
+// Archived tab) and Delete (after a warning).
+function updateVendorBulk() {
+    const bar = document.getElementById("vendor-bulk");
+    if (!bar)
+        return;
+    const body = vendorsBody();
+    const picked = Array.from(vendorPicked)
+        .map((id) => body?.querySelector('tr[data-vendor-id="' + id + '"]'))
+        .filter((tr) => !!tr);
+    bar.classList.toggle("hidden", picked.length === 0);
+    const count = document.getElementById("vendor-bulk-count");
+    if (count)
+        count.textContent = vt("dash.vendors.picked", "{n} selected").replace("{n}", String(picked.length));
+    const archive = bar.querySelector("[data-vendor-archive]");
+    if (archive) {
+        archive.textContent =
+            vendorTab === "archived"
+                ? vt("dash.vendors.unarchive", "Bring back to the list")
+                : vt("dash.vendors.archive", "Archive");
+    }
+    const deletable = picked.every((tr) => tr.dataset.vendorDeletable === "1");
+    const del = bar.querySelector("[data-vendor-delete]");
+    if (del) {
+        del.disabled = !deletable;
+        del.classList.toggle("opacity-40", !deletable);
+    }
+    if (picked.length === 0)
+        document.getElementById("vendor-delete-confirm")?.classList.add("hidden");
+}
+// The warning before deleting the ticked checks.
+function vendorDeleteWarning() {
+    const body = vendorsBody();
+    const sent = Array.from(vendorPicked).some((id) => body?.querySelector('tr[data-vendor-id="' + id + '"]')?.dataset.vendorSent === "1");
+    // A merchant that sent its form: banks usually must keep it.
+    if (sent && vendorKind === "merchant") {
+        return t("dash.merchants.delete_warn_sent", "Banks and payment companies usually must keep merchant onboarding records for about 5 years (US rules). Check your own rules first. This deletes the answers, the result and the uploaded files for good: they can't be brought back, and the scans are not given back. Archive keeps everything instead.");
+    }
+    return sent
+        ? vt("dash.vendors.delete_warn_sent", "This deletes the answers, the result and the uploaded files for good. If Safely watches this vendor, watching stops, and its earlier bank details are lost (no more bank-change alerts). Scam reports stay, and the scans are not given back. Archive keeps everything instead.")
+        : vt("dash.vendors.delete_warn", "These links were never filled in, so no answers are lost. The links stop working.");
+}
+// Deletes the ticked checks, one by one.
+async function deleteVendorChecks() {
+    const auth = window.safelyAuth;
+    let failed = 0;
+    for (const id of Array.from(vendorPicked)) {
+        try {
+            const res = await fetch(API_BASE + "/vendors/" + encodeURIComponent(id), {
+                method: "DELETE",
+                headers: auth.authHeader(),
+            });
+            if (!res.ok)
+                failed++;
+        }
+        catch (e) {
+            failed++;
+        }
+    }
+    vendorPicked.clear();
+    showToast(failed
+        ? vt("dash.vendors.delete_some_failed", "Some could not be deleted. Please try again.")
+        : vt("dash.vendors.deleted", "Deleted."));
+    loadVendors();
+}
+// Archives the ticked checks, or brings them back (Archived tab).
+async function archiveVendorChecks() {
+    const back = vendorTab === "archived";
+    try {
+        await vendorApi("/archive", { ids: Array.from(vendorPicked), archive: !back });
+        showToast(back ? vt("dash.vendors.unarchived", "Back in the list.") : vt("dash.vendors.archived", "Archived."));
+    }
+    catch (e) {
+        showToast(vendorError(e && e.code));
+    }
+    vendorPicked.clear();
+    loadVendors();
+}
+// Draws the list again with the current tab and sort, keeping an open
+// invite box (with its links).
+function redrawVendorList() {
+    const body = vendorsBody();
+    if (!body || !vendorList)
+        return;
+    const keepInvite = document.getElementById("vendor-invite")?.outerHTML;
+    body.innerHTML = buildVendorsPage(vendorList);
+    const fresh = document.getElementById("vendor-invite");
+    if (keepInvite && fresh)
+        fresh.outerHTML = keepInvite;
+    filterVendorRows();
 }
 // One check, as a row of a scan's Details tab (detail_view.ts
 // detailRow): the mark, the title, the answer under it, and the
@@ -1522,6 +1741,8 @@ function parseVendorCsv(text) {
 }
 function vendorError(code) {
     switch (code) {
+        case "owner_only":
+            return vt("dash.vendors.err_owner_only", "Only the team owner can archive or delete.");
         case "needs_paid_plan":
             return vt("dash.vendors.err_plan", "Vendor checks are on the Team and Enterprise plans.");
         case "buyer_company_missing":
@@ -1872,6 +2093,34 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         body.addEventListener("change", async (e) => {
             const target = e.target;
+            if (target.hasAttribute("data-vendor-sort")) {
+                vendorSort = target.value === "risk" ? "risk" : "newest";
+                vendorShown = VENDOR_PAGE;
+                redrawVendorList();
+                return;
+            }
+            if (target.hasAttribute("data-vendor-pick")) {
+                const id = target.dataset.vendorPick;
+                if (target.checked)
+                    vendorPicked.add(id);
+                else
+                    vendorPicked.delete(id);
+                updateVendorBulk();
+                return;
+            }
+            if (target.hasAttribute("data-vendor-pick-all")) {
+                // Every row shown now (this tab, the search, the first rows).
+                body.querySelectorAll("tr[data-vendor-row]:not(.hidden) input[data-vendor-pick]").forEach((box) => {
+                    const b = box;
+                    b.checked = target.checked;
+                    if (target.checked)
+                        vendorPicked.add(b.dataset.vendorPick);
+                    else
+                        vendorPicked.delete(b.dataset.vendorPick);
+                });
+                updateVendorBulk();
+                return;
+            }
             if (target.id === "vi-file" && target.files && target.files[0]) {
                 const text = await target.files[0].text();
                 const area = document.getElementById("vi-csv");
@@ -1932,6 +2181,40 @@ document.addEventListener("DOMContentLoaded", () => {
                 const label = more.querySelector("span");
                 if (label)
                     label.textContent = all ? t("dash.detail.show_less", "Show less") : more.dataset.more || "";
+                return;
+            }
+            const tabPick = on("data-vendor-tab");
+            if (tabPick) {
+                vendorTab = tabPick.dataset.vendorTab || "open";
+                vendorShown = VENDOR_PAGE;
+                vendorPicked.clear();
+                redrawVendorList();
+                return;
+            }
+            if (on("data-vendor-more")) {
+                vendorShown += VENDOR_PAGE;
+                filterVendorRows();
+                return;
+            }
+            if (on("data-vendor-archive")) {
+                archiveVendorChecks();
+                return;
+            }
+            if (on("data-vendor-delete")) {
+                if (on("data-vendor-delete").disabled)
+                    return;
+                const text = document.getElementById("vendor-delete-text");
+                if (text)
+                    text.textContent = vendorDeleteWarning();
+                document.getElementById("vendor-delete-confirm")?.classList.remove("hidden");
+                return;
+            }
+            if (on("data-vendor-delete-yes")) {
+                deleteVendorChecks();
+                return;
+            }
+            if (on("data-vendor-delete-no")) {
+                document.getElementById("vendor-delete-confirm")?.classList.add("hidden");
                 return;
             }
             const whoPick = on("data-vendor-who");

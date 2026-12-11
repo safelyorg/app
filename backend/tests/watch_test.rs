@@ -24,6 +24,9 @@ const FREE: &str = "w-free@watch-test.safely.sh";
 const SUB: &str = "sub_watch_test";
 
 async fn cleanup(pool: &Pool<Postgres>) {
+    let _ = query("DELETE FROM onboarding_checks WHERE vendor_email LIKE '%@watch-test.safely.sh'")
+        .execute(pool)
+        .await;
     let _ = query("DELETE FROM watched_suppliers WHERE team_owner_id IN (SELECT id FROM users WHERE email LIKE '%@watch-test.safely.sh')")
         .execute(pool)
         .await;
@@ -107,7 +110,7 @@ async fn watching_suppliers_end_to_end() {
     assert!(is_watched(&pool, owner.id, analysis_id).await);
     // The team shares the list.
     assert!(is_watched(&pool, member.id, analysis_id).await);
-    let list = watch_list(&pool, member.id).await.unwrap();
+    let list = watch_list(&pool, member.id, "supplier").await.unwrap();
     assert_eq!(list["used"], 1);
     assert_eq!(list["limit"], TEAM_WATCH_LIMIT);
     assert_eq!(list["every_days"], 7);
@@ -126,7 +129,7 @@ async fn watching_suppliers_end_to_end() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    let list = watch_list(&pool, owner.id).await.unwrap();
+    let list = watch_list(&pool, owner.id, "supplier").await.unwrap();
     assert_eq!(list["items"][0]["analysis_id"], newer.to_string());
 
     // First check: only notes how things are.
@@ -159,7 +162,7 @@ async fn watching_suppliers_end_to_end() {
         .unwrap();
     run_due_checks(&pool, 10).await;
     assert_eq!(status_of(&pool, seller_id).await, "changed");
-    let list = watch_list(&pool, owner.id).await.unwrap();
+    let list = watch_list(&pool, owner.id, "supplier").await.unwrap();
     assert_eq!(list["items"][0]["changes"][0]["kind"], "scam_report");
 
     // The Team limit.
@@ -199,5 +202,74 @@ async fn watching_suppliers_end_to_end() {
         .execute(&pool)
         .await
         .unwrap();
+    cleanup(&pool).await;
+}
+
+/// A vendor or merchant check (vendors.rs) whose seller is watched.
+async fn watched_check(pool: &Pool<Postgres>, owner: Uuid, kind: &str, name: &str) -> Uuid {
+    let check_id: Uuid = query_scalar(
+        "INSERT INTO onboarding_checks (kind, team_owner_id, buyer_company, vendor_name, vendor_email, answers)
+         VALUES ($1, $2, 'Watch test buyer', $3, $4, $5) RETURNING id",
+    )
+    .bind(kind)
+    .bind(owner)
+    .bind(name)
+    .bind(format!("{kind}@watch-test.safely.sh"))
+    .bind(serde_json::json!({ "company_name": name, "owner_name": "Ana Lee" }))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let seller_id: Uuid = query_scalar(
+        "INSERT INTO sellers (platform, platform_id, name) VALUES ('vendor', $1, $2) RETURNING id",
+    )
+    .bind(format!("wt_fake_{check_id}"))
+    .bind(name)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    query("UPDATE onboarding_checks SET seller_id = $2 WHERE id = $1")
+        .bind(check_id)
+        .bind(seller_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    query("INSERT INTO watched_suppliers (team_owner_id, seller_id, added_by) VALUES ($1, $2, $1)")
+        .bind(owner)
+        .bind(seller_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    check_id
+}
+
+#[tokio::test]
+#[serial]
+async fn merchants_have_their_own_watch_page() {
+    let pool = test_pool().await;
+    cleanup(&pool).await;
+    let (owner, _) = create_test_user(&pool, OWNER).await;
+    insert_test_subscription(&pool, owner.id, SUB, "Team", "active").await;
+
+    let vendor = watched_check(&pool, owner.id, "vendor", "Watch Test Vendor").await;
+    let merchant = watched_check(&pool, owner.id, "merchant", "Watch Test Merchant").await;
+
+    // Watched suppliers: the vendor, not the merchant.
+    let suppliers = watch_list(&pool, owner.id, "supplier").await.unwrap();
+    assert_eq!(suppliers["count"], 1);
+    assert_eq!(suppliers["items"][0]["check_id"], vendor.to_string());
+    assert_eq!(suppliers["items"][0]["check_kind"], "vendor");
+
+    // Watched merchants: the merchant only.
+    let merchants = watch_list(&pool, owner.id, "merchant").await.unwrap();
+    assert_eq!(merchants["count"], 1);
+    assert_eq!(merchants["items"][0]["check_id"], merchant.to_string());
+    assert_eq!(merchants["items"][0]["check_kind"], "merchant");
+    assert_eq!(merchants["items"][0]["name"], "Watch Test Merchant");
+
+    // The plan's limit counts both pages.
+    assert_eq!(suppliers["used"], 2);
+    assert_eq!(merchants["used"], 2);
+    assert_eq!(merchants["limit"], TEAM_WATCH_LIMIT);
+
     cleanup(&pool).await;
 }

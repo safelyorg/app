@@ -1,10 +1,34 @@
 "use strict";
-// The "Watched suppliers" page (/watch). Safely checks these suppliers
-// again by itself and emails when something changes (backend
-// services/features/watch.rs). A team shares one list.
+// The "Watched suppliers" page (/watch) and the "Watched merchants"
+// page (/watched-merchants, banks). Safely checks these again by itself
+// and emails when something changes (backend services/features/
+// watch.rs). A team shares one list.
 //
-// GET /api/v1/watch gives: paid, limit (null = no limit), used,
+// GET /api/v1/watch?page=supplier|merchant gives: paid, limit (null =
+// no limit), used (both pages, for the limit), count (this page),
 // every_days, next_check and the items. Free: a locked card.
+// Each page's radio button and boxes in index.html.
+const WATCH_PAGES = {
+    supplier: { radio: "view-watch", body: "watch-body", desc: "watch-desc" },
+    merchant: { radio: "view-watch-merchants", body: "watch-merchants-body", desc: "watch-merchants-desc" },
+};
+// A supplier text in a bank's words, on the merchants page.
+function watchWords(page, text) {
+    if (page !== "merchant")
+        return text;
+    return text
+        .replace(/Suppliers/g, "Merchants")
+        .replace(/suppliers/g, "merchants")
+        .replace(/Supplier/g, "Merchant")
+        .replace(/supplier/g, "merchant")
+        .replace(/Fornecedores/g, "Comerciantes")
+        .replace(/fornecedores/g, "comerciantes")
+        .replace(/Fornecedor/g, "Comerciante")
+        .replace(/fornecedor/g, "comerciante");
+}
+function wt(page, key, fallback) {
+    return watchWords(page, t(key, fallback));
+}
 function watchEscape(text) {
     return String(text ?? "")
         .replace(/&/g, "&amp;")
@@ -62,6 +86,8 @@ function watchAddedBy(item) {
 }
 function watchPlatformName(item) {
     // Added from a vendor's form (Vendors page), not from a marketplace.
+    if (item.check_kind === "merchant")
+        return t("dash.watch.platform_merchant", "Merchant form");
     if (item.platform === "vendor")
         return t("dash.watch.platform_vendor", "Vendor form");
     return item.platform_name || item.platform;
@@ -78,23 +104,26 @@ function watchCard(big, label, hot = false) {
         "</span></div>");
 }
 // The whole page body for a list.
-function buildWatchPage(list) {
+function buildWatchPage(list, page = "supplier") {
     if (!list.paid) {
         return ('<div class="rounded-2xl border border-dashed border-line p-8 text-center bg-surface">' +
             '<div class="text-[15px] font-bold">' +
-            watchEscape(t("dash.watch.locked_title", "Watching suppliers is on the Team and Enterprise plans")) +
+            watchEscape(wt(page, "dash.watch.locked_title", "Watching suppliers is on the Team and Enterprise plans")) +
             "</div>" +
             '<div class="text-[13px] text-muted mt-1.5 max-w-md mx-auto leading-relaxed">' +
-            watchEscape(t("dash.watch.locked_text", "Safely checks your suppliers again by itself (scam reports, sanctions lists, company registers, website) and emails you when something changes.")) +
+            watchEscape(page === "merchant"
+                ? t("dash.watch.locked_text_merchant", "Safely checks your merchants again by itself (scam reports, sanctions lists for the business and its owner, US registers, website) and emails you when something changes.")
+                : t("dash.watch.locked_text", "Safely checks your suppliers again by itself (scam reports, sanctions lists, company registers, website) and emails you when something changes.")) +
             "</div>" +
             '<button type="button" data-watch-plans class="mt-4 px-4 py-2 rounded-lg bg-ink text-bg text-[12.5px] font-bold hover:opacity-90 transition">' +
             watchEscape(t("dash.detail.see_plans", "See plans")) +
             "</button></div>");
     }
     const changed = list.items.filter((i) => i.status === "changed").length;
-    const used = list.limit === null ? String(list.used) : list.used + " / " + list.limit;
+    // With a limit, it counts both watch pages (the plan's one limit).
+    const used = list.limit === null ? String(list.count ?? list.used) : list.used + " / " + list.limit;
     let html = '<div class="grid grid-cols-3 gap-3 mb-6">' +
-        watchCard(used, t("dash.watch.stat_watched", "suppliers watched")) +
+        watchCard(used, wt(page, "dash.watch.stat_watched", "suppliers watched")) +
         watchCard(String(changed), t("dash.watch.stat_changed", "changed at the last check"), true) +
         watchCard(list.next_check || "—", t("dash.watch.stat_next", "next check")) +
         "</div>";
@@ -102,10 +131,12 @@ function buildWatchPage(list) {
         return (html +
             '<div class="rounded-2xl border border-line bg-surface p-8 text-center">' +
             '<div class="text-[14px] font-bold">' +
-            watchEscape(t("dash.watch.empty_title", "No suppliers watched yet")) +
+            watchEscape(wt(page, "dash.watch.empty_title", "No suppliers watched yet")) +
             "</div>" +
             '<div class="text-[13px] text-muted mt-1.5">' +
-            watchEscape(t("dash.watch.empty_text", 'Open a scan in History and click "Watch this supplier".')) +
+            watchEscape(page === "merchant"
+                ? t("dash.watch.empty_text_merchant", 'Open a merchant on the Merchants page and click "Watch this merchant".')
+                : t("dash.watch.empty_text", 'Open a scan in History and click "Watch this supplier".')) +
             "</div></div>");
     }
     html +=
@@ -113,7 +144,7 @@ function buildWatchPage(list) {
             '<colgroup><col /><col class="hidden sm:table-column" style="width:150px" /><col class="hidden sm:table-column" style="width:130px" /><col class="hidden sm:table-column" style="width:120px" /><col style="width:32%" /><col style="width:150px" /></colgroup>' +
             '<thead><tr class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line">' +
             '<th class="px-4 py-3">' +
-            watchEscape(t("dash.watch.col_supplier", "Supplier")) +
+            watchEscape(wt(page, "dash.watch.col_supplier", "Supplier")) +
             "</th>" +
             '<th class="hidden sm:table-cell px-4 py-3">' +
             watchEscape(t("dash.watch.col_added_by", "Added by")) +
@@ -153,13 +184,19 @@ function buildWatchPage(list) {
                     : "") +
                 "</td>" +
                 '<td class="px-4 py-3.5 text-right whitespace-nowrap">' +
-                (item.analysis_id
-                    ? '<button type="button" data-watch-open="' +
-                        watchEscape(item.analysis_id) +
+                (item.check_id
+                    ? '<button type="button" data-watch-open-check="' +
+                        watchEscape((item.check_kind === "merchant" ? "/merchants/" : "/vendors/") + item.check_id) +
                         '" class="px-2.5 py-1 rounded-lg bg-surface2 border border-line text-[11.5px] font-bold hover:bg-surface3 transition">' +
                         watchEscape(t("dash.watch.open", "Open")) +
                         "</button> "
-                    : "") +
+                    : item.analysis_id
+                        ? '<button type="button" data-watch-open="' +
+                            watchEscape(item.analysis_id) +
+                            '" class="px-2.5 py-1 rounded-lg bg-surface2 border border-line text-[11.5px] font-bold hover:bg-surface3 transition">' +
+                            watchEscape(t("dash.watch.open", "Open")) +
+                            "</button> "
+                        : "") +
                 '<button type="button" data-watch-stop="' +
                 watchEscape(item.seller_id) +
                 '" class="px-2.5 py-1 rounded-lg text-coral text-[11.5px] font-bold hover:bg-coral/10 transition">' +
@@ -168,38 +205,39 @@ function buildWatchPage(list) {
     });
     return html + "</tbody></table></div>";
 }
-function watchDescription(list) {
+function watchDescription(list, page = "supplier") {
     if (list && list.paid && list.every_days === 1) {
-        return t("dash.watch.desc_daily", "Safely checks these suppliers every day and emails you when something changes.");
+        return wt(page, "dash.watch.desc_daily", "Safely checks these suppliers every day and emails you when something changes.");
     }
-    return t("dash.watch.desc_weekly", "Safely checks these suppliers every week and emails you when something changes.");
+    return wt(page, "dash.watch.desc_weekly", "Safely checks these suppliers every week and emails you when something changes.");
 }
-async function loadWatchList() {
-    const body = document.getElementById("watch-body");
-    const desc = document.getElementById("watch-desc");
+async function loadWatchList(page = "supplier") {
+    const ids = WATCH_PAGES[page];
+    const body = document.getElementById(ids.body);
+    const desc = document.getElementById(ids.desc);
     if (!body)
         return;
     const auth = window.safelyAuth;
     if (!auth || !auth.getToken())
         return;
     try {
-        const res = await fetch(API_BASE + "/watch", { headers: auth.authHeader() });
+        const res = await fetch(API_BASE + "/watch?page=" + page, { headers: auth.authHeader() });
         if (!res.ok)
             throw new Error("failed");
         const list = (await res.json());
-        body.innerHTML = buildWatchPage(list);
+        body.innerHTML = buildWatchPage(list, page);
         if (desc)
-            desc.textContent = watchDescription(list);
+            desc.textContent = watchDescription(list, page);
     }
     catch (e) {
-        console.error("Safely: failed to load the watched suppliers", e);
+        console.error("Safely: failed to load the watch list", e);
         body.innerHTML =
             '<div class="text-center text-muted text-sm py-16">' +
                 watchEscape(t("dash.watch.load_failed", "Could not load the list. Please refresh the page.")) +
                 "</div>";
     }
 }
-async function stopWatching(sellerId) {
+async function stopWatching(sellerId, page = "supplier") {
     const auth = window.safelyAuth;
     try {
         const res = await fetch(API_BASE + "/watch/stop", {
@@ -209,16 +247,21 @@ async function stopWatching(sellerId) {
         });
         if (!res.ok && res.status !== 404)
             throw new Error("failed");
-        showToast(t("dash.watch.stopped", "Stopped watching this supplier."));
+        showToast(wt(page, "dash.watch.stopped", "Stopped watching this supplier."));
     }
     catch (e) {
         console.error("Safely: could not stop watching", e);
         showToast(t("dash.watch.failed", "Could not change this right now. Please try again."));
     }
-    loadWatchList();
+    loadWatchList(page);
 }
 document.addEventListener("DOMContentLoaded", () => {
-    const radio = document.getElementById("view-watch");
+    Object.keys(WATCH_PAGES).forEach((page) => setUpWatchPage(page));
+});
+// One watch page: loads when it is opened, and its buttons.
+function setUpWatchPage(page) {
+    const ids = WATCH_PAGES[page];
+    const radio = document.getElementById(ids.radio);
     if (radio) {
         radio.addEventListener("change", () => {
             if (!radio.checked)
@@ -227,18 +270,23 @@ document.addEventListener("DOMContentLoaded", () => {
             const mobileToggle = document.getElementById("mobile-nav-toggle");
             if (mobileToggle)
                 mobileToggle.checked = false;
-            loadWatchList();
+            loadWatchList(page);
         });
         if (radio.checked)
-            loadWatchList();
+            loadWatchList(page);
     }
-    const desc = document.getElementById("watch-desc");
+    const desc = document.getElementById(ids.desc);
     if (desc)
-        desc.textContent = watchDescription(null);
-    const body = document.getElementById("watch-body");
+        desc.textContent = watchDescription(null, page);
+    const body = document.getElementById(ids.body);
     if (body) {
         body.addEventListener("click", (e) => {
             const target = e.target;
+            const check = target.closest("[data-watch-open-check]");
+            if (check) {
+                window.location.href = check.dataset.watchOpenCheck;
+                return;
+            }
             const open = target.closest("[data-watch-open]");
             if (open) {
                 openDetail(open.dataset.watchOpen);
@@ -246,7 +294,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             const stop = target.closest("[data-watch-stop]");
             if (stop) {
-                stopWatching(stop.dataset.watchStop);
+                stopWatching(stop.dataset.watchStop, page);
                 return;
             }
             if (target.closest("[data-watch-plans]")) {
@@ -254,4 +302,4 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
-});
+}

@@ -17,10 +17,11 @@ use backend::services::features::team::invite;
 use backend::services::features::team_history::HistoryWho;
 use backend::services::features::vendors::{
     AccountCheckRequest, AskRequest, DecisionRequest, EMAILS_PER_ADDRESS_PER_DAY, InviteRequest,
-    NewVendor, ReportRequest, VendorError, ask_vendor, cancel_vendor, check_account,
-    confirm_email_code, decide, download_document, hash_code, hash_token, invite_vendors,
-    may_email_vendor, new_vendor_link, open_form, report_vendor, run_check, run_vendor_jobs,
-    save_draft, submit_form, upload_document, vendor_detail, vendor_list, watch_vendor,
+    NewVendor, ReportRequest, VendorError, archive_checks, ask_vendor, cancel_vendor,
+    check_account, confirm_email_code, decide, delete_check, download_document, hash_code,
+    hash_token, invite_vendors, may_email_vendor, new_vendor_link, open_form, report_vendor,
+    run_check, run_vendor_jobs, save_draft, submit_form, upload_document, vendor_detail,
+    vendor_list, watch_vendor,
 };
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -949,6 +950,69 @@ async fn merchants_and_vendors_stay_on_their_own_page() {
         .collect();
     assert!(fields.contains(&"ein") && fields.contains(&"owner_name"));
     assert!(!fields.contains(&"country") && !fields.contains(&"founded_year"));
+
+    cleanup(&pool).await;
+}
+
+#[tokio::test]
+#[serial]
+async fn the_owner_archives_and_deletes_checks() {
+    let pool = test_pool().await;
+    cleanup(&pool).await;
+    let (owner, _) = create_test_user(&pool, OWNER).await;
+    let (stranger, _) = create_test_user(&pool, FREE).await;
+    insert_subscription_with_scans(
+        &pool,
+        owner.id,
+        SUB,
+        TestPaidPlan {
+            plan_name: "Team",
+            status: "active",
+            billing_interval: "month",
+            scans_used: 0,
+            bought_days_ago: 3,
+        },
+    )
+    .await;
+    let invited = invite_vendors(&pool, owner.id, one_vendor()).await.unwrap();
+    let id: Uuid = serde_json::from_value(invited["invited"][0]["id"].clone()).unwrap();
+
+    // Archive: hidden from the list, flagged "archived"; bring back.
+    assert_eq!(
+        archive_checks(&pool, owner.id, &[id], true).await.unwrap(),
+        1
+    );
+    let list = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
+        .await
+        .unwrap();
+    assert_eq!(list["is_owner"], true);
+    assert_eq!(list["items"][0]["archived"], true);
+    assert_eq!(
+        list["items"][0]["can_delete"], true,
+        "never sent: may be deleted"
+    );
+    archive_checks(&pool, owner.id, &[id], false).await.unwrap();
+    let list = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
+        .await
+        .unwrap();
+    assert_eq!(list["items"][0]["archived"], false);
+
+    // Someone outside the team can't archive or delete it.
+    assert!(
+        archive_checks(&pool, stranger.id, &[id], true)
+            .await
+            .is_err()
+    );
+    assert!(delete_check(&pool, stranger.id, id).await.is_err());
+
+    // The owner deletes it for good.
+    delete_check(&pool, owner.id, id).await.unwrap();
+    let left: i64 = query_scalar("SELECT COUNT(*) FROM onboarding_checks WHERE id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 
     cleanup(&pool).await;
 }

@@ -18,20 +18,25 @@
 //!   with the last one and email only when something got worse.
 //! - The checks run in the background (start_watch_scheduler, main.rs)
 //!   and do not use the plan's scans.
+//! - Vendors and merchants (vendors.rs Watch button) are watched the same
+//!   way, from their answers. A merchant is a US business, and its
+//!   owner's name is checked on the sanctions lists again too. Merchants
+//!   have their own page (Watched merchants) and emails in a bank's words.
 
 use crate::models::analysis::Signal;
+use crate::services::data_collection::public_records::{
+    OUTSIDE_RECORDS, SellerFacts, check_outside_records, name_for_lists,
+    numbers::{REGISTER_CLOSED, REGISTER_LABEL},
+    sanctions,
+};
 use crate::services::features::billing::is_unlimited_user;
 use crate::services::features::domain_age::{lookup, normalize_domain};
 use crate::services::features::email::send_watch_alert_email;
 use crate::services::features::osint::web_scam_pages;
 use crate::services::features::team::plan_holder;
 use crate::services::features::team_history::scan_owner_for_viewer;
+use crate::services::niches::banking::merchant_checks::to_merchant;
 use crate::services::trust_engine::standards::database_card_enabled;
-use crate::services::data_collection::public_records::{
-    OUTSIDE_RECORDS, SellerFacts, check_outside_records,
-    numbers::{REGISTER_CLOSED, REGISTER_LABEL},
-    sanctions,
-};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -40,8 +45,13 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use uuid::Uuid;
 
-/// How many suppliers a Team plan can watch.
+/// How many suppliers a Team plan can watch (suppliers, vendors and
+/// merchants together).
 pub const TEAM_WATCH_LIMIT: i64 = 25;
+
+/// A merchant's owner on the sanctions lists (the card's label in the
+/// watch state).
+pub const OWNER_SANCTIONS_LABEL: &str = "Owner on sanctions lists";
 
 /// How the supplier looked at the last check.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -107,7 +117,7 @@ pub fn compare(old: &WatchState, new: &WatchState) -> Vec<WatchChange> {
         changes.push(change(
             "scam_report",
             &title,
-            "Safely users reported this supplier since the last check.".to_string(),
+            "Safely users reported this business since the last check.".to_string(),
         ));
     }
 
@@ -124,6 +134,8 @@ pub fn compare(old: &WatchState, new: &WatchState) -> Vec<WatchChange> {
         }
         let item = if label == sanctions::LABEL {
             change("sanctions", "On a sanctions list", text.clone())
+        } else if label == OWNER_SANCTIONS_LABEL {
+            change("sanctions", "Owner on a sanctions list", text.clone())
         } else if label == REGISTER_LABEL && value == REGISTER_CLOSED {
             change("company_closed", "Company closed", text.clone())
         } else {
@@ -284,6 +296,35 @@ fn cards_by_label(cards: Vec<Signal>) -> BTreeMap<String, (String, String, Strin
         .collect()
 }
 
+/// The vendor or merchant check behind a seller (vendors.rs
+/// vendor_seller), or None for a marketplace supplier.
+#[derive(Debug, Clone, FromRow)]
+pub struct OnboardingCheck {
+    pub id: Uuid,
+    /// "vendor" or "merchant".
+    pub kind: String,
+    /// The merchant's owner (merchants only).
+    pub owner_name: Option<String>,
+}
+
+impl OnboardingCheck {
+    pub fn is_merchant(&self) -> bool {
+        self.kind == "merchant"
+    }
+}
+
+pub async fn onboarding_check(pool: &Pool<Postgres>, seller_id: Uuid) -> Option<OnboardingCheck> {
+    query_as(
+        "SELECT id, kind, NULLIF(TRIM(answers->>'owner_name'), '') AS owner_name
+         FROM onboarding_checks WHERE seller_id = $1 LIMIT 1",
+    )
+    .bind(seller_id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Checks the supplier now. `old` keeps what this check could not see
 /// (a source that did not answer keeps its last answer).
 pub async fn current_state(
@@ -292,7 +333,14 @@ pub async fn current_state(
     listing_url: Option<&str>,
     old: Option<&WatchState>,
 ) -> WatchState {
-    let facts = facts_for(pool, seller_id).await;
+    let mut facts = facts_for(pool, seller_id).await;
+    let check = onboarding_check(pool, seller_id).await;
+    let merchant = check.as_ref().is_some_and(OnboardingCheck::is_merchant);
+    // A merchant is a US business (the form has no country question), so
+    // the US registers (SEC, SAM.gov) are checked too.
+    if merchant && facts.country.as_deref().is_none_or(|c| c.trim().is_empty()) {
+        facts.country = Some("United States".to_string());
+    }
     let website = facts.website.as_deref().and_then(normalize_domain);
     let mut state = WatchState {
         website: website.clone(),
@@ -302,7 +350,27 @@ pub async fn current_state(
     // Outside records: a source that gave no card this time keeps its
     // last card (it could not finish; that is not a change).
     let mut cards = old.map(|o| o.cards.clone()).unwrap_or_default();
-    cards.extend(cards_by_label(check_outside_records(&facts).await));
+    let mut fresh = cards_by_label(check_outside_records(&facts).await);
+    // A merchant's owner on the sanctions lists, again. "Not checked"
+    // (the lists still loading) keeps the last answer.
+    if let Some(owner) = check.as_ref().and_then(|c| c.owner_name.as_deref())
+        && merchant
+        && let Some(found) = sanctions::sanctions_signal(Some(name_for_lists(owner))).await
+        && found.value != sanctions::NOT_CHECKED_VALUE
+    {
+        fresh.insert(
+            OWNER_SANCTIONS_LABEL.to_string(),
+            (found.signal_type, found.value, found.sub),
+        );
+    }
+    // The texts in a bank's words ("merchant", "before you approve").
+    if merchant {
+        for (_, value, text) in fresh.values_mut() {
+            *value = to_merchant(value);
+            *text = to_merchant(text);
+        }
+    }
+    cards.extend(fresh);
     state.cards = cards;
 
     state.fraud_reports = query_scalar("SELECT COUNT(*) FROM fraud_reports WHERE seller_id = $1")
@@ -529,13 +597,36 @@ struct WatchRow {
     added_by: Option<Uuid>,
     added_by_email: Option<String>,
     added_by_name: Option<String>,
+    /// The vendor or merchant check behind it (None: a marketplace
+    /// supplier), and its kind.
+    check_id: Option<Uuid>,
+    check_kind: Option<String>,
 }
 
-/// The "Watched suppliers" page: the team's list, how many are used out
-/// of the limit, and when the next check is.
-pub async fn watch_list(pool: &Pool<Postgres>, viewer: Uuid) -> Result<Value, WatchError> {
+/// One watch page: "supplier" (Watched suppliers: marketplace suppliers
+/// and vendors) or "merchant" (Watched merchants). Anything else is
+/// "supplier".
+pub fn clean_watch_page(page: Option<&str>) -> &'static str {
+    match page.map(str::trim) {
+        Some("merchant") | Some("merchants") => "merchant",
+        _ => "supplier",
+    }
+}
+
+/// A watch page: the team's list, how many are used out of the limit,
+/// and when the next check is. `page`: "supplier" or "merchant" (see
+/// clean_watch_page). The limit counts both pages together.
+pub async fn watch_list(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    page: &str,
+) -> Result<Value, WatchError> {
     let owner_id = plan_holder(pool, viewer).await;
     let every = check_every(pool, owner_id).await;
+    let used: i64 = query_scalar("SELECT COUNT(*) FROM watched_suppliers WHERE team_owner_id = $1")
+        .bind(owner_id)
+        .fetch_one(pool)
+        .await?;
     let rows: Vec<WatchRow> = query_as(
         // Open = the newest scan of this supplier in the team (the same
         // one History shows), or the scan it was watched from.
@@ -551,15 +642,21 @@ pub async fn watch_list(pool: &Pool<Postgres>, viewer: Uuid) -> Result<Value, Wa
                 ), w.analysis_id) AS analysis_id,
                 s.name, s.platform, w.status, w.changes, w.state,
                 w.created_at, w.last_checked_at, w.next_check_at,
-                w.added_by, lower(u.email) AS added_by_email, u.name AS added_by_name
+                w.added_by, lower(u.email) AS added_by_email, u.name AS added_by_name,
+                oc.id AS check_id, oc.kind AS check_kind
          FROM watched_suppliers w
          JOIN sellers s ON s.id = w.seller_id
          LEFT JOIN users u ON u.id = w.added_by
+         LEFT JOIN LATERAL (
+             SELECT id, kind FROM onboarding_checks WHERE seller_id = w.seller_id LIMIT 1
+         ) oc ON TRUE
          WHERE w.team_owner_id = $1
+           AND (COALESCE(oc.kind, '') = 'merchant') = ($3 = 'merchant')
          ORDER BY (w.status = 'changed') DESC, w.created_at DESC",
     )
     .bind(owner_id)
     .bind(viewer)
+    .bind(clean_watch_page(Some(page)))
     .fetch_all(pool)
     .await?;
     let next_check = rows.iter().map(|r| r.next_check_at).min();
@@ -583,6 +680,10 @@ pub async fn watch_list(pool: &Pool<Postgres>, viewer: Uuid) -> Result<Value, Wa
                 "added_by_name": r.added_by_name.filter(|n| !n.trim().is_empty()),
                 "added_by_you": r.added_by == Some(viewer),
                 "last_checked": r.last_checked_at.map(|d| d.format("%Y-%m-%d").to_string()),
+                // A vendor or merchant: Open goes to its check
+                // (/vendors/<id> or /merchants/<id>).
+                "check_id": r.check_id,
+                "check_kind": r.check_kind,
             })
         })
         .collect();
@@ -594,7 +695,9 @@ pub async fn watch_list(pool: &Pool<Postgres>, viewer: Uuid) -> Result<Value, Wa
     Ok(json!({
         "paid": every.is_some(),
         "limit": limit,
-        "used": items.len(),
+        // Both pages together, for the limit; "count" is this page.
+        "used": used,
+        "count": items.len(),
         "every_days": every.map(|e| e.num_days()),
         "next_check": next_check.map(|d| d.format("%Y-%m-%d").to_string()),
         "items": items,
@@ -690,7 +793,15 @@ async fn email_changes(pool: &Pool<Postgres>, row: &DueRow, changes: &[WatchChan
             .ok()
             .flatten();
     let (name, platform) = supplier.unwrap_or((None, String::new()));
-    let name = name.unwrap_or_else(|| "A supplier you watch".to_string());
+    let check = onboarding_check(pool, row.seller_id).await;
+    let merchant = check.as_ref().is_some_and(OnboardingCheck::is_merchant);
+    let name = name.unwrap_or_else(|| {
+        if merchant {
+            "A merchant you watch".to_string()
+        } else {
+            "A supplier you watch".to_string()
+        }
+    });
     let mut people = vec![row.team_owner_id];
     if let Some(added_by) = row.added_by
         && added_by != row.team_owner_id
@@ -716,9 +827,35 @@ async fn email_changes(pool: &Pool<Postgres>, row: &DueRow, changes: &[WatchChan
     .await
     .ok()
     .flatten();
-    let open = newest.or(row.analysis_id);
+    // A vendor or merchant opens its own check; a supplier its scan.
+    let open_path = match (&check, newest.or(row.analysis_id)) {
+        (Some(c), _) => Some(format!(
+            "/{}/{}",
+            if merchant { "merchants" } else { "vendors" },
+            c.id
+        )),
+        (None, Some(id)) => Some(format!(
+            "/dashboard/{}/{}",
+            if platform.is_empty() {
+                "scan"
+            } else {
+                platform.as_str()
+            },
+            id
+        )),
+        (None, None) => None,
+    };
     for email in emails {
-        if let Err(e) = send_watch_alert_email(&email, &name, &platform, open, changes).await {
+        if let Err(e) = send_watch_alert_email(
+            &email,
+            &name,
+            &platform,
+            open_path.as_deref(),
+            merchant,
+            changes,
+        )
+        .await
+        {
             eprintln!("Safely: could not send a supplier watch email: {e:?}");
         }
     }
@@ -799,6 +936,48 @@ mod tests {
         assert!(html.contains("New scam report"));
         assert!(html.contains("Bernal &lt;Inc&gt;"));
         assert!(html.contains("https://safely.sh/watch"));
+        // Without the merchant words: the supplier email as before.
+        assert!(html.contains("A supplier you watch has changed"));
+        assert!(html.contains("before you pay"));
+
+        context.insert("who", "merchant");
+        context.insert("watch_page", "Watched merchants");
+        context.insert("before", "before you approve");
+        let html = crate::services::features::templates::get_tera()
+            .render("watch_alert_email.html", &context)
+            .unwrap();
+        assert!(html.contains("A merchant you watch has changed"));
+        assert!(html.contains("before you approve"));
+        assert!(html.contains("Watched merchants"));
+        assert!(!html.contains("supplier"));
+    }
+
+    #[test]
+    fn a_watch_page_is_suppliers_or_merchants() {
+        assert_eq!(clean_watch_page(Some("merchant")), "merchant");
+        assert_eq!(clean_watch_page(Some("merchants")), "merchant");
+        assert_eq!(clean_watch_page(Some("supplier")), "supplier");
+        assert_eq!(clean_watch_page(Some("other")), "supplier");
+        assert_eq!(clean_watch_page(None), "supplier");
+    }
+
+    #[test]
+    fn the_owner_on_a_sanctions_list() {
+        let mut old = WatchState::default();
+        old.cards.insert(
+            OWNER_SANCTIONS_LABEL.to_string(),
+            card("good", "Not listed"),
+        );
+        let mut new = old.clone();
+        new.cards.insert(
+            OWNER_SANCTIONS_LABEL.to_string(),
+            card("bad", "Match found"),
+        );
+        let found = compare(&old, &new);
+        assert_eq!(found[0].kind, "sanctions");
+        assert_eq!(found[0].title, "Owner on a sanctions list");
+        // Already listed at the last check: not sent again.
+        assert!(compare(&new, &new).is_empty());
     }
 
     #[test]

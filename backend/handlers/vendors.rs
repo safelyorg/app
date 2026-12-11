@@ -16,6 +16,10 @@
 //! - GET  /api/v1/vendors/{id}/pdf         the result as a PDF report
 //! - POST /api/v1/vendors/{id}/check-account   {account} an account from
 //!   an invoice against the one the vendor gave (nothing is saved)
+//! - POST /api/v1/vendors/archive          {ids, archive: true | false}
+//!   hide checks from the list or bring them back (team owner only)
+//! - DELETE /api/v1/vendors/{id}           delete a check for good (team
+//!   owner only)
 //!
 //! The vendor (no account, only the link's secret):
 //! - GET  /api/v1/vendor-form/{token}
@@ -31,10 +35,10 @@ use crate::services::features::team_history::HistoryWho;
 use crate::services::features::vendor_pdf::generate_vendor_pdf;
 use crate::services::features::vendors::{
     AccountCheckRequest, AskRequest, DecisionRequest, InviteRequest, ReportRequest, VendorError,
-    ask_vendor, can_retry, cancel_vendor, check_account, clean_kind, confirm_email_code, decide,
-    download_document, invite_vendors, new_vendor_link, open_form, remind_vendor, report_vendor,
-    run_check, save_draft, send_email_code, submit_form, team_for, upload_document, vendor_detail,
-    vendor_list, watch_vendor,
+    archive_checks, ask_vendor, can_retry, cancel_vendor, check_account, clean_kind,
+    confirm_email_code, decide, delete_check, download_document, invite_vendors, new_vendor_link,
+    open_form, remind_vendor, report_vendor, run_check, save_draft, send_email_code, submit_form,
+    team_for, upload_document, vendor_detail, vendor_list, watch_vendor,
 };
 use axum::{
     Json,
@@ -66,7 +70,7 @@ async fn signed_in(pool: &Pool<Postgres>, headers: &HeaderMap) -> Result<Uuid, R
 
 fn failed(e: VendorError) -> Reply {
     let status = match e {
-        VendorError::NeedsPaidPlan => StatusCode::FORBIDDEN,
+        VendorError::NeedsPaidPlan | VendorError::OwnerOnly => StatusCode::FORBIDDEN,
         VendorError::NotFound => StatusCode::NOT_FOUND,
         VendorError::LinkClosed => StatusCode::GONE,
         VendorError::WrongStatus | VendorError::WatchLimit(_) | VendorError::AlreadyReported => {
@@ -214,6 +218,36 @@ pub async fn post_retry(
     can_retry(&pool, user, id).await.map_err(failed)?;
     tokio::spawn(async move { run_check(&pool, id).await });
     Ok(Json(json!({ "started": true })))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ArchiveBody {
+    pub ids: Vec<Uuid>,
+    /// true: archive; false: bring back to the list.
+    pub archive: bool,
+}
+
+pub async fn post_archive(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Json(body): Json<ArchiveBody>,
+) -> Result<Json<Value>, Reply> {
+    let user = signed_in(&pool, &headers).await?;
+    let changed = archive_checks(&pool, user, &body.ids, body.archive)
+        .await
+        .map_err(failed)?;
+    Ok(Json(json!({ "changed": changed })))
+}
+
+pub async fn delete_vendor(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Value>, Reply> {
+    let user = signed_in(&pool, &headers).await?;
+    delete_check(&pool, user, id).await.map_err(failed)?;
+    Ok(Json(json!({ "deleted": true })))
 }
 
 pub async fn post_check_account(

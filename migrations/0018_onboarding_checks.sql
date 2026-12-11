@@ -40,6 +40,9 @@
 -- "please fix"); one reminder is sent 3 days later (reminder_sent_at).
 -- scan_counted: the plan's scan was counted for this vendor (once; a
 -- vendor's changes are checked again without a new scan).
+-- archived_at: the team owner archived it (hidden from the list, in the
+-- Archived tab; can be brought back). Links canceled or expired for 30
+-- days are archived by themselves. NULL = in the list.
 CREATE TABLE IF NOT EXISTS onboarding_checks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kind TEXT NOT NULL DEFAULT 'vendor' CHECK (kind IN ('vendor', 'merchant')),
@@ -76,7 +79,8 @@ CREATE TABLE IF NOT EXISTS onboarding_checks (
     asked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     reminder_sent_at TIMESTAMPTZ,
     scan_counted BOOLEAN NOT NULL DEFAULT FALSE,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    archived_at TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS idx_onboarding_checks_owner ON onboarding_checks(team_owner_id, kind, created_at DESC);

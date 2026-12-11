@@ -409,13 +409,17 @@ pub async fn subscribe_to_newsletter(email: &str) -> Result<(), AuthError> {
     Ok(())
 }
 
-/// Tells someone that a supplier they watch got worse (watch.rs): a new
-/// scam report, a sanctions list, a closed company, a website down...
+/// Tells someone that a supplier or merchant they watch got worse
+/// (watch.rs): a new scam report, a sanctions list, a closed company, a
+/// website down... `open_path`: the page the button opens ("/merchants/
+/// <id>", "/dashboard/alibaba/<scan id>"), None for the watch list.
+/// `merchant`: the email speaks of a merchant (banks).
 pub async fn send_watch_alert_email(
     to_email: &str,
     supplier: &str,
     platform: &str,
-    analysis_id: Option<uuid::Uuid>,
+    open_path: Option<&str>,
+    merchant: bool,
     changes: &[crate::services::features::watch::WatchChange],
 ) -> Result<(), AuthError> {
     let api_key = var("RESEND_API_KEY").map_err(|_| {
@@ -427,22 +431,23 @@ pub async fn send_watch_alert_email(
     let from_address =
         var("RESEND_FROM_EMAIL").unwrap_or_else(|_| "onboarding@resend.dev".to_string());
 
-    let watch_url = format!("{}/watch", base_url);
-    // The scan's own page when there is one, else the watch list.
-    let open_url = match analysis_id {
-        Some(id) => format!(
-            "{}/dashboard/{}/{}",
-            base_url,
-            if platform.is_empty() {
-                "scan"
-            } else {
-                platform
-            },
-            id
-        ),
+    let watch_url = if merchant {
+        format!("{}/watched-merchants", base_url)
+    } else {
+        format!("{}/watch", base_url)
+    };
+    // The scan's or check's own page when there is one, else the list.
+    let open_url = match open_path {
+        Some(path) => format!("{}{}", base_url, path),
         None => watch_url.clone(),
     };
-    let platform_name = crate::services::features::signals::platform_display_name(platform);
+    let platform_name = if merchant {
+        "Merchant form".to_string()
+    } else if platform == "vendor" {
+        "Vendor form".to_string()
+    } else {
+        crate::services::features::signals::platform_display_name(platform)
+    };
     let logo_url = format!("{}/images/white_logo.png", base_url);
     let tera = get_tera();
     let mut context = Context::new();
@@ -452,6 +457,13 @@ pub async fn send_watch_alert_email(
     context.insert("open_url", &open_url);
     context.insert("watch_url", &watch_url);
     context.insert("logo_url", &logo_url);
+    // The words that change for a merchant (templates/watch_alert_email.html).
+    if merchant {
+        context.insert("who", "merchant");
+        context.insert("watch_page", "Watched merchants");
+        context.insert("before", "before you approve");
+        context.insert("tagline", "Fraud checks for merchant onboarding");
+    }
 
     let html_body = tera
         .render("watch_alert_email.html", &context)

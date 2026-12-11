@@ -4,10 +4,10 @@
 //! every link; it reads the link from the address.
 
 use crate::handlers::vendors::{
-    get_document, get_form, get_vendor, get_vendor_pdf, get_vendors, post_ask, post_cancel,
-    post_check_account, post_confirm_code, post_decision, post_document, post_draft, post_invite,
-    post_new_link, post_remind, post_report, post_retry, post_send_code, post_submit,
-    post_watch_vendor,
+    delete_vendor, get_document, get_form, get_vendor, get_vendor_pdf, get_vendors, post_archive,
+    post_ask, post_cancel, post_check_account, post_confirm_code, post_decision, post_document,
+    post_draft, post_invite, post_new_link, post_remind, post_report, post_retry, post_send_code,
+    post_submit, post_watch_vendor,
 };
 use axum::{
     Router,
@@ -26,7 +26,11 @@ pub fn vendors_routes() -> Router<Pool<Postgres>> {
     Router::new()
         .route("/api/v1/vendors", get(get_vendors))
         .route("/api/v1/vendors/invite", post(post_invite))
-        .route("/api/v1/vendors/{id}", get(get_vendor))
+        .route("/api/v1/vendors/archive", post(post_archive))
+        .route(
+            "/api/v1/vendors/{id}",
+            get(get_vendor).delete(delete_vendor),
+        )
         .route("/api/v1/vendors/{id}/remind", post(post_remind))
         .route("/api/v1/vendors/{id}/link", post(post_new_link))
         .route("/api/v1/vendors/{id}/cancel", post(post_cancel))

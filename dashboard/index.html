@@ -40,15 +40,25 @@
                 color: rgb(var(--c-ink));
                 background: rgb(var(--c-surface2));
             }
+            /* The Watched merchants page (watch.ts, banks). */
+            #panel-watch-merchants { display: none; }
+            body:has(#view-watch-merchants:checked) #panel-watch-merchants { display: block; }
+            body:has(#view-watch-merchants:checked) label[for="view-watch-merchants"] {
+                color: rgb(var(--c-ink));
+                background: rgb(var(--c-surface2));
+            }
             /* What the account checks (Settings). settings.ts sets
                body[data-checks-for]: suppliers | merchants | both | none
                (none = not chosen yet). Until /me answers, the menu stays
                as it always was. */
             label[for="view-merchants"],
+            label[for="view-watch-merchants"],
             #nav-choose-setup,
             #setup-banner { display: none; }
             body[data-checks-for="merchants"] label[for="view-merchants"],
-            body[data-checks-for="both"] label[for="view-merchants"] { display: flex; }
+            body[data-checks-for="both"] label[for="view-merchants"],
+            body[data-checks-for="merchants"] label[for="view-watch-merchants"],
+            body[data-checks-for="both"] label[for="view-watch-merchants"] { display: flex; }
             body[data-checks-for="merchants"] label[for="view-vendors"],
             body[data-checks-for="merchants"] label[for="view-watch"],
             body[data-checks-for="none"] label[for="view-vendors"],
@@ -129,6 +139,7 @@
         <input type="radio" name="view" id="view-watch" class="hidden" />
         <input type="radio" name="view" id="view-vendors" class="hidden" />
         <input type="radio" name="view" id="view-merchants" class="hidden" />
+        <input type="radio" name="view" id="view-watch-merchants" class="hidden" />
         <input type="radio" name="view" id="view-settings" class="hidden" />
         <input
             type="radio"
@@ -280,6 +291,16 @@
                         ></span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></svg>
                         <span data-i18n="dash.nav.merchants">Merchants</span>
+                    </label>
+                    <label
+                        for="view-watch-merchants"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                        <span data-i18n="dash.nav.watch_merchants">Watched merchants</span>
                     </label>
                     <!-- Shown only until the account chooses what it checks
                          (Settings). Opens Settings. -->
@@ -589,6 +610,20 @@
                     <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.watch.title">Watched suppliers</h1>
                     <p id="watch-desc" class="text-[13px] text-muted mt-1"></p>
                     <div id="watch-body" class="mt-5">
+                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- WATCHED MERCHANTS PANEL (watch.ts, banks) -->
+            <main
+                id="panel-watch-merchants"
+                class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
+            >
+                <div class="w-full max-w-5xl mx-auto">
+                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.nav.watch_merchants">Watched merchants</h1>
+                    <p id="watch-merchants-desc" class="text-[13px] text-muted mt-1"></p>
+                    <div id="watch-merchants-body" class="mt-5">
                         <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>

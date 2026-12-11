@@ -37,6 +37,7 @@ const DASHBOARD_PAGES = [
     ["view-watch", "/watch"],
     ["view-vendors", "/vendors"],
     ["view-merchants", "/merchants"],
+    ["view-watch-merchants", "/watched-merchants"],
     ["view-settings", "/settings"],
 ];
 // True while the dashboard follows Back / Forward: the address is
@@ -75,6 +76,8 @@ function dashboardViewFromAddress(path) {
         return "view-settings";
     if (clean === "/watch")
         return "view-watch";
+    if (clean === "/watched-merchants")
+        return "view-watch-merchants";
     if (clean === "/vendors" || vendorIdFromAddress(clean))
         return "view-vendors";
     if (clean === "/merchants" || /^\/merchants\/[0-9a-f-]{36}$/.test(clean))

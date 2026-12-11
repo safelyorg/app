@@ -10,6 +10,7 @@
 //! - /vendors/<vendor check id>           one vendor
 //! - /merchants                           Merchant checks (banks)
 //! - /merchants/<check id>                one merchant
+//! - /watched-merchants                   Watched merchants (banks)
 //! - /dashboard/<platform>/<scan id>      one scan's result
 //!   (/dashboard/alibaba/0193..., /dashboard/website/0193...)
 //!
@@ -46,6 +47,7 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route_service("/watch", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/vendors", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/merchants", ServeFile::new(DASHBOARD_PAGE))
+        .route_service("/watched-merchants", ServeFile::new(DASHBOARD_PAGE))
         // With a "/" at the end, the page's files would be looked for
         // under /settings/, so those go to the address without it.
         .route(
@@ -67,6 +69,10 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
             get(|| async { Redirect::permanent("/merchants") }),
         )
         .route("/merchants/{id}", get(vendor_address))
+        .route(
+            "/watched-merchants/",
+            get(|| async { Redirect::permanent("/watched-merchants") }),
+        )
         .route("/dashboard/{*path}", get(dashboard_address))
 }
 
