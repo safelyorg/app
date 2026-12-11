@@ -1,12 +1,13 @@
 use crate::handlers::dashboard::{
     delete_account, disconnect_google, get_avatar, get_history, get_history_html, get_history_item,
-    get_history_people, get_me, get_reports, get_reports_html, update_me, upload_avatar,
+    get_history_people, get_me, get_reports, get_reports_html, update_checks_for, update_me,
+    upload_avatar,
 };
 use crate::handlers::pdf::download_evidence_pdf;
 use crate::handlers::watch::{get_watch_list, post_stop_watch, post_watch};
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use sqlx::{Pool, Postgres};
 
@@ -23,6 +24,7 @@ pub fn dashboard_routes() -> Router<Pool<Postgres>> {
             "/api/v1/me",
             get(get_me).patch(update_me).delete(delete_account),
         )
+        .route("/api/v1/me/checks-for", patch(update_checks_for))
         .route("/api/v1/me/avatar", get(get_avatar).post(upload_avatar))
         .route("/api/v1/me/google/disconnect", post(disconnect_google))
         // "Watch this supplier" (handlers/watch.rs)

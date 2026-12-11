@@ -42,6 +42,7 @@ const DASHBOARD_PAGES: [string, string][] = [
   ["view-reports", "/reports"],
   ["view-watch", "/watch"],
   ["view-vendors", "/vendors"],
+  ["view-merchants", "/merchants"],
   ["view-settings", "/settings"],
 ];
 
@@ -86,6 +87,7 @@ function dashboardViewFromAddress(path: string): string {
   if (clean === "/settings") return "view-settings";
   if (clean === "/watch") return "view-watch";
   if (clean === "/vendors" || vendorIdFromAddress(clean)) return "view-vendors";
+  if (clean === "/merchants") return "view-merchants";
   return "view-history";
 }
 

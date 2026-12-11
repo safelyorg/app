@@ -1,8 +1,17 @@
--- Vendor checks (backend/services/features/vendors.rs).
+-- Onboarding checks (backend/services/niches/manufacturing/vendors.rs):
+-- one table for both kinds of business a customer checks before working
+-- with it.
 --
--- A buyer invites a vendor (supplier) to fill in a short form at
+-- kind:
+--   vendor    a buyer checks a vendor (supplier): the Vendors page
+--   merchant  a bank or payment company checks a merchant: the Merchants
+--             page
+--
+-- The customer invites the business to fill in a short form at
 -- safely.sh/v/<link>. Safely checks the answers in the background and
--- shows the result only to the buyer's team. The vendor never sees it.
+-- shows the result only to the customer's team. The business never sees
+-- it. (vendor_name / vendor_email hold the merchant's name and email for
+-- a merchant check.)
 --
 -- team_owner_id: the account whose plan is used (plan_holder), so a team
 -- shares one list. invited_by: the person who sent the invite.
@@ -31,8 +40,9 @@
 -- "please fix"); one reminder is sent 3 days later (reminder_sent_at).
 -- scan_counted: the plan's scan was counted for this vendor (once; a
 -- vendor's changes are checked again without a new scan).
-CREATE TABLE IF NOT EXISTS vendor_checks (
+CREATE TABLE IF NOT EXISTS onboarding_checks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    kind TEXT NOT NULL DEFAULT 'vendor' CHECK (kind IN ('vendor', 'merchant')),
     team_owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
     buyer_company TEXT NOT NULL,
@@ -69,33 +79,33 @@ CREATE TABLE IF NOT EXISTS vendor_checks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_vendor_checks_owner ON vendor_checks(team_owner_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_vendor_checks_status ON vendor_checks(status);
+CREATE INDEX IF NOT EXISTS idx_onboarding_checks_owner ON onboarding_checks(team_owner_id, kind, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_onboarding_checks_status ON onboarding_checks(status);
 
--- vendor_check_links: the form links of one vendor check. token_hash is
+-- onboarding_check_links: the form links of one check. token_hash is
 -- the SHA-256 of the link's secret part: the link itself is never
 -- saved, so a copy of the database cannot open any form. A reminder
 -- adds a new link and the old one keeps working; "New link" and
 -- "Cancel" close the old ones (revoked_at).
-CREATE TABLE IF NOT EXISTS vendor_check_links (
+CREATE TABLE IF NOT EXISTS onboarding_check_links (
     token_hash TEXT PRIMARY KEY,
-    vendor_check_id UUID NOT NULL REFERENCES vendor_checks(id) ON DELETE CASCADE,
+    onboarding_check_id UUID NOT NULL REFERENCES onboarding_checks(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     revoked_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_vendor_check_links_check ON vendor_check_links(vendor_check_id);
+CREATE INDEX IF NOT EXISTS idx_onboarding_check_links_check ON onboarding_check_links(onboarding_check_id);
 
--- vendor_documents: files the vendor uploads on the form (optional):
+-- onboarding_documents: files the vendor or merchant uploads on the form (optional):
 -- "registration" (company registration / business licence) and
 -- "bank_letter" (a bank letter or statement header showing the account
 -- holder). One file of each kind; a new upload replaces the old one.
 -- reading: what Safely read from the file (company name, number,
 -- account holder...), to compare with the answers. Only the buyer's
 -- team can download a file; the vendor can't see it again.
-CREATE TABLE IF NOT EXISTS vendor_documents (
+CREATE TABLE IF NOT EXISTS onboarding_documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    vendor_check_id UUID NOT NULL REFERENCES vendor_checks(id) ON DELETE CASCADE,
+    onboarding_check_id UUID NOT NULL REFERENCES onboarding_checks(id) ON DELETE CASCADE,
     kind TEXT NOT NULL,
     file_name TEXT NOT NULL,
     content_type TEXT NOT NULL,
@@ -103,16 +113,16 @@ CREATE TABLE IF NOT EXISTS vendor_documents (
     data BYTEA NOT NULL,
     reading JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (vendor_check_id, kind)
+    UNIQUE (onboarding_check_id, kind)
 );
 
--- vendor_email_sends: each invite, reminder or "please fix" email Safely
--- sent to a vendor's address, so one address gets at most 3 a day from
+-- onboarding_email_sends: each invite, reminder or "please fix" email
+-- Safely sent to a vendor's or merchant's address, so one address gets at most 3 a day from
 -- all Safely customers together (stops Safely being used to spam
 -- someone). Email codes are not counted (the vendor asks for those).
-CREATE TABLE IF NOT EXISTS vendor_email_sends (
+CREATE TABLE IF NOT EXISTS onboarding_email_sends (
     email TEXT NOT NULL,
     sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_vendor_email_sends ON vendor_email_sends(email, sent_at);
+CREATE INDEX IF NOT EXISTS idx_onboarding_email_sends ON onboarding_email_sends(email, sent_at);

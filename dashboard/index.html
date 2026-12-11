@@ -33,6 +33,39 @@
                 color: rgb(var(--c-ink));
                 background: rgb(var(--c-surface2));
             }
+            /* The Merchants page (banks and payment companies). */
+            #panel-merchants { display: none; }
+            body:has(#view-merchants:checked) #panel-merchants { display: block; }
+            body:has(#view-merchants:checked) label[for="view-merchants"] {
+                color: rgb(var(--c-ink));
+                background: rgb(var(--c-surface2));
+            }
+            /* What the account checks (Settings). settings.ts sets
+               body[data-checks-for]: suppliers | merchants | both | none
+               (none = not chosen yet). Until /me answers, the menu stays
+               as it always was. */
+            label[for="view-merchants"],
+            #nav-choose-setup,
+            #setup-banner { display: none; }
+            body[data-checks-for="merchants"] label[for="view-merchants"],
+            body[data-checks-for="both"] label[for="view-merchants"] { display: flex; }
+            body[data-checks-for="merchants"] label[for="view-vendors"],
+            body[data-checks-for="merchants"] label[for="view-watch"],
+            body[data-checks-for="none"] label[for="view-vendors"],
+            body[data-checks-for="none"] label[for="view-watch"] { display: none; }
+            body[data-checks-for="none"] #nav-choose-setup,
+            body[data-checks-for="none"] #setup-banner { display: flex; }
+            #setup-banner { position: absolute; top: 0; left: 15rem; right: 0; z-index: 40; }
+            body[data-checks-for="none"] #app > main { padding-top: 5.5rem !important; }
+            @media (max-width: 767px) {
+                #setup-banner { top: 3.5rem; left: 0; }
+                body[data-checks-for="none"] #app > main { padding-top: 9rem !important; }
+            }
+            .checks-option[aria-pressed="true"] {
+                border-color: rgb(var(--c-brand));
+                background: rgb(var(--c-surface2));
+            }
+            .checks-option[aria-pressed="true"] .checks-dot { background: rgb(var(--c-brand)); }
         </style>
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.js" integrity="sha384-Q+Dky3iHVJOr6wUjQ4ulh6uQ76an/t+ak1+PjMVaxRjbZamFLAG+u9InkfjbsEQf" crossorigin="anonymous"></script>
@@ -95,6 +128,7 @@
         <input type="radio" name="view" id="view-reports" class="hidden" />
         <input type="radio" name="view" id="view-watch" class="hidden" />
         <input type="radio" name="view" id="view-vendors" class="hidden" />
+        <input type="radio" name="view" id="view-merchants" class="hidden" />
         <input type="radio" name="view" id="view-settings" class="hidden" />
         <input
             type="radio"
@@ -237,6 +271,26 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M16 11l2 2 4-4" /></svg>
                         <span data-i18n="dash.nav.vendors">Vendors</span>
                     </label>
+                    <label
+                        for="view-merchants"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></svg>
+                        <span data-i18n="dash.nav.merchants">Merchants</span>
+                    </label>
+                    <!-- Shown only until the account chooses what it checks
+                         (Settings). Opens Settings. -->
+                    <label
+                        for="view-settings"
+                        id="nav-choose-setup"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 mt-1 rounded-lg text-[13px] font-bold text-coral bg-coral/10 border border-coral/40 cursor-pointer transition"
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+                        <span data-i18n="dash.nav.choose_setup">Choose your setup</span>
+                    </label>
                 </nav>
 
                 <!-- Get the extension: for people who signed up but never
@@ -335,6 +389,19 @@
                     </div>
                 </details>
             </aside>
+
+            <!-- Shown only until the account chooses what it checks. -->
+            <div
+                id="setup-banner"
+                class="items-center justify-between gap-3 px-5 py-3 bg-amber/15 border-b border-amber/40 text-[13px] font-semibold text-ink"
+            >
+                <span data-i18n="dash.setup.banner">Choose what you check (suppliers or merchants) to see your tools.</span>
+                <label
+                    for="view-settings"
+                    class="flex-shrink-0 px-3 py-1.5 rounded-lg bg-brand text-surface text-[12px] font-bold cursor-pointer hover:opacity-90 transition"
+                    data-i18n="dash.setup.go"
+                >Go to Settings</label>
+            </div>
 
             <!-- HISTORY PANEL -->
             <main
@@ -541,6 +608,21 @@
                 </div>
             </main>
 
+            <!-- MERCHANTS PANEL (banks and payment companies) -->
+            <main
+                id="panel-merchants"
+                class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
+            >
+                <div class="w-full max-w-5xl mx-auto">
+                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.merchants.title">Merchants</h1>
+                    <p class="text-[13px] text-muted mt-1" data-i18n="dash.merchants.desc">Send new merchants a short form. Safely checks the business, the owner and their documents.</p>
+                    <div class="mt-5 bg-surface border border-line rounded-2xl p-8 text-center">
+                        <div class="text-[15px] font-bold" data-i18n="dash.merchants.soon_title">Merchant checks are being built</div>
+                        <p class="text-[13px] text-muted mt-1.5" data-i18n="dash.merchants.soon_text">Soon you can send a merchant a link here, and see the result with cards, like vendor checks.</p>
+                    </div>
+                </div>
+            </main>
+
             <!-- SETTINGS PANEL -->
             <main
                 id="panel-settings"
@@ -658,6 +740,42 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- What the account checks: the menu follows it
+                             (settings.ts). -->
+                        <div class="text-[13px] font-bold text-ink mb-1 mt-7" data-i18n="dash.settings.checks_title">
+                            What do you check?
+                        </div>
+                        <p class="text-[12px] text-muted mb-2.5" data-i18n="dash.settings.checks_desc">
+                            The menu shows the tools for your choice. You can change it any time.
+                        </p>
+                        <div id="checks-for-options" class="grid gap-2.5 sm:grid-cols-2">
+                            <button
+                                type="button"
+                                class="checks-option flex items-start gap-3 text-left p-4 rounded-2xl border border-line bg-surface hover:border-brand/50 transition"
+                                data-choice="suppliers"
+                                aria-pressed="false"
+                            >
+                                <span class="checks-dot mt-1 w-3.5 h-3.5 rounded-full border-2 border-brand flex-shrink-0"></span>
+                                <span>
+                                    <span class="block text-[13px] font-bold" data-i18n="dash.settings.checks_suppliers">Suppliers and vendors</span>
+                                    <span class="block text-[12px] text-muted mt-0.5" data-i18n="dash.settings.checks_suppliers_desc">Buying from marketplaces and suppliers</span>
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                class="checks-option flex items-start gap-3 text-left p-4 rounded-2xl border border-line bg-surface hover:border-brand/50 transition"
+                                data-choice="merchants"
+                                aria-pressed="false"
+                            >
+                                <span class="checks-dot mt-1 w-3.5 h-3.5 rounded-full border-2 border-brand flex-shrink-0"></span>
+                                <span>
+                                    <span class="block text-[13px] font-bold" data-i18n="dash.settings.checks_merchants">Merchants</span>
+                                    <span class="block text-[12px] text-muted mt-0.5" data-i18n="dash.settings.checks_merchants_desc">Bank or payment company onboarding merchants</span>
+                                </span>
+                            </button>
+                        </div>
+                        <div id="checks-for-note" class="hidden mt-2 text-[12px] text-muted"></div>
 
                         <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.connected_accounts">
                             Connected Accounts

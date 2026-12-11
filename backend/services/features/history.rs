@@ -192,7 +192,7 @@ pub async fn get_user_reports(
             ) AS scan_id,
             (
                 SELECT COALESCE(NULLIF(vc.answers->>'website', ''), NULLIF(vc.known->>'website', ''))
-                FROM vendor_checks vc
+                FROM onboarding_checks vc
                 WHERE fr.platform = 'vendor' AND vc.seller_id = s.id
                 ORDER BY vc.updated_at DESC
                 LIMIT 1

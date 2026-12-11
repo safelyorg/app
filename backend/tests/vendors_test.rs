@@ -39,7 +39,7 @@ async fn cleanup(pool: &Pool<Postgres>) {
     let _ = query("DELETE FROM fraud_reports WHERE platform = 'vendor' AND user_id IN (SELECT id FROM users WHERE email LIKE '%@vendor-test.safely.sh')")
         .execute(pool)
         .await;
-    let _ = query("DELETE FROM vendor_checks WHERE team_owner_id IN (SELECT id FROM users WHERE email LIKE '%@vendor-test.safely.sh')")
+    let _ = query("DELETE FROM onboarding_checks WHERE team_owner_id IN (SELECT id FROM users WHERE email LIKE '%@vendor-test.safely.sh')")
         .execute(pool)
         .await;
     let _ = query("DELETE FROM sellers WHERE platform = 'vendor' AND name LIKE 'Vendortest%'")
@@ -56,6 +56,7 @@ async fn cleanup(pool: &Pool<Postgres>) {
 
 fn one_vendor() -> InviteRequest {
     InviteRequest {
+        kind: None,
         buyer_company: "Buyer Test Co".into(),
         language: Some("pt-br".into()),
         send_email: Some(false),
@@ -87,7 +88,7 @@ async fn scans_used(pool: &Pool<Postgres>) -> i32 {
 /// itself needs Resend, so the code is written straight in).
 async fn confirm_email(pool: &Pool<Postgres>, id: Uuid, token: &str, email: &str) {
     query(
-        "UPDATE vendor_checks SET email_code_hash = $2, email_code_for = $3,
+        "UPDATE onboarding_checks SET email_code_hash = $2, email_code_for = $3,
                 email_code_sent_at = NOW(), email_code_tries = 0 WHERE id = $1",
     )
     .bind(id)
@@ -120,7 +121,9 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
         Err(VendorError::NeedsPaidPlan)
     ));
     assert_eq!(
-        vendor_list(&pool, free.id, HistoryWho::Mine).await.unwrap()["paid"],
+        vendor_list(&pool, free.id, HistoryWho::Mine, "vendor")
+            .await
+            .unwrap()["paid"],
         false
     );
 
@@ -147,12 +150,13 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
     let token = token_of(&link);
 
     // Only the hash is saved.
-    let saved: String =
-        query_scalar("SELECT token_hash FROM vendor_check_links WHERE vendor_check_id = $1")
-            .bind(id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let saved: String = query_scalar(
+        "SELECT token_hash FROM onboarding_check_links WHERE onboarding_check_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(saved, hash_token(&token));
     assert_ne!(saved, token);
 
@@ -339,7 +343,7 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
         Err(VendorError::NotFound)
     ));
 
-    let list = vendor_list(&pool, owner.id, HistoryWho::Mine)
+    let list = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
         .await
         .unwrap();
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
@@ -359,7 +363,7 @@ async fn a_vendor_fills_the_form_and_the_buyer_gets_the_result() {
         .execute(&pool)
         .await
         .unwrap();
-    let list = vendor_list(&pool, owner.id, HistoryWho::Mine)
+    let list = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
         .await
         .unwrap();
     assert_eq!(list["paid"], false);
@@ -431,7 +435,7 @@ async fn links_close_and_checks_wait_for_scans() {
     assert_eq!(open_form(&pool, &again).await.unwrap()["done"], false);
 
     // Too old: expired by the background job.
-    query("UPDATE vendor_checks SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1")
+    query("UPDATE onboarding_checks SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1")
         .bind(id)
         .execute(&pool)
         .await
@@ -675,7 +679,7 @@ async fn report_files_and_a_shared_bank_account() {
         Err(VendorError::AlreadyReported)
     ));
     // My Reports: a vendor's own website is offered next to its page.
-    query(r#"UPDATE vendor_checks SET answers = answers || '{"website": "vendortest-beta.com"}' WHERE id = $1"#)
+    query(r#"UPDATE onboarding_checks SET answers = answers || '{"website": "vendortest-beta.com"}' WHERE id = $1"#)
         .bind(ids[1])
         .execute(&pool)
         .await
@@ -752,7 +756,7 @@ fn my_reports_marks_vendors_and_marketplace_scans() {
 async fn one_open_check_per_email_and_a_daily_email_limit() {
     let pool = test_pool().await;
     cleanup(&pool).await;
-    let _ = query("DELETE FROM vendor_email_sends WHERE email LIKE '%@vendortest-limit.com'")
+    let _ = query("DELETE FROM onboarding_email_sends WHERE email LIKE '%@vendortest-limit.com'")
         .execute(&pool)
         .await;
     let (owner, _) = create_test_user(&pool, OWNER).await;
@@ -792,7 +796,7 @@ async fn one_open_check_per_email_and_a_daily_email_limit() {
     }
     assert!(!may_email_vendor(&pool, "ana@vendortest-limit.com").await);
     assert!(may_email_vendor(&pool, "bob@vendortest-limit.com").await);
-    let _ = query("DELETE FROM vendor_email_sends WHERE email LIKE '%@vendortest-limit.com'")
+    let _ = query("DELETE FROM onboarding_email_sends WHERE email LIKE '%@vendortest-limit.com'")
         .execute(&pool)
         .await;
     cleanup(&pool).await;
@@ -830,7 +834,7 @@ async fn the_vendor_list_follows_my_vendors_team_and_one_person() {
     let count = |v: &Value| v["items"].as_array().unwrap().len();
 
     // Owner: my vendors, all team vendors, the member's vendors.
-    let mine = vendor_list(&pool, owner.id, HistoryWho::Mine)
+    let mine = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
         .await
         .unwrap();
     assert_eq!(count(&mine), 1);
@@ -839,20 +843,20 @@ async fn the_vendor_list_follows_my_vendors_team_and_one_person() {
     assert_eq!(mine["people"][0]["email"], MEMBER);
     assert_eq!(
         count(
-            &vendor_list(&pool, owner.id, HistoryWho::AllTeam)
+            &vendor_list(&pool, owner.id, HistoryWho::AllTeam, "vendor")
                 .await
                 .unwrap()
         ),
         2
     );
-    let theirs = vendor_list(&pool, owner.id, HistoryWho::Person(member.id))
+    let theirs = vendor_list(&pool, owner.id, HistoryWho::Person(member.id), "vendor")
         .await
         .unwrap();
     assert_eq!(count(&theirs), 1);
     assert_eq!(theirs["who"], member.id.to_string());
 
     // Member: no "all team"; falls back to my vendors. Can see the owner's.
-    let all = vendor_list(&pool, member.id, HistoryWho::AllTeam)
+    let all = vendor_list(&pool, member.id, HistoryWho::AllTeam, "vendor")
         .await
         .unwrap();
     assert_eq!(all["who"], "me");
@@ -860,17 +864,84 @@ async fn the_vendor_list_follows_my_vendors_team_and_one_person() {
     assert_eq!(all["can_see_all"], false);
     assert_eq!(
         count(
-            &vendor_list(&pool, member.id, HistoryWho::Person(owner.id))
+            &vendor_list(&pool, member.id, HistoryWho::Person(owner.id), "vendor")
                 .await
                 .unwrap()
         ),
         1
     );
     // Someone outside the team: my vendors.
-    let stranger = vendor_list(&pool, owner.id, HistoryWho::Person(Uuid::new_v4()))
+    let stranger = vendor_list(
+        &pool,
+        owner.id,
+        HistoryWho::Person(Uuid::new_v4()),
+        "vendor",
+    )
+    .await
+    .unwrap();
+    assert_eq!(stranger["who"], "me");
+
+    cleanup(&pool).await;
+}
+
+#[tokio::test]
+#[serial]
+async fn merchants_and_vendors_stay_on_their_own_page() {
+    let pool = test_pool().await;
+    cleanup(&pool).await;
+    let (owner, _) = create_test_user(&pool, OWNER).await;
+    insert_subscription_with_scans(
+        &pool,
+        owner.id,
+        SUB,
+        TestPaidPlan {
+            plan_name: "Team",
+            status: "active",
+            billing_interval: "month",
+            scans_used: 0,
+            bought_days_ago: 3,
+        },
+    )
+    .await;
+
+    // The same business invited as a vendor and as a merchant: two
+    // separate checks, one on each page.
+    let vendor = invite_vendors(&pool, owner.id, one_vendor()).await.unwrap();
+    let merchant = invite_vendors(
+        &pool,
+        owner.id,
+        InviteRequest {
+            kind: Some("merchant".into()),
+            ..one_vendor()
+        },
+    )
+    .await
+    .unwrap();
+    assert_ne!(merchant["invited"][0]["already"], true);
+    assert_ne!(vendor["invited"][0]["id"], merchant["invited"][0]["id"]);
+
+    let vendors = vendor_list(&pool, owner.id, HistoryWho::Mine, "vendor")
         .await
         .unwrap();
-    assert_eq!(stranger["who"], "me");
+    let merchants = vendor_list(&pool, owner.id, HistoryWho::Mine, "merchant")
+        .await
+        .unwrap();
+    assert_eq!(vendors["items"].as_array().unwrap().len(), 1);
+    assert_eq!(merchants["items"].as_array().unwrap().len(), 1);
+    assert_eq!(vendors["items"][0]["kind"], "vendor");
+    assert_eq!(merchants["items"][0]["kind"], "merchant");
+    assert_eq!(merchants["items"][0]["id"], merchant["invited"][0]["id"]);
+
+    let id: Uuid = serde_json::from_value(merchant["invited"][0]["id"].clone()).unwrap();
+    assert_eq!(
+        vendor_detail(&pool, owner.id, id).await.unwrap()["check_kind"],
+        "merchant"
+    );
+    let token = token_of(merchant["invited"][0]["link"].as_str().unwrap());
+    assert_eq!(
+        open_form(&pool, &token).await.unwrap()["check_kind"],
+        "merchant"
+    );
 
     cleanup(&pool).await;
 }

@@ -15,9 +15,9 @@ use axum::{
 use backend::{
     errors::dashboard::DashboardError,
     handlers::dashboard::{
-        HistoryHtmlQuery, HistoryItemQuery, UpdateMeRequest, delete_account, disconnect_google,
-        get_avatar, get_history, get_history_html, get_history_item, get_me, get_reports,
-        get_reports_html, update_me,
+        ChecksForRequest, HistoryHtmlQuery, HistoryItemQuery, UpdateMeRequest, delete_account,
+        disconnect_google, get_avatar, get_history, get_history_html, get_history_item, get_me,
+        get_reports, get_reports_html, update_checks_for, update_me,
     },
     models::fraud_reports::ReportTypes,
     routes::dashboard::dashboard_routes,
@@ -2448,4 +2448,98 @@ async fn unlink_google_account_database_error() {
         result.is_err(),
         "expected a genuine database error when the connection pool is closed"
     );
+}
+
+// What the account checks (Settings: suppliers or merchants)
+#[tokio::test]
+async fn get_me_has_no_choice_for_a_new_account() {
+    let pool = test_pool().await;
+    let email = "checks_for_new_account_test@example.com";
+    let (user, _) = create_test_user(&pool, email).await;
+    let headers = auth_headers_for(&pool, user.id).await;
+
+    let result = get_me(State(pool.clone()), headers)
+        .await
+        .expect("expected the request to succeed")
+        .0;
+
+    assert_eq!(
+        result["checks_for"],
+        json!(null),
+        "a new account has not chosen yet"
+    );
+    assert_eq!(result["checks_for_from_team"], json!(false));
+
+    cleanup_test_user(&pool, email).await;
+}
+
+#[tokio::test]
+async fn update_checks_for_saves_the_choice() {
+    let pool = test_pool().await;
+    let email = "checks_for_save_test@example.com";
+    let (user, _) = create_test_user(&pool, email).await;
+
+    for choice in ["merchants", "suppliers"] {
+        let headers = auth_headers_for(&pool, user.id).await;
+        let body = ChecksForRequest {
+            checks_for: choice.to_string(),
+        };
+        let result = update_checks_for(State(pool.clone()), headers, Json(body))
+            .await
+            .expect("expected the choice to be saved")
+            .0;
+        assert_eq!(result["checks_for"], json!(choice));
+
+        let headers = auth_headers_for(&pool, user.id).await;
+        let me = get_me(State(pool.clone()), headers)
+            .await
+            .expect("expected the request to succeed")
+            .0;
+        assert_eq!(
+            me["checks_for"],
+            json!(choice),
+            "/me shows the saved choice"
+        );
+    }
+
+    cleanup_test_user(&pool, email).await;
+}
+
+#[tokio::test]
+async fn update_checks_for_refuses_other_values() {
+    let pool = test_pool().await;
+    let email = "checks_for_bad_value_test@example.com";
+    let (user, _) = create_test_user(&pool, email).await;
+    let headers = auth_headers_for(&pool, user.id).await;
+
+    let body = ChecksForRequest {
+        checks_for: "banking".to_string(),
+    };
+    match update_checks_for(State(pool.clone()), headers, Json(body)).await {
+        Err(DashboardError::BadRequest(_)) => {}
+        Err(other) => panic!("expected BadRequest, got {:?}", other),
+        Ok(_) => panic!("expected an unknown choice to be refused"),
+    }
+
+    let saved: Option<String> = query_scalar("SELECT checks_for FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&pool)
+        .await
+        .expect("expected the query to succeed");
+    assert_eq!(saved, None, "nothing is saved");
+
+    cleanup_test_user(&pool, email).await;
+}
+
+#[tokio::test]
+async fn update_checks_for_unauthorized() {
+    let pool = test_pool().await;
+    let body = ChecksForRequest {
+        checks_for: "suppliers".to_string(),
+    };
+    match update_checks_for(State(pool.clone()), HeaderMap::new(), Json(body)).await {
+        Err(DashboardError::Unauthorized) => {}
+        Err(other) => panic!("expected Unauthorized, got {:?}", other),
+        Ok(_) => panic!("expected an unauthenticated request to be rejected"),
+    }
 }

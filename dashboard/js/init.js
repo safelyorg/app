@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     checkGoogleConnectResult();
     initThemeSwitch();
     if (window.safelyAuth && window.safelyAuth.getToken()) {
+        initChecksFor();
         loadDashboardData();
         // Opened at a result's own address (/dashboard/alibaba/<id>): show
         // that result. Signed out, the sign-in page shows instead.
@@ -56,7 +57,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const mobileToggle = document.getElementById("mobile-nav-toggle");
     if (mobileToggle) {
-        [navHistory, navReports, navSettings].forEach((input) => {
+        [navHistory, navReports, navSettings, document.getElementById("view-merchants")].forEach((input) => {
             if (input) {
                 input.addEventListener("change", () => {
                     mobileToggle.checked = false;

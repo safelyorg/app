@@ -4,6 +4,24 @@ let settingsLoaded = false;
 // of loading everything twice.
 let settingsLoading: Promise<void> | null = null;
 
+// One /me answer for the whole page: Settings and the menu choice
+// (checks_for) both read it. Saving the choice updates it.
+let meAnswer: Promise<{ status: number; data: any }> | null = null;
+
+function fetchMe(): Promise<{ status: number; data: any }> {
+  if (!meAnswer) {
+    meAnswer = fetch(API_BASE + "/me", {
+      headers: (window as any).safelyAuth.authHeader(),
+    })
+      .then(async (res) => ({ status: res.status, data: res.ok ? await res.json() : null }))
+      .catch((e) => {
+        meAnswer = null;
+        throw e;
+      });
+  }
+  return meAnswer;
+}
+
 async function loadSettingsData(): Promise<void> {
   if (settingsLoaded) return;
   if (settingsLoading) return settingsLoading;
@@ -25,19 +43,19 @@ async function fetchSettingsData(): Promise<void> {
   loadTeam(false);
 
   try {
-    const res = await fetch(API_BASE + "/me", {
-      headers: (window as any).safelyAuth.authHeader(),
-    });
-    if (res.status === 401) {
+    const me = await fetchMe();
+    if (me.status === 401) {
       (window as any).safelyAuth.logout();
       return;
     }
-    if (!res.ok) {
+    if (!me.data) {
+      meAnswer = null;
       loading.textContent = t("dash.settings.load_failed", "Could not load account settings.");
       return;
     }
 
-    const data = await res.json();
+    const data = me.data;
+    applyChecksFor(data);
     (document.getElementById("settings-email") as HTMLElement).textContent =
       data.email || t("dash.common.unknown", "Unknown");
     (document.getElementById("settings-name") as HTMLElement).textContent =
@@ -292,4 +310,107 @@ function initThemeSwitch(): void {
     });
   });
   showThemeChoice();
+}
+
+// ------------------------------------------------------------------
+// What the account checks: "suppliers" (Vendors, Watched suppliers) or
+// "merchants" (Merchants). Chosen once in Settings. Until then a bar on
+// top and a menu item ask for it. Team members follow the owner;
+// Safely's admins see both. The CSS in index.html reads
+// body[data-checks-for]: suppliers | merchants | both | none.
+// ------------------------------------------------------------------
+
+// The pages each state hides from the menu.
+const HIDDEN_PAGES: Record<string, string[]> = {
+  suppliers: ["view-merchants"],
+  merchants: ["view-vendors", "view-watch"],
+  none: ["view-vendors", "view-watch", "view-merchants"],
+  both: [],
+};
+
+function checksForState(data: any): string {
+  if (data && data.sees_both) return "both";
+  if (data && (data.checks_for === "suppliers" || data.checks_for === "merchants")) {
+    return data.checks_for;
+  }
+  return "none";
+}
+
+function applyChecksFor(data: any): void {
+  const state = checksForState(data);
+  document.body.dataset.checksFor = state;
+
+  // A hidden page that is open (for example /vendors after choosing
+  // merchants) goes back to History.
+  const open = (HIDDEN_PAGES[state] || []).find((id) => {
+    const radio = document.getElementById(id) as HTMLInputElement | null;
+    return radio && radio.checked;
+  });
+  if (open) {
+    const history = document.getElementById("view-history") as HTMLInputElement | null;
+    if (history) {
+      history.checked = true;
+      history.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  const fromTeam = !!(data && data.checks_for_from_team);
+  document.querySelectorAll<HTMLButtonElement>(".checks-option").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.choice === (data && data.checks_for)));
+    btn.disabled = fromTeam;
+    btn.classList.toggle("opacity-60", fromTeam);
+    btn.classList.toggle("cursor-not-allowed", fromTeam);
+  });
+  const note = document.getElementById("checks-for-note");
+  if (note) {
+    note.textContent = fromTeam
+      ? t("dash.settings.checks_from_team", "Your team owner chooses this.")
+      : "";
+    note.classList.toggle("hidden", !fromTeam);
+  }
+}
+
+async function saveChecksFor(choice: string): Promise<void> {
+  try {
+    const res = await fetch(API_BASE + "/me/checks-for", {
+      method: "PATCH",
+      headers: {
+        ...(window as any).safelyAuth.authHeader(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ checks_for: choice }),
+    });
+    if (res.status === 401) {
+      (window as any).safelyAuth.logout();
+      return;
+    }
+    if (!res.ok) {
+      showToast(t("dash.settings.checks_save_failed", "Could not save your choice. Try again."));
+      return;
+    }
+    const me = meAnswer ? await meAnswer : null;
+    const data = { ...((me && me.data) || {}), checks_for: choice };
+    meAnswer = Promise.resolve({ status: 200, data });
+    applyChecksFor(data);
+    showToast(t("dash.settings.checks_saved", "Saved. The menu now shows your tools."));
+  } catch (e) {
+    console.error("Safely: failed to save the choice", e);
+    showToast(t("dash.settings.checks_save_failed", "Could not save your choice. Try again."));
+  }
+}
+
+// Called once when the dashboard opens (init.ts): sets the menu and
+// wires the two choice buttons in Settings.
+function initChecksFor(): void {
+  document.querySelectorAll<HTMLButtonElement>(".checks-option").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled || !btn.dataset.choice) return;
+      saveChecksFor(btn.dataset.choice);
+    });
+  });
+  fetchMe()
+    .then((me) => {
+      if (me.data) applyChecksFor(me.data);
+    })
+    .catch((e) => console.error("Safely: failed to load the account", e));
 }

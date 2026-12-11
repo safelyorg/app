@@ -2,6 +2,7 @@ use crate::models::analysis::Signal;
 use crate::services::features::analysis::score_parts;
 use crate::services::features::fraud_reports::already_reported;
 use crate::services::features::results::{sees_full_results, trim_to_free};
+use crate::services::features::team::plan_holder;
 use crate::services::features::team_history::{
     HistoryWho, email_of, history_choices, scan_owner_for_viewer, team_history, team_reports,
 };
@@ -12,7 +13,10 @@ use crate::{
     models::{analysis::RiskLevel, fraud_reports::ReportTypes, history::HistoryItem},
     services::{
         features::auth::{extract_user_id, find_user_by_id, set_login_method},
-        features::dashboard::{delete_user_account, unlink_google_account},
+        features::dashboard::{
+            clean_checks_for, delete_user_account, is_admin, own_checks_for, set_checks_for,
+            unlink_google_account,
+        },
         features::history::{get_history_detail, get_user_history, get_user_reports},
         features::signals::platform_display_name,
         features::templates::get_tera,
@@ -33,6 +37,12 @@ use uuid::Uuid;
 #[derive(Debug, Deserialize)]
 pub struct UpdateMeRequest {
     pub name: String,
+}
+
+/// PATCH /api/v1/me/checks-for: {"checks_for": "suppliers" | "merchants"}
+#[derive(Debug, Deserialize)]
+pub struct ChecksForRequest {
+    pub checks_for: String,
 }
 
 #[derive(Serialize)]
@@ -498,9 +508,20 @@ pub async fn get_me(
         }
     });
 
+    // What the account checks (Settings). A team member follows the
+    // owner whose plan they use, and cannot change it. Admins
+    // (SAFELY_ADMIN_EMAILS) see both Vendors and Merchants.
+    let holder = plan_holder(&pool, user_id).await;
+    let checks_for = own_checks_for(&pool, holder)
+        .await
+        .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+
     Ok(Json(json!({
         "email": user.email,
         "name": user.name,
+        "checks_for": checks_for,
+        "checks_for_from_team": holder != user_id,
+        "sees_both": is_admin(&user.email),
         "signed_in_with": signed_in_with,
         "created_at": user.created_at,
         "last_login_at": user.last_login_at,
@@ -551,6 +572,37 @@ pub async fn update_me(
         .map_err(|e| DashboardError::InternalError(e.to_string()))?;
 
     Ok(Json(json!({ "success": true, "name": trimmed })))
+}
+
+/// PATCH /api/v1/me/checks-for
+///
+/// Saves what the account checks: "suppliers" or "merchants". The
+/// dashboard menu follows it (Vendors or Merchants). A team member uses
+/// the owner's choice, so only the owner can change it.
+pub async fn update_checks_for(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Json(req): Json<ChecksForRequest>,
+) -> Result<Json<Value>, DashboardError> {
+    let user_id = extract_user_id(&headers, &pool)
+        .await
+        .map_err(|_| DashboardError::InternalError("Failed to verify session".to_string()))?
+        .ok_or(DashboardError::Unauthorized)?;
+
+    let choice = clean_checks_for(&req.checks_for)
+        .ok_or_else(|| DashboardError::BadRequest("Choose suppliers or merchants".to_string()))?;
+
+    if plan_holder(&pool, user_id).await != user_id {
+        return Err(DashboardError::BadRequest(
+            "Your team owner chooses this".to_string(),
+        ));
+    }
+
+    set_checks_for(&pool, user_id, choice)
+        .await
+        .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+
+    Ok(Json(json!({ "success": true, "checks_for": choice })))
 }
 
 /// DELETE /api/v1/me

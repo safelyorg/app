@@ -8,6 +8,8 @@
 //! - /watch                               Watched suppliers
 //! - /vendors                             Vendor checks
 //! - /vendors/<vendor check id>           one vendor
+//! - /merchants                           Merchant checks (banks)
+//! - /merchants/<check id>                one merchant
 //! - /dashboard/<platform>/<scan id>      one scan's result
 //!   (/dashboard/alibaba/0193..., /dashboard/website/0193...)
 //!
@@ -43,6 +45,7 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route_service("/settings", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/watch", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/vendors", ServeFile::new(DASHBOARD_PAGE))
+        .route_service("/merchants", ServeFile::new(DASHBOARD_PAGE))
         // With a "/" at the end, the page's files would be looked for
         // under /settings/, so those go to the address without it.
         .route(
@@ -59,12 +62,18 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
             get(|| async { Redirect::permanent("/vendors") }),
         )
         .route("/vendors/{id}", get(vendor_address))
+        .route(
+            "/merchants/",
+            get(|| async { Redirect::permanent("/merchants") }),
+        )
+        .route("/merchants/{id}", get(vendor_address))
         .route("/dashboard/{*path}", get(dashboard_address))
 }
 
-/// One vendor (/vendors/<vendor check id>): the dashboard page, which
-/// opens the vendor itself (dashboard/ts/vendors.ts). Anything else
-/// after /vendors/ is "page not found".
+/// One vendor (/vendors/<check id>) or merchant (/merchants/<check id>):
+/// the dashboard page, which opens the check itself
+/// (dashboard/ts/vendors.ts). Anything else after /vendors/ or
+/// /merchants/ is "page not found".
 pub async fn vendor_address(Path(id): Path<String>) -> Response {
     if Uuid::parse_str(id.trim_end_matches('/')).is_err() {
         return match tokio::fs::read_to_string(NOT_FOUND_FILE).await {

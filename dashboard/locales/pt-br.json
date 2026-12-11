@@ -806,5 +806,22 @@
   "dash.vendors.link_mini": "O link do formulário funciona até {date}.",
   "dash.vendors.link_mini_closed": "Link do formulário",
   "dash.vendors.link_show": "Mostrar",
-  "dash.reports.original": "Página original"
+  "dash.reports.original": "Página original",
+  "dash.nav.merchants": "Comerciantes",
+  "dash.nav.choose_setup": "Escolha sua configuração",
+  "dash.setup.banner": "Escolha o que você verifica (fornecedores ou comerciantes) para ver suas ferramentas.",
+  "dash.setup.go": "Ir para Configurações",
+  "dash.merchants.title": "Comerciantes",
+  "dash.merchants.desc": "Envie um formulário rápido para novos comerciantes. O Safely verifica a empresa, o dono e os documentos.",
+  "dash.merchants.soon_title": "As verificações de comerciantes estão sendo criadas",
+  "dash.merchants.soon_text": "Em breve você poderá enviar um link a um comerciante aqui e ver o resultado com cartões, como nas verificações de fornecedores.",
+  "dash.settings.checks_title": "O que você verifica?",
+  "dash.settings.checks_desc": "O menu mostra as ferramentas da sua escolha. Você pode mudar quando quiser.",
+  "dash.settings.checks_suppliers": "Fornecedores",
+  "dash.settings.checks_suppliers_desc": "Compras em marketplaces e de fornecedores",
+  "dash.settings.checks_merchants": "Comerciantes",
+  "dash.settings.checks_merchants_desc": "Banco ou empresa de pagamentos que cadastra comerciantes",
+  "dash.settings.checks_from_team": "O dono da sua equipe escolhe isso.",
+  "dash.settings.checks_saved": "Salvo. O menu agora mostra suas ferramentas.",
+  "dash.settings.checks_save_failed": "Não foi possível salvar sua escolha. Tente de novo."
 }

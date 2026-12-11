@@ -45,6 +45,12 @@ use crate::models::analysis::Signal;
 use crate::models::domain_age::Verdict;
 use crate::models::fraud_reports::ReportTypes;
 use crate::models::lookalike::LookalikeVerdict;
+use crate::services::data_collection::public_records::{
+    OUTSIDE_RECORDS, SellerFacts, check_outside_records, sanctions,
+};
+use crate::services::data_collection::websites::{
+    email_protection, too_new_to_tell, web_risk_key, web_risk_threats,
+};
 use crate::services::features::analysis::serper_enabled;
 use crate::services::features::billing::{is_unlimited_user, reserve_scan};
 use crate::services::features::domain_age::{lookup, normalize_domain};
@@ -67,12 +73,6 @@ use crate::services::features::vendor_checks::{
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::trust_engine::standards::database_card_enabled;
-use crate::services::data_collection::public_records::{
-    OUTSIDE_RECORDS, SellerFacts, check_outside_records, sanctions,
-};
-use crate::services::data_collection::websites::{
-    email_protection, too_new_to_tell, web_risk_key, web_risk_threats,
-};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -99,7 +99,7 @@ pub const EMAILS_PER_ADDRESS_PER_DAY: i64 = 3;
 const ANSWER_MAX: usize = 200;
 
 /// The vendor's answers, in the form's order. More can be added later:
-/// they are saved in one JSON column (vendor_checks.answers).
+/// they are saved in one JSON column (onboarding_checks.answers).
 pub const FIELDS: &[&str] = &[
     "company_name",
     "country",
@@ -835,6 +835,8 @@ pub fn free_vendor_view(detail: &mut Value) {
 #[derive(Debug, Clone, FromRow)]
 pub struct CheckRow {
     pub id: Uuid,
+    /// "vendor" (Vendors page) or "merchant" (Merchants page).
+    pub kind: String,
     pub team_owner_id: Uuid,
     pub invited_by: Option<Uuid>,
     pub buyer_company: String,
@@ -872,7 +874,7 @@ pub struct CheckRow {
 }
 
 async fn load(pool: &Pool<Postgres>, id: Uuid) -> Result<CheckRow, VendorError> {
-    query_as("SELECT * FROM vendor_checks WHERE id = $1")
+    query_as("SELECT * FROM onboarding_checks WHERE id = $1")
         .bind(id)
         .fetch_optional(pool)
         .await?
@@ -899,7 +901,7 @@ async fn load_for_team(
 pub async fn may_email_vendor(pool: &Pool<Postgres>, email: &str) -> bool {
     let email = email.trim().to_lowercase();
     let sent: i64 = query_scalar(
-        "SELECT COUNT(*) FROM vendor_email_sends WHERE email = $1 AND sent_at > NOW() - INTERVAL '1 day'",
+        "SELECT COUNT(*) FROM onboarding_email_sends WHERE email = $1 AND sent_at > NOW() - INTERVAL '1 day'",
     )
     .bind(&email)
     .fetch_one(pool)
@@ -909,7 +911,7 @@ pub async fn may_email_vendor(pool: &Pool<Postgres>, email: &str) -> bool {
         eprintln!("Safely: vendor email not sent - this address already got {sent} today");
         return false;
     }
-    let _ = query("INSERT INTO vendor_email_sends (email) VALUES ($1)")
+    let _ = query("INSERT INTO onboarding_email_sends (email) VALUES ($1)")
         .bind(&email)
         .execute(pool)
         .await;
@@ -920,13 +922,13 @@ pub async fn may_email_vendor(pool: &Pool<Postgres>, email: &str) -> bool {
 /// working ("New link"); otherwise they keep working (a reminder).
 async fn add_link(pool: &Pool<Postgres>, id: Uuid, close_old: bool) -> Result<String, VendorError> {
     if close_old {
-        query("UPDATE vendor_check_links SET revoked_at = NOW() WHERE vendor_check_id = $1 AND revoked_at IS NULL")
+        query("UPDATE onboarding_check_links SET revoked_at = NOW() WHERE onboarding_check_id = $1 AND revoked_at IS NULL")
             .bind(id)
             .execute(pool)
             .await?;
     }
     let token = new_token();
-    query("INSERT INTO vendor_check_links (token_hash, vendor_check_id) VALUES ($1, $2)")
+    query("INSERT INTO onboarding_check_links (token_hash, onboarding_check_id) VALUES ($1, $2)")
         .bind(hash_token(&token))
         .bind(id)
         .execute(pool)
@@ -950,6 +952,9 @@ pub struct NewVendor {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct InviteRequest {
+    /// "vendor" (default, the Vendors page) or "merchant" (the Merchants
+    /// page: banks and payment companies).
+    pub kind: Option<String>,
     /// The buyer's company, shown on the vendor's form and emails.
     pub buyer_company: String,
     /// "en" or "pt": the form's and the emails' language.
@@ -957,6 +962,15 @@ pub struct InviteRequest {
     /// False: no email, the buyer sends the link (copy / WhatsApp).
     pub send_email: Option<bool>,
     pub vendors: Vec<NewVendor>,
+}
+
+/// The kinds of onboarding check: "vendor" or "merchant". Anything else
+/// (or nothing) is "vendor", so the Vendors page works as before.
+pub fn clean_kind(text: Option<&str>) -> &'static str {
+    match text.map(|t| t.trim().to_lowercase()).as_deref() {
+        Some("merchant") => "merchant",
+        _ => "vendor",
+    }
 }
 
 fn optional(text: &Option<String>) -> Option<String> {
@@ -971,6 +985,7 @@ pub async fn invite_vendors(
     req: InviteRequest,
 ) -> Result<Value, VendorError> {
     let owner = team_for(pool, viewer).await?;
+    let kind = clean_kind(req.kind.as_deref());
     let buyer = clean_answer(&req.buyer_company);
     if buyer.is_empty() {
         return Err(VendorError::BadInput("buyer_company_missing"));
@@ -1017,14 +1032,15 @@ pub async fn invite_vendors(
         // opened instead of inviting again. After a decision (or when the
         // link expired or was canceled) the vendor can be invited again.
         let open: Option<(Uuid, String)> = query_as(
-            "SELECT id, vendor_name FROM vendor_checks
-             WHERE team_owner_id = $1 AND lower(vendor_email) = $2
+            "SELECT id, vendor_name FROM onboarding_checks
+             WHERE team_owner_id = $1 AND lower(vendor_email) = $2 AND kind = $3
                AND (status IN ('checking', 'no_scans', 'ready')
                     OR (status IN ('invited', 'opened', 'more_info') AND expires_at > NOW()))
              ORDER BY created_at DESC LIMIT 1",
         )
         .bind(owner)
         .bind(&email)
+        .bind(kind)
         .fetch_optional(pool)
         .await?;
         if let Some((id, existing)) = open {
@@ -1035,10 +1051,10 @@ pub async fn invite_vendors(
             continue;
         }
         let id: Uuid = query_scalar(
-            "INSERT INTO vendor_checks
+            "INSERT INTO onboarding_checks
                 (team_owner_id, invited_by, buyer_company, vendor_name, vendor_email,
-                 language, send_email, known, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + make_interval(days => $9))
+                 language, send_email, known, expires_at, kind)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + make_interval(days => $9), $10)
              RETURNING id",
         )
         .bind(owner)
@@ -1050,6 +1066,7 @@ pub async fn invite_vendors(
         .bind(send_email)
         .bind(serde_json::to_value(&known).unwrap_or(json!({})))
         .bind(LINK_DAYS as i32)
+        .bind(kind)
         .fetch_one(pool)
         .await?;
         let link = add_link(pool, id, false).await?;
@@ -1084,6 +1101,7 @@ pub async fn vendor_list(
     pool: &Pool<Postgres>,
     viewer: Uuid,
     who: HistoryWho,
+    kind: &str,
 ) -> Result<Value, VendorError> {
     // Free: the vendors invited while the plan was paid are still
     // listed ("paid": false; no invites or actions).
@@ -1103,12 +1121,13 @@ pub async fn vendor_list(
     };
     let rows: Vec<(CheckRow, Option<String>, Option<String>)> = {
         let rows: Vec<CheckRow> = query_as(
-            "SELECT * FROM vendor_checks
-             WHERE team_owner_id = $1 AND ($2::uuid IS NULL OR invited_by = $2)
+            "SELECT * FROM onboarding_checks
+             WHERE team_owner_id = $1 AND ($2::uuid IS NULL OR invited_by = $2) AND kind = $3
              ORDER BY created_at DESC LIMIT 1000",
         )
         .bind(owner)
         .bind(only)
+        .bind(kind)
         .fetch_all(pool)
         .await?;
         let people: Vec<(Uuid, String, Option<String>)> =
@@ -1129,9 +1148,10 @@ pub async fn vendor_list(
     };
     // The company name last used by anyone in the team (the invite box).
     let buyer_company: Option<String> = query_scalar(
-        "SELECT buyer_company FROM vendor_checks WHERE team_owner_id = $1 ORDER BY created_at DESC LIMIT 1",
+        "SELECT buyer_company FROM onboarding_checks WHERE team_owner_id = $1 AND kind = $2 ORDER BY created_at DESC LIMIT 1",
     )
     .bind(owner)
+    .bind(kind)
     .fetch_optional(pool)
     .await?;
     let watched: Vec<Uuid> =
@@ -1164,6 +1184,7 @@ pub async fn vendor_list(
             let answers = answers_from(&r.answers);
             json!({
                 "id": r.id,
+                "kind": r.kind,
                 "vendor_name": answers.get("company_name").cloned().unwrap_or(r.vendor_name.clone()),
                 "vendor_email": r.vendor_email,
                 "status": status,
@@ -1185,6 +1206,7 @@ pub async fn vendor_list(
         HistoryWho::Mine => "me".to_string(),
     };
     Ok(json!({
+        "kind": kind,
         "paid": paid,
         "who": who_text,
         "team": in_team,
@@ -1260,8 +1282,8 @@ pub async fn vendor_detail(
         None => (false, false, 0),
     };
     let documents: Vec<Value> = query_as::<_, (Uuid, String, String, i32, DateTime<Utc>)>(
-        "SELECT id, kind, file_name, size_bytes, created_at FROM vendor_documents
-         WHERE vendor_check_id = $1 ORDER BY kind",
+        "SELECT id, kind, file_name, size_bytes, created_at FROM onboarding_documents
+         WHERE onboarding_check_id = $1 ORDER BY kind",
     )
     .bind(r.id)
     .fetch_all(pool)
@@ -1274,6 +1296,7 @@ pub async fn vendor_detail(
     .collect();
     let mut detail = json!({
         "id": r.id,
+        "check_kind": r.kind,
         "vendor_name": answers.get("company_name").cloned().unwrap_or(r.vendor_name.clone()),
         "invited_as": r.vendor_name,
         "vendor_email": r.vendor_email,
@@ -1326,7 +1349,7 @@ pub async fn cancel_vendor(
     ) {
         return Err(VendorError::WrongStatus);
     }
-    query("UPDATE vendor_check_links SET revoked_at = NOW() WHERE vendor_check_id = $1 AND revoked_at IS NULL")
+    query("UPDATE onboarding_check_links SET revoked_at = NOW() WHERE onboarding_check_id = $1 AND revoked_at IS NULL")
         .bind(id)
         .execute(pool)
         .await?;
@@ -1336,7 +1359,7 @@ pub async fn cancel_vendor(
     } else {
         "canceled"
     };
-    query("UPDATE vendor_checks SET status = $2, ask_fields = '[]', ask_note = NULL, updated_at = NOW() WHERE id = $1")
+    query("UPDATE onboarding_checks SET status = $2, ask_fields = '[]', ask_note = NULL, updated_at = NOW() WHERE id = $1")
         .bind(id)
         .bind(status)
         .execute(pool)
@@ -1364,7 +1387,7 @@ pub async fn new_vendor_link(
     };
     let link = add_link(pool, id, true).await?;
     query(
-        "UPDATE vendor_checks SET status = $2, expires_at = NOW() + make_interval(days => $3),
+        "UPDATE onboarding_checks SET status = $2, expires_at = NOW() + make_interval(days => $3),
                 asked_at = NOW(), reminder_sent_at = NULL, updated_at = NOW()
          WHERE id = $1",
     )
@@ -1420,10 +1443,12 @@ async fn send_reminder(
         .bind(by.or(r.invited_by).unwrap_or(r.team_owner_id))
         .fetch_optional(pool)
         .await?;
-    query("UPDATE vendor_checks SET reminder_sent_at = NOW(), updated_at = NOW() WHERE id = $1")
-        .bind(r.id)
-        .execute(pool)
-        .await?;
+    query(
+        "UPDATE onboarding_checks SET reminder_sent_at = NOW(), updated_at = NOW() WHERE id = $1",
+    )
+    .bind(r.id)
+    .execute(pool)
+    .await?;
     if !may_email_vendor(pool, &to).await {
         return Err(VendorError::EmailLimit);
     }
@@ -1458,7 +1483,7 @@ pub async fn decide(
         return Err(VendorError::WrongStatus);
     }
     query(
-        "UPDATE vendor_checks SET status = $2, decision_note = $3, decided_by = $4,
+        "UPDATE onboarding_checks SET status = $2, decision_note = $3, decided_by = $4,
                 decided_at = NOW(), updated_at = NOW()
          WHERE id = $1",
     )
@@ -1524,7 +1549,7 @@ pub async fn ask_vendor(
     // A new email must be confirmed again.
     let reset_email = fields.iter().any(|f| f == "email");
     query(
-        "UPDATE vendor_checks SET status = 'more_info', ask_fields = $2, ask_note = $3,
+        "UPDATE onboarding_checks SET status = 'more_info', ask_fields = $2, ask_note = $3,
                 expires_at = NOW() + make_interval(days => $4), asked_at = NOW(),
                 reminder_sent_at = NULL, updated_at = NOW(),
                 email_confirmed = CASE WHEN $5 THEN NULL ELSE email_confirmed END
@@ -1609,7 +1634,7 @@ async fn vendor_seller(pool: &Pool<Postgres>, r: &CheckRow) -> Result<Uuid, Vend
     .fetch_one(pool)
     .await?;
     remember_seller_facts(pool, seller_id, &facts_of(&answers)).await;
-    query("UPDATE vendor_checks SET seller_id = $2 WHERE id = $1")
+    query("UPDATE onboarding_checks SET seller_id = $2 WHERE id = $1")
         .bind(r.id)
         .bind(seller_id)
         .execute(pool)
@@ -1741,7 +1766,7 @@ fn facts_of(answers: &BTreeMap<String, String>) -> SellerFacts {
 /// The check a form link belongs to, while the link still works.
 async fn check_for_link(pool: &Pool<Postgres>, token: &str) -> Result<CheckRow, VendorError> {
     let id: Option<Uuid> = query_scalar(
-        "SELECT vendor_check_id FROM vendor_check_links WHERE token_hash = $1 AND revoked_at IS NULL",
+        "SELECT onboarding_check_id FROM onboarding_check_links WHERE token_hash = $1 AND revoked_at IS NULL",
     )
     .bind(hash_token(token))
     .fetch_optional(pool)
@@ -1794,7 +1819,7 @@ fn optional_now(row: &CheckRow) -> Vec<&'static str> {
 pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, VendorError> {
     let row = check_for_link(pool, token).await?;
     if row.status == "invited" {
-        query("UPDATE vendor_checks SET status = 'opened', opened_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'invited'")
+        query("UPDATE onboarding_checks SET status = 'opened', opened_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'invited'")
             .bind(row.id)
             .execute(pool)
             .await?;
@@ -1806,7 +1831,7 @@ pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, Vend
         Vec::new()
     } else {
         query_as::<_, (String, String)>(
-            "SELECT kind, file_name FROM vendor_documents WHERE vendor_check_id = $1",
+            "SELECT kind, file_name FROM onboarding_documents WHERE onboarding_check_id = $1",
         )
         .bind(row.id)
         .fetch_all(pool)
@@ -1817,6 +1842,7 @@ pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, Vend
     };
     let known: Known = serde_json::from_value(row.known.clone()).unwrap_or_default();
     Ok(json!({
+        "check_kind": row.kind,
         "buyer_company": row.buyer_company,
         "vendor_name": row.vendor_name,
         "language": row.language,
@@ -1868,7 +1894,7 @@ pub async fn save_draft(
         return Err(VendorError::WrongStatus);
     }
     let (merged, _) = merge_answers(&row, answers);
-    query("UPDATE vendor_checks SET answers = $2, updated_at = NOW() WHERE id = $1")
+    query("UPDATE onboarding_checks SET answers = $2, updated_at = NOW() WHERE id = $1")
         .bind(row.id)
         .bind(json!(merged))
         .execute(pool)
@@ -1894,7 +1920,7 @@ pub async fn send_email_code(
     }
     let code = new_code();
     query(
-        "UPDATE vendor_checks SET email_code_hash = $2, email_code_for = $3,
+        "UPDATE onboarding_checks SET email_code_hash = $2, email_code_for = $3,
                 email_code_sent_at = NOW(), email_code_tries = 0, updated_at = NOW()
          WHERE id = $1",
     )
@@ -1936,7 +1962,7 @@ pub async fn confirm_email_code(
     }
     let digits: String = code.chars().filter(char::is_ascii_digit).collect();
     if hash_code(row.id, &digits) != hash {
-        query("UPDATE vendor_checks SET email_code_tries = email_code_tries + 1 WHERE id = $1")
+        query("UPDATE onboarding_checks SET email_code_tries = email_code_tries + 1 WHERE id = $1")
             .bind(row.id)
             .execute(pool)
             .await?;
@@ -1945,7 +1971,7 @@ pub async fn confirm_email_code(
     let mut answers = answers_from(&row.answers);
     answers.insert("email".to_string(), email.to_string());
     query(
-        "UPDATE vendor_checks SET email_confirmed = $2, answers = $3, email_code_hash = NULL,
+        "UPDATE onboarding_checks SET email_confirmed = $2, answers = $3, email_code_hash = NULL,
                 email_code_tries = 0, updated_at = NOW()
          WHERE id = $1",
     )
@@ -1995,7 +2021,7 @@ pub async fn submit_form(
         }));
     }
     let done = query(
-        "UPDATE vendor_checks SET answers = $2, previous = $3, status = 'checking',
+        "UPDATE onboarding_checks SET answers = $2, previous = $3, status = 'checking',
                 submitted_at = NOW(), ask_fields = '[]', ask_note = NULL, updated_at = NOW()
          WHERE id = $1 AND status IN ('invited', 'opened', 'more_info')",
     )
@@ -2653,7 +2679,7 @@ async fn same_account_cards(
     let name = answers.get("company_name").cloned().unwrap_or_default();
     let rows: Vec<(Uuid, Option<String>, String)> = query_as(
         "SELECT o.team_owner_id, o.answers->>'company_name', o.vendor_name
-         FROM vendor_checks o, vendor_checks me
+         FROM onboarding_checks o, onboarding_checks me
          WHERE me.id = $1 AND o.id <> $1
            AND upper(regexp_replace(o.answers->>'bank_account', '[^A-Za-z0-9]', '', 'g')) = $2
          LIMIT 50",
@@ -2663,12 +2689,13 @@ async fn same_account_cards(
     .fetch_all(pool)
     .await
     .unwrap_or_default();
-    let owner: Option<Uuid> = query_scalar("SELECT team_owner_id FROM vendor_checks WHERE id = $1")
-        .bind(check_id)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten();
+    let owner: Option<Uuid> =
+        query_scalar("SELECT team_owner_id FROM onboarding_checks WHERE id = $1")
+            .bind(check_id)
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
     let others: Vec<(bool, String)> = rows
         .into_iter()
         .map(|(team, company, invited)| (Some(team) == owner, company.unwrap_or(invited)))
@@ -2726,7 +2753,7 @@ async fn same_email_cards(
     let name = answers.get("company_name").cloned().unwrap_or_default();
     let rows: Vec<(bool, Option<String>, String)> = query_as(
         "SELECT o.team_owner_id = me.team_owner_id, o.answers->>'company_name', o.vendor_name
-         FROM vendor_checks o, vendor_checks me
+         FROM onboarding_checks o, onboarding_checks me
          WHERE me.id = $1 AND o.id <> $1
            AND (lower(o.answers->>'email') = $2 OR lower(o.vendor_email) = $2)
          LIMIT 50",
@@ -2787,8 +2814,8 @@ async fn document_check(
     company: &str,
 ) -> Vec<VendorCard> {
     let docs: Vec<SavedDocument> = query_as(
-        "SELECT id, kind, content_type, data, reading FROM vendor_documents
-         WHERE vendor_check_id = $1 ORDER BY kind",
+        "SELECT id, kind, content_type, data, reading FROM onboarding_documents
+         WHERE onboarding_check_id = $1 ORDER BY kind",
     )
     .bind(check_id)
     .fetch_all(pool)
@@ -2802,7 +2829,7 @@ async fn document_check(
                 None => {
                     let read = read_document(&data, &content_type).await;
                     if let Some(r) = &read {
-                        let _ = query("UPDATE vendor_documents SET reading = $2 WHERE id = $1")
+                        let _ = query("UPDATE onboarding_documents SET reading = $2 WHERE id = $1")
                             .bind(doc_id)
                             .bind(serde_json::to_value(r).unwrap_or(Value::Null))
                             .execute(pool)
@@ -2849,9 +2876,9 @@ pub async fn upload_document(
         .take(120)
         .collect();
     query(
-        "INSERT INTO vendor_documents (vendor_check_id, kind, file_name, content_type, size_bytes, data)
+        "INSERT INTO onboarding_documents (onboarding_check_id, kind, file_name, content_type, size_bytes, data)
          VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (vendor_check_id, kind) DO UPDATE
+         ON CONFLICT (onboarding_check_id, kind) DO UPDATE
             SET file_name = EXCLUDED.file_name, content_type = EXCLUDED.content_type,
                 size_bytes = EXCLUDED.size_bytes, data = EXCLUDED.data, reading = NULL,
                 created_at = NOW()",
@@ -2875,7 +2902,7 @@ pub async fn download_document(
     doc_id: Uuid,
 ) -> Result<(String, String, Vec<u8>), VendorError> {
     load_for_team(pool, viewer, id).await?;
-    query_as("SELECT file_name, content_type, data FROM vendor_documents WHERE id = $1 AND vendor_check_id = $2")
+    query_as("SELECT file_name, content_type, data FROM onboarding_documents WHERE id = $1 AND onboarding_check_id = $2")
         .bind(doc_id)
         .bind(id)
         .fetch_optional(pool)
@@ -3332,13 +3359,13 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
     if !row.scan_counted {
         match reserve_scan(pool, who).await {
             Ok(_) => {
-                let _ = query("UPDATE vendor_checks SET scan_counted = TRUE WHERE id = $1")
+                let _ = query("UPDATE onboarding_checks SET scan_counted = TRUE WHERE id = $1")
                     .bind(id)
                     .execute(pool)
                     .await;
             }
             Err(_) => {
-                let _ = query("UPDATE vendor_checks SET status = 'no_scans', updated_at = NOW() WHERE id = $1")
+                let _ = query("UPDATE onboarding_checks SET status = 'no_scans', updated_at = NOW() WHERE id = $1")
                     .bind(id)
                     .execute(pool)
                     .await;
@@ -3372,7 +3399,7 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
         "checked_at": Utc::now().to_rfc3339(),
     });
     let saved = query(
-        "UPDATE vendor_checks SET result = $2, risk_score = $3, risk_level = $4, status = 'ready',
+        "UPDATE onboarding_checks SET result = $2, risk_score = $3, risk_level = $4, status = 'ready',
                 checked_at = NOW(), updated_at = NOW()
          WHERE id = $1 AND status IN ('checking', 'no_scans')",
     )
@@ -3855,7 +3882,7 @@ pub fn bank_changed_text(vendor: &str, changes: &[String], open: &str) -> Vendor
 /// stopped (a restart while checking). Returns how many checks ran.
 pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
     let _ = query(
-        "UPDATE vendor_checks SET status = CASE WHEN result IS NOT NULL THEN 'ready' ELSE 'expired' END,
+        "UPDATE onboarding_checks SET status = CASE WHEN result IS NOT NULL THEN 'ready' ELSE 'expired' END,
                 ask_fields = CASE WHEN result IS NOT NULL THEN '[]'::jsonb ELSE ask_fields END,
                 updated_at = NOW()
          WHERE status IN ('invited', 'opened', 'more_info') AND expires_at < NOW()",
@@ -3864,9 +3891,9 @@ pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
     .await;
 
     let due: Vec<CheckRow> = query_as(
-        "UPDATE vendor_checks SET reminder_sent_at = NOW()
+        "UPDATE onboarding_checks SET reminder_sent_at = NOW()
          WHERE id IN (
-            SELECT id FROM vendor_checks
+            SELECT id FROM onboarding_checks
             WHERE send_email AND reminder_sent_at IS NULL
               AND status IN ('invited', 'opened', 'more_info')
               AND asked_at < NOW() - make_interval(days => $1)
@@ -3885,9 +3912,9 @@ pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
     }
 
     let waiting: Vec<Uuid> = query_scalar(
-        "UPDATE vendor_checks SET updated_at = NOW()
+        "UPDATE onboarding_checks SET updated_at = NOW()
          WHERE id IN (
-            SELECT id FROM vendor_checks
+            SELECT id FROM onboarding_checks
             WHERE (status = 'no_scans' AND updated_at < NOW() - INTERVAL '6 hours')
                OR (status = 'checking' AND updated_at < NOW() - INTERVAL '30 minutes')
             ORDER BY updated_at LIMIT 10 FOR UPDATE SKIP LOCKED)

@@ -31,7 +31,7 @@ use crate::services::features::team_history::HistoryWho;
 use crate::services::features::vendor_pdf::generate_vendor_pdf;
 use crate::services::features::vendors::{
     AccountCheckRequest, AskRequest, DecisionRequest, InviteRequest, ReportRequest, VendorError,
-    ask_vendor, can_retry, cancel_vendor, check_account, confirm_email_code, decide,
+    ask_vendor, can_retry, cancel_vendor, check_account, clean_kind, confirm_email_code, decide,
     download_document, invite_vendors, new_vendor_link, open_form, remind_vendor, report_vendor,
     run_check, save_draft, send_email_code, submit_form, team_for, upload_document, vendor_detail,
     vendor_list, watch_vendor,
@@ -97,6 +97,9 @@ fn failed(e: VendorError) -> Reply {
 pub struct WhoQuery {
     /// "me" (default), "team", or a teammate's user id.
     pub who: Option<String>,
+    /// "vendor" (default, the Vendors page) or "merchant" (the Merchants
+    /// page).
+    pub kind: Option<String>,
 }
 
 pub async fn get_vendors(
@@ -105,10 +108,15 @@ pub async fn get_vendors(
     Query(q): Query<WhoQuery>,
 ) -> Result<Json<Value>, Reply> {
     let user = signed_in(&pool, &headers).await?;
-    vendor_list(&pool, user, HistoryWho::parse(q.who.as_deref()))
-        .await
-        .map(Json)
-        .map_err(failed)
+    vendor_list(
+        &pool,
+        user,
+        HistoryWho::parse(q.who.as_deref()),
+        clean_kind(q.kind.as_deref()),
+    )
+    .await
+    .map(Json)
+    .map_err(failed)
 }
 
 pub async fn post_invite(
