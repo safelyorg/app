@@ -825,5 +825,10 @@
   "dash.vendors.field.ein": "EIN",
   "dash.vendors.field.owner_name": "Nome do dono",
   "dash.vendors.card.ein": "EIN",
-  "dash.vendors.card.owner_sanctions": "Dono em listas de sanções"
+  "dash.vendors.card.owner_sanctions": "Dono em listas de sanções",
+  "dash.merchants.field.address": "Endereço comercial nos EUA",
+  "dash.merchants.field.bank_account": "Número da conta",
+  "dash.merchants.field.bank_code": "Routing number (código do banco)",
+  "dash.vendors.doc.ein_letter": "Carta do IRS com o EIN",
+  "dash.vendors.card.doc_ein": "Carta do IRS com o EIN"
 }

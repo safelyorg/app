@@ -60,11 +60,13 @@ const VENDOR_CARD_TITLES = {
     online_reviews: ["dash.vendors.card.online_reviews", "Online reviews"],
     ein: ["dash.vendors.card.ein", "EIN"],
     owner_sanctions: ["dash.vendors.card.owner_sanctions", "Owner on sanctions lists"],
+    doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 // The kinds of file a vendor can upload (backend vendor_checks.rs).
 const VENDOR_DOC_KINDS = {
     registration: ["dash.vendors.doc.registration", "Company registration"],
     bank_letter: ["dash.vendors.doc.bank_letter", "Bank letter"],
+    ein_letter: ["dash.vendors.doc.ein_letter", "IRS EIN letter"],
 };
 // Report reasons, the same as the extension's (detail_view.ts
 // REPORT_REASON_TRANSLATIONS).
@@ -137,8 +139,22 @@ function vWords(text) {
         // A bank approves a merchant; it does not pay it for goods.
         .replace("Don't pay this merchant yet", "Don't approve this merchant yet")
         .replace("Não pague este comerciante ainda", "Não aprove este comerciante ainda")
-        .replace("Check these points before you pay", "Check these points before you approve")
-        .replace("Confira estes pontos antes de pagar", "Confira estes pontos antes de aprovar");
+        .replace("IBAN or account number", "Account number")
+        .replace("IBAN ou número da conta", "Número da conta")
+        .replace(/before you pay/g, "before you approve")
+        .replace(/Before you pay/g, "Before you approve")
+        .replace(/antes de pagar/g, "antes de aprovar");
+}
+// On the Merchants page, a shared scan text (detail_view.ts) without
+// "before you pay" (no vendor words: the HTML has data-vendor-
+// attributes that must stay).
+function vPay(html) {
+    if (vendorKind !== "merchant")
+        return html;
+    return html
+        .replace(/before you pay/g, "before you approve")
+        .replace(/Before you pay/g, "Before you approve")
+        .replace(/antes de pagar/g, "antes de aprovar");
 }
 function vt(key, fallback) {
     return vWords(t(key, fallback));
@@ -173,7 +189,16 @@ function vEsc(text) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 }
+// A merchant's bank and address answers are US ones.
+const MERCHANT_FIELD_NAMES = {
+    address: ["dash.merchants.field.address", "US business address"],
+    bank_account: ["dash.merchants.field.bank_account", "Account number"],
+    bank_code: ["dash.merchants.field.bank_code", "Routing number"],
+};
 function vendorFieldName(field) {
+    const merchantName = vendorKind === "merchant" ? MERCHANT_FIELD_NAMES[field] : undefined;
+    if (merchantName)
+        return t(merchantName[0], merchantName[1]);
     const found = VENDOR_FIELDS.find((f) => f[0] === field);
     return found ? vt(found[1], found[2]) : field;
 }
@@ -1290,7 +1315,7 @@ function buildVendorDetail(d) {
         html += buildOutsideRecords(d.result.records);
         const social = vendorSocialRows(d);
         html += buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1));
-        html += buildScamWarnings(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1));
+        html += vPay(buildScamWarnings(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1)));
         // "Before you pay" is for paying a vendor; a bank pays its
         // merchants through its own systems.
         if (vendorKind !== "merchant")
@@ -1407,10 +1432,10 @@ function buildAskBox() {
         '</label><div class="flex flex-wrap gap-x-4 gap-y-2">' +
         VENDOR_FIELDS.filter(([field]) => vendorKind === "merchant" ? MERCHANT_ASK_FIELDS.includes(field) : field !== "ein" && field !== "owner_name")
             .sort(([a], [b]) => vendorKind === "merchant" ? MERCHANT_ASK_FIELDS.indexOf(a) - MERCHANT_ASK_FIELDS.indexOf(b) : 0)
-            .map(([field, key, fallback]) => '<label class="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" data-ask-field="' +
+            .map(([field]) => '<label class="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" data-ask-field="' +
             field +
             '" /> ' +
-            vEsc(vt(key, fallback)) +
+            vEsc(vendorFieldName(field)) +
             "</label>").join("") +
         "</div>" +
         '<div class="text-[11.5px] text-muted mt-2">' +

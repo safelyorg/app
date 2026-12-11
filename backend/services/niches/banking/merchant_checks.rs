@@ -1,11 +1,15 @@
 //! Checks only a merchant gets (kind "merchant" in onboarding_checks):
 //!
-//! - the EIN: 9 digits with a prefix the IRS really gives out. Only the
-//!   format: whether the number belongs to this business needs the IRS
-//!   or a paid service (Middesk), switched on later;
+//! - the EIN: 9 digits with a prefix the IRS really gives out; for a
+//!   company on the US stock market, the EIN the SEC has for it
+//!   (Verified). For other businesses only the format: whether the
+//!   number belongs to them needs a paid service (Middesk), later. The
+//!   IRS EIN letter the merchant uploads is read by AI (vendor_checks.rs
+//!   document_cards, "ein_letter");
 //! - the owner's name on the sanctions lists (US, UN, EU).
 
 use crate::models::analysis::Signal;
+use crate::services::data_collection::public_records::usa::SecEin;
 use crate::services::niches::manufacturing::vendors::VendorCard;
 
 /// The first two digits the IRS gives EINs (IRS: "How EINs are assigned
@@ -53,37 +57,81 @@ pub fn ein_problem(text: &str) -> Option<&'static str> {
     None
 }
 
-/// The "EIN" card: "Valid format" (a note: the format only, not who the
-/// number belongs to) or "Not a real EIN" (a warning).
-pub fn ein_card(ein: Option<&str>) -> VendorCard {
-    match ein.map(str::trim).filter(|e| !e.is_empty()) {
-        None => merchant_card(
+/// The "EIN" card. With the SEC's answer (`sec`, for a company on the
+/// US stock market): "Matches the SEC" (Verified, good) or "Not the
+/// SEC's EIN" (a red warning: someone may be using a listed company's
+/// name). Otherwise the format only: "Valid format" (a note) or "Not a
+/// real EIN" (a warning).
+pub fn ein_card(ein: Option<&str>, sec: Option<&Option<SecEin>>) -> VendorCard {
+    let Some(e) = ein.map(str::trim).filter(|e| !e.is_empty()) else {
+        return merchant_card(
             "ein",
             "EIN",
             "Not given",
             "info",
             "The merchant did not give an EIN, so this was not checked.".to_string(),
+        );
+    };
+    if let Some(why) = ein_problem(e) {
+        return merchant_card(
+            "ein",
+            "EIN",
+            "Not a real EIN",
+            "caution",
+            format!(
+                "{e}: {why} Ask the merchant for the IRS letter that shows its EIN (CP 575 or 147C)."
+            ),
+        );
+    }
+    let typed = ein_digits(e).unwrap_or_default();
+    match sec {
+        Some(Some(SecEin {
+            name,
+            cik,
+            ein: Some(theirs),
+        })) => {
+            if *theirs == typed {
+                merchant_card(
+                    "ein",
+                    "EIN",
+                    "Matches the SEC",
+                    "good",
+                    format!(
+                        "Verified: the SEC has the same EIN ({e}) for \"{name}\" (SEC number {cik})."
+                    ),
+                )
+            } else {
+                merchant_card(
+                    "ein",
+                    "EIN",
+                    "Not the SEC's EIN",
+                    "bad",
+                    format!(
+                        "\"{name}\" is on the US stock market, and the SEC has its EIN as {}-{}, not {e}. Someone may be using a listed company's name. Ask the merchant for the IRS letter that shows its EIN, and contact the company through its official website.",
+                        &theirs[..2],
+                        &theirs[2..]
+                    ),
+                )
+            }
+        }
+        Some(Some(SecEin { name, .. })) => merchant_card(
+            "ein",
+            "EIN",
+            "Valid format",
+            "info",
+            format!(
+                "{e} is written like a real EIN. \"{name}\" is on the US stock market, but the SEC shows no EIN to compare. Safely checked the format only."
+            ),
         ),
-        Some(e) => match ein_problem(e) {
-            Some(why) => merchant_card(
-                "ein",
-                "EIN",
-                "Not a real EIN",
-                "caution",
-                format!(
-                    "{e}: {why} Ask the merchant for the IRS letter that shows its EIN (CP 575 or 147C)."
-                ),
+        _ => merchant_card(
+            "ein",
+            "EIN",
+            "Valid format",
+            "info",
+            format!(
+                "{e} is written like a real EIN. Safely checked the format only, not that it belongs to this business: the SEC has EINs only for companies on the US stock market. The IRS letter, if uploaded, is compared below."
             ),
-            None => merchant_card(
-                "ein",
-                "EIN",
-                "Valid format",
-                "info",
-                format!(
-                    "{e} is written like a real EIN. Safely checked the format only, not that it belongs to this business."
-                ),
-            ),
-        },
+        ),
     }
 }
 
@@ -145,13 +193,27 @@ pub fn merchant_wording(cards: &mut [VendorCard]) {
     }
 }
 
-fn to_merchant(text: &str) -> String {
+/// A vendor or supplier text in a bank's words.
+pub fn to_merchant(text: &str) -> String {
     text.replace("Vendors", "Merchants")
         .replace("vendors", "merchants")
         .replace("Vendor", "Merchant")
         .replace("vendor", "merchant")
+        .replace("Suppliers", "Merchants")
+        .replace("suppliers", "merchants")
+        .replace("Supplier", "Merchant")
+        .replace("supplier", "merchant")
         .replace("before you pay", "before you approve")
         .replace("Before you pay", "Before you approve")
+}
+
+/// The outside records' texts (sanctions, GLEIF, SEC...) in a bank's
+/// words, on a merchant's result.
+pub fn merchant_record_wording(records: &mut [Signal]) {
+    for r in records.iter_mut() {
+        r.sub = to_merchant(&r.sub);
+        r.value = to_merchant(&r.value);
+    }
 }
 
 #[cfg(test)]
@@ -176,11 +238,39 @@ mod tests {
 
     #[test]
     fn the_ein_card() {
-        assert_eq!(ein_card(Some("12-3456789")).value, "Valid format");
-        assert_eq!(ein_card(Some("12-3456789")).kind, "info");
-        assert_eq!(ein_card(Some("07-3456789")).value, "Not a real EIN");
-        assert_eq!(ein_card(Some("07-3456789")).kind, "caution");
-        assert_eq!(ein_card(None).value, "Not given");
+        assert_eq!(ein_card(Some("12-3456789"), None).value, "Valid format");
+        assert_eq!(ein_card(Some("12-3456789"), None).kind, "info");
+        assert_eq!(ein_card(Some("07-3456789"), None).value, "Not a real EIN");
+        assert_eq!(ein_card(Some("07-3456789"), None).kind, "caution");
+        assert_eq!(ein_card(None, None).value, "Not given");
+        // A listed company: the SEC's EIN.
+        let sec = |ein: Option<&str>| {
+            Some(SecEin {
+                name: "Apple Inc.".to_string(),
+                cik: 320193,
+                ein: ein.map(str::to_string),
+            })
+        };
+        let same = ein_card(Some("94-2404110"), Some(&sec(Some("942404110"))));
+        assert_eq!(
+            (same.value.as_str(), same.kind.as_str()),
+            ("Matches the SEC", "good")
+        );
+        assert!(same.detail.starts_with("Verified"));
+        let other = ein_card(Some("12-3456789"), Some(&sec(Some("942404110"))));
+        assert_eq!(
+            (other.value.as_str(), other.kind.as_str()),
+            ("Not the SEC's EIN", "bad")
+        );
+        assert!(other.detail.contains("94-2404110"));
+        assert_eq!(
+            ein_card(Some("12-3456789"), Some(&sec(None))).value,
+            "Valid format"
+        );
+        assert_eq!(
+            ein_card(Some("12-3456789"), Some(&None)).value,
+            "Valid format"
+        );
     }
 
     #[test]

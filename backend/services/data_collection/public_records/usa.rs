@@ -22,10 +22,10 @@
 use crate::{
     models::analysis::Signal,
     services::{
-        trust_engine::standards::databases_for_country,
         data_collection::public_records::{
             OUTSIDE_RECORDS, numbers::registers_enabled, sanctions::compared_name,
         },
+        trust_engine::standards::databases_for_country,
     },
 };
 use serde_json::Value;
@@ -255,6 +255,62 @@ pub async fn sec_signal(company_name: Option<&str>, country: Option<&str>) -> Op
     sec_card(name, country, find(&index, name))
 }
 
+/// A company on the US stock market, with the EIN the SEC has for it
+/// (banking: compared with the EIN a merchant gives).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SecEin {
+    pub name: String,
+    pub cik: u64,
+    /// 9 digits, or None when the SEC has none.
+    pub ein: Option<String>,
+}
+
+/// The EIN in the SEC's answer about one company (data.sec.gov
+/// submissions): 9 digits, not all zeros.
+pub fn ein_in(answer: &Value) -> Option<String> {
+    let digits: String = answer["ein"]
+        .as_str()?
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    (digits.len() == 9 && digits != "000000000").then_some(digits)
+}
+
+/// The EIN the SEC has for the listed company with this name.
+/// None: not checked (off, no name, the SEC did not answer).
+/// Some(None): no listed company has this name.
+pub async fn sec_ein(company_name: Option<&str>) -> Option<Option<SecEin>> {
+    let name = company_name.map(str::trim).filter(|n| !n.is_empty())?;
+    if !registers_enabled() {
+        return None;
+    }
+    let email = contact_email()?;
+    let index = current_index(&email).await?;
+    let Some(company) = find(&index, name).first().cloned() else {
+        return Some(None);
+    };
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent(format!("Safely company check (safely.sh) {email}"))
+        .build()
+        .ok()?;
+    let url = format!(
+        "https://data.sec.gov/submissions/CIK{:010}.json",
+        company.cik
+    );
+    let response = client.get(url).send().await.ok()?;
+    if !response.status().is_success() {
+        eprintln!("Safely: SEC company details answered {}", response.status());
+        return None;
+    }
+    let answer: Value = response.json().await.ok()?;
+    Some(Some(SecEin {
+        name: company.name.clone(),
+        cik: company.cik,
+        ein: ein_in(&answer),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,5 +371,20 @@ mod tests {
             return;
         }
         assert!(sec_signal(Some("Apple Inc"), None).await.is_none());
+    }
+
+    #[test]
+    fn the_ein_in_an_sec_answer() {
+        assert_eq!(
+            ein_in(&json!({"ein": "942404110"})),
+            Some("942404110".to_string())
+        );
+        assert_eq!(
+            ein_in(&json!({"ein": "94-2404110"})),
+            Some("942404110".to_string())
+        );
+        assert_eq!(ein_in(&json!({"ein": "000000000"})), None);
+        assert_eq!(ein_in(&json!({"ein": null})), None);
+        assert_eq!(ein_in(&json!({})), None);
     }
 }

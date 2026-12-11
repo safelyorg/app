@@ -70,6 +70,7 @@
     /* Merchant forms (a bank onboarding a US merchant) only. */
     .m-only { display: none; }
     body[data-kind="merchant"] .m-only { display: block; }
+    body[data-kind="merchant"] .doc-row.m-only { display: flex; }
     .doc-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
     .doc-row > span:first-child { flex: 1; min-width: 200px; }
     .btn.small { height: 38px; padding: 0 16px; font-size: 13.5px; display: inline-flex; align-items: center; }
@@ -197,6 +198,11 @@
               <label class="btn small"><input type="file" data-doc="registration" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
               <span class="doc-done" data-doc-done="registration"></span>
             </div>
+            <div class="doc-row m-only">
+              <span data-t="doc_ein">IRS letter with your EIN (CP 575 or 147C)</span>
+              <label class="btn small"><input type="file" data-doc="ein_letter" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
+              <span class="doc-done" data-doc-done="ein_letter"></span>
+            </div>
             <div class="doc-row">
               <span data-t="doc_bank">Bank letter or statement header (with the account name)</span>
               <label class="btn small"><input type="file" data-doc="bank_letter" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
@@ -288,6 +294,7 @@
       ein: "EIN (Employer Identification Number)", ein_hint: "9 digits, from your IRS letter.",
       owner_name: "Owner's full name", owner_hint: "The person who owns or controls the business.",
       address_hint: "Street, city, state and ZIP code.",
+      doc_ein: "IRS letter with your EIN (CP 575 or 147C)",
       // A merchant's form (a bank or payment company onboarding a US
       // merchant): "m_" texts replace the vendor ones.
       m_requested_by: "Merchant check requested by",
@@ -348,6 +355,7 @@
       ein: "EIN (número de identificação do empregador)", ein_hint: "9 dígitos, da carta do IRS.",
       owner_name: "Nome completo do dono", owner_hint: "A pessoa que é dona ou controla o negócio.",
       address_hint: "Rua, cidade, estado e CEP (ZIP).",
+      doc_ein: "Carta do IRS com o seu EIN (CP 575 ou 147C)",
       m_requested_by: "Verificação de comerciante pedida por",
       m_title: "Verificação rápida de comerciante",
       m_intro: "{buyer} pede a todos os novos comerciantes que confirmem alguns dados antes de começar. Leva cerca de 3 minutos.",

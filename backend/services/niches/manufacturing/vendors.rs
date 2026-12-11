@@ -45,6 +45,7 @@ use crate::models::analysis::Signal;
 use crate::models::domain_age::Verdict;
 use crate::models::fraud_reports::ReportTypes;
 use crate::models::lookalike::LookalikeVerdict;
+use crate::services::data_collection::public_records::usa::sec_ein;
 use crate::services::data_collection::public_records::{
     OUTSIDE_RECORDS, SellerFacts, check_outside_records, sanctions,
 };
@@ -73,7 +74,7 @@ use crate::services::features::vendor_checks::{
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::niches::banking::merchant_checks::{
-    ein_card, merchant_wording, owner_sanctions_card,
+    ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card,
 };
 use crate::services::trust_engine::standards::database_card_enabled;
 use chrono::{DateTime, Utc};
@@ -2291,6 +2292,14 @@ pub async fn build_result(
             _ => None,
         }
     };
+    // A merchant's EIN at the SEC (companies on the US stock market).
+    let sec_ein_found = async {
+        if is_merchant_answers(answers) {
+            sec_ein(Some(&name)).await
+        } else {
+            None
+        }
+    };
     // A merchant's owner on the sanctions lists (banking).
     let owner_sanctions = async {
         match answers.get("owner_name") {
@@ -2342,6 +2351,7 @@ pub async fn build_result(
         site_content,
         holder,
         owner,
+        sec_found,
         docs,
         same,
         same_mail,
@@ -2359,6 +2369,7 @@ pub async fn build_result(
         site_content,
         holder_sanctions,
         owner_sanctions,
+        sec_ein_found,
         documents,
         same_account,
         same_email,
@@ -2397,7 +2408,10 @@ pub async fn build_result(
     // A merchant gives no founding year or staff count (banking asks
     // the EIN and the owner instead).
     if merchant {
-        cards.push(ein_card(answers.get("ein").map(String::as_str)));
+        cards.push(ein_card(
+            answers.get("ein").map(String::as_str),
+            sec_found.as_ref(),
+        ));
         cards.push(owner_sanctions_card(
             answers.get("owner_name").map(String::as_str),
             owner,
@@ -2495,7 +2509,7 @@ pub async fn build_result(
         });
     }
     cards.extend(docs);
-    let records: Vec<Signal> = records
+    let mut records: Vec<Signal> = records
         .into_iter()
         .filter(|c| c.category == OUTSIDE_RECORDS && database_card_enabled(&c.label))
         .collect();
@@ -2521,6 +2535,7 @@ pub async fn build_result(
     );
     if merchant {
         merchant_wording(&mut cards);
+        merchant_record_wording(&mut records);
     }
     VendorResult {
         cards,
@@ -2770,6 +2785,17 @@ pub fn fill_missing_cards(
             format!("The {who} did not upload a registration document."),
         ),
     );
+    if who == "merchant" {
+        add(
+            "doc_ein",
+            "IRS EIN letter",
+            (
+                "Not uploaded",
+                "The merchant did not upload the IRS letter that shows its EIN (CP 575 or 147C)."
+                    .to_string(),
+            ),
+        );
+    }
     add(
         "doc_bank",
         "Bank document",
@@ -2961,7 +2987,12 @@ async fn document_check(
             &kind,
             reading.as_ref(),
             company,
-            answers.get("company_number").map(String::as_str),
+            // An IRS EIN letter is compared with the merchant's EIN.
+            if kind == "ein_letter" {
+                answers.get("ein").map(String::as_str)
+            } else {
+                answers.get("company_number").map(String::as_str)
+            },
             answers.get("bank_holder").map(String::as_str),
             answers.get("bank_account").map(String::as_str),
         ));

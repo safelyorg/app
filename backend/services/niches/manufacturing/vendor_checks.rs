@@ -17,12 +17,12 @@
 //! - the founding year against the number of employees (new but very
 //!   large, old but very small) and against the website's age.
 
+use crate::services::data_collection::public_records::sanctions;
+use crate::services::data_collection::websites::EmailProtection;
 use crate::services::features::signals::{
     AgeSize, age_size_mismatch, age_size_sentence, founding_year_in, staff_range,
 };
 use crate::services::features::vendors::{VendorCard, fold_accents, names_match};
-use crate::services::data_collection::public_records::sanctions;
-use crate::services::data_collection::websites::EmailProtection;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -806,8 +806,13 @@ pub async fn fetch_home_page(site: &str) -> Option<String> {
 
 // ───────────────────────── documents ─────────────────────────
 
-/// The two kinds of file the vendor can upload.
-pub const DOCUMENT_KINDS: &[&str] = &["registration", "bank_letter"];
+/// Said on every document card: AI read the file; the issuer (IRS,
+/// bank, register) was not asked.
+pub const AI_READ: &str = " AI-read: Safely read the file, it did not check it with the issuer.";
+
+/// The kinds of file the vendor or merchant can upload. "ein_letter":
+/// the IRS letter showing a US merchant's EIN (CP 575 or 147C).
+pub const DOCUMENT_KINDS: &[&str] = &["registration", "bank_letter", "ein_letter"];
 /// The biggest file allowed (5 MB).
 pub const DOCUMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
@@ -924,7 +929,8 @@ fn same_number(a: &str, b: &str) -> bool {
 }
 
 /// What a document says, against the answers. `reading` None = it could
-/// not be read.
+/// not be read. `company_number`: the EIN for an IRS EIN letter. Every
+/// card says the file was read by AI (not checked with the issuer).
 pub fn document_cards(
     kind: &str,
     reading: Option<&DocumentReading>,
@@ -933,10 +939,15 @@ pub fn document_cards(
     holder: Option<&str>,
     account: Option<&str>,
 ) -> Vec<VendorCard> {
-    let (key, label) = if kind == "bank_letter" {
-        ("doc_bank", "Bank document")
+    let (key, label) = match kind {
+        "bank_letter" => ("doc_bank", "Bank document"),
+        "ein_letter" => ("doc_ein", "IRS EIN letter"),
+        _ => ("doc_registration", "Registration document"),
+    };
+    let number_word = if kind == "ein_letter" {
+        "EIN"
     } else {
-        ("doc_registration", "Registration document")
+        "company number"
     };
     let Some(r) = reading else {
         return vec![card(
@@ -976,10 +987,10 @@ pub fn document_cards(
         }
         if let (Some(doc), Some(given)) = (r.company_number.as_deref(), company_number) {
             if same_number(doc, given) {
-                good.push("the same company number".to_string());
+                good.push(format!("the same {number_word}"));
             } else {
                 problems.push(format!(
-                    "the number on it ({doc}) is not the one in the form ({given})"
+                    "the {number_word} on it ({doc}) is not the one in the form ({given})"
                 ));
             }
         }
@@ -997,6 +1008,7 @@ pub fn document_cards(
             detail.push(' ');
             detail.push_str(n);
         }
+        detail.push_str(AI_READ);
         vec![card(key, label, "Doesn't match", "bad", detail)]
     } else if !good.is_empty() {
         vec![card(
@@ -1004,7 +1016,7 @@ pub fn document_cards(
             label,
             "Matches",
             "good",
-            format!("The {what} shows {}.", good.join(" and ")),
+            format!("The {what} shows {}.{AI_READ}", good.join(" and ")),
         )]
     } else {
         vec![card(
@@ -1611,5 +1623,40 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn an_irs_ein_letter_is_compared_with_the_ein() {
+        let reading = DocumentReading {
+            document_type: Some("IRS EIN letter".to_string()),
+            company_name: Some("Sunrise Cafe LLC".to_string()),
+            company_number: Some("12-3456789".to_string()),
+            ..Default::default()
+        };
+        let ok = document_cards(
+            "ein_letter",
+            Some(&reading),
+            "Sunrise Cafe LLC",
+            Some("12-3456789"),
+            None,
+            None,
+        );
+        assert_eq!(
+            (ok[0].key.as_str(), ok[0].value.as_str()),
+            ("doc_ein", "Matches")
+        );
+        assert!(ok[0].detail.contains("the same EIN"));
+        assert!(ok[0].detail.contains("AI-read"));
+        let bad = document_cards(
+            "ein_letter",
+            Some(&reading),
+            "Sunrise Cafe LLC",
+            Some("98-7654321"),
+            None,
+            None,
+        );
+        assert_eq!(bad[0].value, "Doesn't match");
+        assert!(bad[0].detail.contains("the EIN on it"));
+        assert!(DOCUMENT_KINDS.contains(&"ein_letter"));
     }
 }
