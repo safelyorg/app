@@ -6,7 +6,10 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <title>Supplier form · Safely</title>
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" href="/images/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!--
@@ -686,6 +689,7 @@
     .then(function (res) {
       data = res;
       document.body.setAttribute("data-kind", merchant() ? "merchant" : "vendor");
+      document.title = (merchant() ? "Merchant form" : "Supplier form") + " · Safely";
       // Again now that the kind is known: a merchant's form has its own
       // words (setLanguage also draws the form).
       setLanguage(saved || res.language);

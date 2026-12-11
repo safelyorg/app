@@ -74,7 +74,7 @@ use crate::services::features::vendor_checks::{
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::niches::banking::merchant_checks::{
-    ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card,
+    ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
 };
 use crate::services::trust_engine::standards::database_card_enabled;
 use chrono::{DateTime, Utc};
@@ -1498,26 +1498,29 @@ async fn send_reminder(
         .cloned()
         .filter(|_| r.status == "more_info")
         .unwrap_or_else(|| r.vendor_email.clone());
-    let text = if r.status == "more_info" {
-        ask_text(
-            &r.language,
-            &r.buyer_company,
-            &r.vendor_name,
-            &link,
-            &fields_from(&r.ask_fields),
-            r.ask_note.as_deref(),
-            true,
-        )
-    } else {
-        invite_text_for(
-            &r.kind,
-            &r.language,
-            &r.buyer_company,
-            &r.vendor_name,
-            &link,
-            true,
-        )
-    };
+    let text = email_for_kind(
+        &r.kind,
+        if r.status == "more_info" {
+            ask_text(
+                &r.language,
+                &r.buyer_company,
+                &r.vendor_name,
+                &link,
+                &fields_from(&r.ask_fields),
+                r.ask_note.as_deref(),
+                true,
+            )
+        } else {
+            invite_text_for(
+                &r.kind,
+                &r.language,
+                &r.buyer_company,
+                &r.vendor_name,
+                &link,
+                true,
+            )
+        },
+    );
     let reply_to: Option<String> = query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(by.or(r.invited_by).unwrap_or(r.team_owner_id))
         .fetch_optional(pool)
@@ -1646,25 +1649,28 @@ pub async fn ask_vendor(
         .get("email")
         .cloned()
         .unwrap_or_else(|| r.vendor_email.clone());
-    let text = if bank {
-        bank_text(
-            &r.language,
-            &r.buyer_company,
-            &r.vendor_name,
-            &link,
-            note.as_deref(),
-        )
-    } else {
-        ask_text(
-            &r.language,
-            &r.buyer_company,
-            &r.vendor_name,
-            &link,
-            &fields,
-            note.as_deref(),
-            false,
-        )
-    };
+    let text = email_for_kind(
+        &r.kind,
+        if bank {
+            bank_text(
+                &r.language,
+                &r.buyer_company,
+                &r.vendor_name,
+                &link,
+                note.as_deref(),
+            )
+        } else {
+            ask_text(
+                &r.language,
+                &r.buyer_company,
+                &r.vendor_name,
+                &link,
+                &fields,
+                note.as_deref(),
+                false,
+            )
+        },
+    );
     let reply_to: Option<String> = query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(viewer)
         .fetch_optional(pool)
@@ -1755,7 +1761,12 @@ pub async fn report_vendor(
     .bind(r.id.to_string())
     .bind(req.report_type)
     .bind(optional(&req.description))
-    .bind(format!("/vendors/{}", r.id))
+    // My Reports links back to the check's page (/vendors or /merchants).
+    .bind(format!(
+        "/{}/{}",
+        if r.kind == "merchant" { "merchants" } else { "vendors" },
+        r.id
+    ))
     .execute(pool)
     .await?;
     Ok(())
@@ -2011,7 +2022,10 @@ pub async fn send_email_code(
     .bind(&email)
     .execute(pool)
     .await?;
-    let text = code_text(&row.language, &row.buyer_company, &code);
+    let text = email_for_kind(
+        &row.kind,
+        code_text(&row.language, &row.buyer_company, &code),
+    );
     if let Err(e) = send_vendor_email(&email, &text, None).await {
         eprintln!("Safely: could not send a vendor email code: {e:?}");
         return Err(VendorError::Database("email_not_sent".to_string()));
@@ -3608,13 +3622,12 @@ async fn team_emails(pool: &Pool<Postgres>, owner: Uuid) -> Vec<String> {
 
 /// Tells the whole team that a vendor changed its bank details.
 async fn email_team_bank_change(pool: &Pool<Postgres>, row: &CheckRow, changes: &[String]) {
-    let base = std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "https://safely.sh".to_string());
-    let open = format!("{}/vendors/{}", base.trim_end_matches('/'), row.id);
+    let open = check_page(&row.kind, row.id);
     let name = answers_from(&row.answers)
         .get("company_name")
         .cloned()
         .unwrap_or(row.vendor_name.clone());
-    let text = bank_changed_text(&name, changes, &open);
+    let text = email_for_kind(&row.kind, bank_changed_text(&name, changes, &open));
     for email in team_emails(pool, row.team_owner_id).await {
         if let Err(e) = send_vendor_email(&email, &text, None).await {
             eprintln!("Safely: could not send a bank change email: {e:?}");
@@ -3677,13 +3690,12 @@ async fn email_buyer(pool: &Pool<Postgres>, row: &CheckRow, level: Option<&str>)
     else {
         return;
     };
-    let base = std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "https://safely.sh".to_string());
-    let open = format!("{}/vendors/{}", base.trim_end_matches('/'), row.id);
+    let open = check_page(&row.kind, row.id);
     let name = answers_from(&row.answers)
         .get("company_name")
         .cloned()
         .unwrap_or(row.vendor_name.clone());
-    let text = ready_text(&name, level, &open);
+    let text = email_for_kind(&row.kind, ready_text(&name, level, &open));
     if let Err(e) = send_vendor_email(&email, &text, None).await {
         eprintln!("Safely: could not send a vendor result email: {e:?}");
     }
@@ -3822,6 +3834,42 @@ pub fn merchant_invite_text(
         };
     }
     text
+}
+
+/// An email in the words of this kind of check: a merchant's (and its
+/// bank's) emails say "merchant", never "supplier" or "vendor"
+/// (English and Portuguese). The code and the link stay as they are.
+fn email_for_kind(kind: &str, mut text: VendorEmailText) -> VendorEmailText {
+    if kind != "merchant" {
+        return text;
+    }
+    let words = |s: &str| {
+        to_merchant(s)
+            .replace("Fornecedores", "Comerciantes")
+            .replace("fornecedores", "comerciantes")
+            .replace("Fornecedor", "Comerciante")
+            .replace("fornecedor", "comerciante")
+    };
+    text.preheader = words(&text.preheader);
+    text.subject = words(&text.subject);
+    text.title = words(&text.title);
+    text.subtitle = words(&text.subtitle);
+    text.lines = text.lines.iter().map(|l| words(l)).collect();
+    text.button_text = words(&text.button_text);
+    text.small_note = words(&text.small_note);
+    text.footer_note = words(&text.footer_note);
+    text
+}
+
+/// The dashboard page of one check: /vendors/<id> or /merchants/<id>.
+fn check_page(kind: &str, id: Uuid) -> String {
+    let base = std::env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| "https://safely.sh".to_string());
+    let page = if kind == "merchant" {
+        "merchants"
+    } else {
+        "vendors"
+    };
+    format!("{}/{page}/{id}", base.trim_end_matches('/'))
 }
 
 /// The invite or reminder email for this kind of check.
@@ -4407,6 +4455,30 @@ mod tests {
         assert_eq!(kept.get("ein").map(String::as_str), Some("12-3456789"));
         assert!(is_merchant_answers(&kept));
         assert!(!is_merchant_answers(&answers(&[("company_name", "Acme")])));
+    }
+
+    #[test]
+    fn a_merchants_emails_never_say_supplier() {
+        for lang in ["en", "pt"] {
+            let code = email_for_kind("merchant", code_text(lang, "First Bank", "123456"));
+            let all = format!(
+                "{} {} {} {}",
+                code.subject,
+                code.title,
+                code.subtitle,
+                code.lines.join(" ")
+            );
+            assert!(!all.to_lowercase().contains("supplier"), "{all}");
+            assert!(!all.to_lowercase().contains("fornecedor"), "{all}");
+            assert_eq!(code.code, "123456");
+        }
+        // A vendor's emails are unchanged.
+        let vendor = email_for_kind("vendor", code_text("en", "Buyer", "123456"));
+        assert_eq!(vendor.subtitle, code_text("en", "Buyer", "123456").subtitle);
+        assert!(
+            check_page("merchant", Uuid::nil())
+                .ends_with("/merchants/00000000-0000-0000-0000-000000000000")
+        );
     }
 
     #[test]
