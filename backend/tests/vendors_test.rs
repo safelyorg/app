@@ -938,10 +938,17 @@ async fn merchants_and_vendors_stay_on_their_own_page() {
         "merchant"
     );
     let token = token_of(merchant["invited"][0]["link"].as_str().unwrap());
-    assert_eq!(
-        open_form(&pool, &token).await.unwrap()["check_kind"],
-        "merchant"
-    );
+    let form = open_form(&pool, &token).await.unwrap();
+    assert_eq!(form["check_kind"], "merchant");
+    // The merchant gets its own questions: EIN and owner, no country.
+    let fields: Vec<&str> = form["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(fields.contains(&"ein") && fields.contains(&"owner_name"));
+    assert!(!fields.contains(&"country") && !fields.contains(&"founded_year"));
 
     cleanup(&pool).await;
 }

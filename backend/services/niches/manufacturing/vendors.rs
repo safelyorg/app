@@ -72,6 +72,9 @@ use crate::services::features::vendor_checks::{
     website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
+use crate::services::niches::banking::merchant_checks::{
+    ein_card, merchant_wording, owner_sanctions_card,
+};
 use crate::services::trust_engine::standards::database_card_enabled;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -123,6 +126,59 @@ pub const OPTIONAL_FIELDS: &[&str] = &[
     "bank_account",
     "bank_code",
 ];
+
+/// A merchant's answers (kind "merchant": a bank or payment company
+/// onboarding a US merchant), in the form's order. The merchant is in
+/// the United States, so there is no country question.
+pub const MERCHANT_FIELDS: &[&str] = &[
+    "company_name",
+    "ein",
+    "address",
+    "owner_name",
+    "email",
+    "phone",
+    "website",
+    "bank_holder",
+    "bank_account",
+    "bank_code",
+];
+/// The merchant's answers that may stay empty.
+pub const MERCHANT_OPTIONAL_FIELDS: &[&str] = &["website"];
+
+/// The questions for a kind of check ("vendor" or "merchant").
+pub fn fields_for(kind: &str) -> &'static [&'static str] {
+    if kind == "merchant" {
+        MERCHANT_FIELDS
+    } else {
+        FIELDS
+    }
+}
+
+/// The answers that may stay empty for a kind of check.
+pub fn optional_for(kind: &str) -> &'static [&'static str] {
+    if kind == "merchant" {
+        MERCHANT_OPTIONAL_FIELDS
+    } else {
+        OPTIONAL_FIELDS
+    }
+}
+
+/// Every question of every kind, vendors' first.
+fn all_fields() -> impl Iterator<Item = &'static str> {
+    FIELDS.iter().copied().chain(
+        MERCHANT_FIELDS
+            .iter()
+            .copied()
+            .filter(|f| !FIELDS.contains(f)),
+    )
+}
+
+/// A merchant check's answers (the merchant answers the EIN and the
+/// owner's name, both always needed). The checks then treat the
+/// business as a US company.
+pub fn is_merchant_answers(answers: &BTreeMap<String, String>) -> bool {
+    answers.contains_key("ein") || answers.contains_key("owner_name")
+}
 
 /// Email services anyone can sign up to. A company using one is not a
 /// warning on its own, but a real company usually has its own domain.
@@ -379,6 +435,8 @@ pub fn field_label(field: &str) -> &'static str {
         "address" => "Company address",
         "bank_account" => "Bank account number (IBAN)",
         "bank_code" => "Bank code (SWIFT/BIC or routing)",
+        "ein" => "EIN (Employer Identification Number)",
+        "owner_name" => "Owner's full name",
         _ => "Answer",
     }
 }
@@ -397,6 +455,8 @@ fn field_label_pt(field: &str) -> &'static str {
         "address" => "Endereço da empresa",
         "bank_account" => "Número da conta (IBAN)",
         "bank_code" => "Código do banco (SWIFT/BIC)",
+        "ein" => "EIN (número de identificação do empregador)",
+        "owner_name" => "Nome completo do dono",
         _ => "Resposta",
     }
 }
@@ -406,8 +466,8 @@ fn field_label_pt(field: &str) -> &'static str {
 pub fn answers_from(value: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     if let Some(map) = value.as_object() {
-        for field in FIELDS {
-            if let Some(text) = map.get(*field).and_then(Value::as_str) {
+        for field in all_fields() {
+            if let Some(text) = map.get(field).and_then(Value::as_str) {
                 let text = clean_answer(text);
                 if !text.is_empty() {
                     out.insert(field.to_string(), text);
@@ -424,18 +484,24 @@ fn fields_from(value: &Value) -> Vec<String> {
         .map(|a| {
             a.iter()
                 .filter_map(Value::as_str)
-                .filter(|f| FIELDS.contains(f))
+                .filter(|f| all_fields().any(|k| k == *f))
                 .map(str::to_string)
                 .collect()
         })
         .unwrap_or_default()
 }
 
-/// The answers still missing before the form can be sent.
+/// The answers still missing before a vendor's form can be sent.
 pub fn missing_fields(answers: &BTreeMap<String, String>) -> Vec<&'static str> {
-    FIELDS
+    missing_fields_for("vendor", answers)
+}
+
+/// The answers still missing before the form of this kind can be sent.
+pub fn missing_fields_for(kind: &str, answers: &BTreeMap<String, String>) -> Vec<&'static str> {
+    let optional = optional_for(kind);
+    fields_for(kind)
         .iter()
-        .filter(|f| !OPTIONAL_FIELDS.contains(f))
+        .filter(|f| !optional.contains(f))
         .filter(|f| answers.get(**f).is_none_or(|v| v.trim().is_empty()))
         .copied()
         .collect()
@@ -1006,7 +1072,12 @@ pub async fn invite_vendors(
         let known = Known {
             name: Some(name.clone()),
             email: Some(email.clone()),
-            country: optional(&v.country),
+            // A merchant is a US business: no country to compare.
+            country: if kind == "merchant" {
+                None
+            } else {
+                optional(&v.country)
+            },
             phone: optional(&v.phone),
             website: optional(&v.website),
         };
@@ -1074,7 +1145,7 @@ pub async fn invite_vendors(
         let mut limited = false;
         if send_email {
             if may_email_vendor(pool, &email).await {
-                let text = invite_text(language, &buyer, &name, &link, false);
+                let text = invite_text_for(kind, language, &buyer, &name, &link, false);
                 match send_vendor_email(&email, &text, reply_to.as_deref()).await {
                     Ok(()) => sent = true,
                     Err(e) => eprintln!("Safely: could not send a vendor invite email: {e:?}"),
@@ -1243,7 +1314,7 @@ pub async fn vendor_detail(
     }
     let answers = answers_from(&r.answers);
     let known: Known = serde_json::from_value(r.known.clone()).unwrap_or_default();
-    let fields: Vec<Value> = FIELDS
+    let fields: Vec<Value> = fields_for(&r.kind)
         .iter()
         .map(|f| json!({ "field": f, "label": field_label(f), "value": answers.get(*f) }))
         .collect();
@@ -1437,7 +1508,14 @@ async fn send_reminder(
             true,
         )
     } else {
-        invite_text(&r.language, &r.buyer_company, &r.vendor_name, &link, true)
+        invite_text_for(
+            &r.kind,
+            &r.language,
+            &r.buyer_company,
+            &r.vendor_name,
+            &link,
+            true,
+        )
     };
     let reply_to: Option<String> = query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(by.or(r.invited_by).unwrap_or(r.team_owner_id))
@@ -1536,7 +1614,7 @@ pub async fn ask_vendor(
     } else {
         req.fields
             .iter()
-            .filter(|f| FIELDS.contains(&f.as_str()))
+            .filter(|f| fields_for(&r.kind).contains(&f.as_str()))
             .cloned()
             .collect()
     };
@@ -1794,7 +1872,10 @@ fn editable(row: &CheckRow) -> Vec<String> {
     if row.status == "more_info" && !asked.is_empty() {
         asked
     } else {
-        FIELDS.iter().map(|f| f.to_string()).collect()
+        fields_for(&row.kind)
+            .iter()
+            .map(|f| f.to_string())
+            .collect()
     }
 }
 
@@ -1807,7 +1888,7 @@ fn optional_now(row: &CheckRow) -> Vec<&'static str> {
     } else {
         Vec::new()
     };
-    OPTIONAL_FIELDS
+    optional_for(&row.kind)
         .iter()
         .filter(|f| !asked.iter().any(|a| a == *f))
         .copied()
@@ -1847,7 +1928,7 @@ pub async fn open_form(pool: &Pool<Postgres>, token: &str) -> Result<Value, Vend
         "vendor_name": row.vendor_name,
         "language": row.language,
         "done": done,
-        "fields": FIELDS,
+        "fields": fields_for(&row.kind),
         "optional": optional_now(&row),
         "editable": if done { Vec::new() } else { editable(&row) },
         "ask_note": if row.status == "more_info" { row.ask_note.clone() } else { None },
@@ -1995,12 +2076,12 @@ pub async fn submit_form(
         return Err(VendorError::WrongStatus);
     }
     let (merged, email_ok) = merge_answers(&row, answers);
-    if !missing_fields(&merged).is_empty() {
+    if !missing_fields_for(&row.kind, &merged).is_empty() {
         return Err(VendorError::BadInput("answers_missing"));
     }
     // Every answer the buyer asked for must be filled in.
     let may_skip = optional_now(&row);
-    if OPTIONAL_FIELDS
+    if optional_for(&row.kind)
         .iter()
         .filter(|f| !may_skip.contains(f))
         .any(|f| merged.get(*f).is_none_or(|v| v.trim().is_empty()))
@@ -2210,6 +2291,18 @@ pub async fn build_result(
             _ => None,
         }
     };
+    // A merchant's owner on the sanctions lists (banking).
+    let owner_sanctions = async {
+        match answers.get("owner_name") {
+            Some(o) => {
+                sanctions::sanctions_signal(Some(
+                    crate::services::data_collection::public_records::name_for_lists(o),
+                ))
+                .await
+            }
+            None => None,
+        }
+    };
     // Fake emails in the vendor's name (SPF / DMARC of its email
     // domain), and Google's phishing and malware list for its website.
     let protection = async {
@@ -2248,6 +2341,7 @@ pub async fn build_result(
         address,
         site_content,
         holder,
+        owner,
         docs,
         same,
         same_mail,
@@ -2264,6 +2358,7 @@ pub async fn build_result(
         address,
         site_content,
         holder_sanctions,
+        owner_sanctions,
         documents,
         same_account,
         same_email,
@@ -2298,7 +2393,18 @@ pub async fn build_result(
     let website_days = website_age.as_ref().and_then(|(_, days)| *days);
     cards.extend(with_founded_note(website_age, answers));
     cards.extend(with_founded_note(email_age, answers));
-    cards.push(age_size_card(answers));
+    let merchant = is_merchant_answers(answers);
+    // A merchant gives no founding year or staff count (banking asks
+    // the EIN and the owner instead).
+    if merchant {
+        cards.push(ein_card(answers.get("ein").map(String::as_str)));
+        cards.push(owner_sanctions_card(
+            answers.get("owner_name").map(String::as_str),
+            owner,
+        ));
+    } else {
+        cards.push(age_size_card(answers));
+    }
     if let (Some(dom), Some(level)) = (&email_dom, protection) {
         cards.push(email_protection_card(dom, level));
     }
@@ -2399,7 +2505,10 @@ pub async fn build_result(
     let number_checked = records
         .iter()
         .any(|r| r.label == "Company number" || r.label == "Official register");
-    if !number_checked && let Some(number) = answers.get("company_number") {
+    if !number_checked
+        && !merchant
+        && let Some(number) = answers.get("company_number")
+    {
         cards.push(company_number_card(number, country));
     }
     fill_missing_cards(
@@ -2408,8 +2517,11 @@ pub async fn build_result(
         website.as_deref(),
         email_dom.as_deref(),
         web_searched,
-        number_checked,
+        number_checked || merchant,
     );
+    if merchant {
+        merchant_wording(&mut cards);
+    }
     VendorResult {
         cards,
         records,
@@ -2439,14 +2551,20 @@ pub fn fill_missing_cards(
     let free = email_domain(email).is_some_and(|d| is_free_email(&d));
     // A Facebook or WhatsApp link was given instead of a website.
     let social_page = given("website") && website.is_none();
-    let not_given =
-        |what: &str| format!("The vendor did not give {what}, so this was not checked.");
+    // Merchants (banking) read "merchant" where vendors read "vendor".
+    let who = if is_merchant_answers(answers) {
+        "merchant"
+    } else {
+        "vendor"
+    };
+    let not_given = |what: &str| format!("The {who} did not give {what}, so this was not checked.");
     let no_site = || {
         if social_page {
             (
                 "Not checked",
-                "The vendor gave a social media page, not its own website, so this was not checked."
-                    .to_string(),
+                format!(
+                    "The {who} gave a social media page, not its own website, so this was not checked."
+                ),
             )
         } else {
             ("Not given", not_given("a website"))
@@ -2545,8 +2663,9 @@ pub fn fill_missing_cards(
             "What you already knew",
             (
                 "Nothing to compare",
-                "You did not give details about this vendor when inviting it, so there was nothing to compare with its answers."
-                    .to_string(),
+                format!(
+                    "You did not give details about this {who} when inviting it, so there was nothing to compare with its answers."
+                ),
             ),
         );
     }
@@ -2648,7 +2767,7 @@ pub fn fill_missing_cards(
         "Registration document",
         (
             "Not uploaded",
-            "The vendor did not upload a registration document.".to_string(),
+            format!("The {who} did not upload a registration document."),
         ),
     );
     add(
@@ -2656,7 +2775,7 @@ pub fn fill_missing_cards(
         "Bank document",
         (
             "Not uploaded",
-            "The vendor did not upload a bank document.".to_string(),
+            format!("The {who} did not upload a bank document."),
         ),
     );
 }
@@ -3376,8 +3495,18 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
             }
         }
     }
-    let known: Known = serde_json::from_value(row.known.clone()).unwrap_or_default();
-    let answers = answers_from(&row.answers);
+    let mut known: Known = serde_json::from_value(row.known.clone()).unwrap_or_default();
+    let mut answers = answers_from(&row.answers);
+    // A merchant is a US business: the checks (registers, phone country,
+    // routing number) treat it as one.
+    // The merchant is not asked its country, so there is nothing to
+    // compare with a country the bank typed.
+    if row.kind == "merchant" {
+        answers
+            .entry("country".to_string())
+            .or_insert_with(|| "United States".to_string());
+        known.country = None;
+    }
     let mut found = build_result(pool, id, &known, &answers, row.email_confirmed.as_deref()).await;
     // The bank details against the vendor's answers before this change.
     let changes = bank_changes_since_last(&row, &answers);
@@ -3613,6 +3742,70 @@ pub fn invite_text(
             "The link works for 14 days.".into()
         },
         footer_note: safety_footer(pt, buyer),
+    }
+}
+
+/// The invite or reminder email for a merchant (banking): the same email
+/// as a vendor's, in a bank's words.
+pub fn merchant_invite_text(
+    language: &str,
+    bank: &str,
+    merchant: &str,
+    link: &str,
+    reminder: bool,
+) -> VendorEmailText {
+    let pt = language == "pt";
+    let mut text = invite_text(language, bank, merchant, link, reminder);
+    let first = match (pt, reminder) {
+        (false, false) => format!(
+            "{bank} uses Safely to check new merchants before they start. They asked you to fill in a short form about your business."
+        ),
+        (false, true) => format!("{bank} is still waiting for your merchant form."),
+        (true, false) => format!(
+            "{bank} usa o Safely para verificar novos comerciantes antes de começarem. Eles pediram que você preencha um formulário rápido sobre o seu negócio."
+        ),
+        (true, true) => format!("{bank} ainda está esperando o seu formulário de comerciante."),
+    };
+    text.subject = match (pt, reminder) {
+        (false, false) => format!("{bank} asks you to fill in a short merchant form"),
+        (false, true) => format!("Reminder: {bank}'s merchant form"),
+        (true, false) => {
+            format!("{bank} pede que você preencha um formulário rápido de comerciante")
+        }
+        (true, true) => format!("Lembrete: formulário de comerciante de {bank}"),
+    };
+    if !reminder {
+        text.title = if pt {
+            format!("Formulário de comerciante de {bank}")
+        } else {
+            format!("Merchant form from {bank}")
+        };
+    }
+    text.preheader = first.clone();
+    if text.lines.len() >= 3 {
+        text.lines[1] = first;
+        text.lines[2] = if pt {
+            "Tenha em mãos o EIN da empresa, o nome do dono, os dados da conta bancária e acesso a este e-mail.".into()
+        } else {
+            "You will need your EIN, the owner's name, your bank account details and access to this email address.".into()
+        };
+    }
+    text
+}
+
+/// The invite or reminder email for this kind of check.
+fn invite_text_for(
+    kind: &str,
+    language: &str,
+    buyer: &str,
+    name: &str,
+    link: &str,
+    reminder: bool,
+) -> VendorEmailText {
+    if kind == "merchant" {
+        merchant_invite_text(language, buyer, name, link, reminder)
+    } else {
+        invite_text(language, buyer, name, link, reminder)
     }
 }
 
@@ -4163,6 +4356,40 @@ mod tests {
             check_type: "existence".into(),
         };
         assert_eq!(score(&[c("good")], &[sanctioned]), (100, "high"));
+    }
+
+    #[test]
+    fn a_merchant_answers_its_own_questions() {
+        assert!(fields_for("merchant").contains(&"ein"));
+        assert!(fields_for("merchant").contains(&"owner_name"));
+        assert!(!fields_for("merchant").contains(&"country"));
+        assert!(!fields_for("vendor").contains(&"ein"));
+        let a = answers(&[("company_name", "Sunrise Cafe LLC"), ("ein", "12-3456789")]);
+        let missing = missing_fields_for("merchant", &a);
+        assert!(missing.contains(&"owner_name"));
+        assert!(missing.contains(&"address"));
+        assert!(missing.contains(&"bank_account"));
+        assert!(!missing.contains(&"website"), "website stays optional");
+        assert!(!missing.contains(&"country"), "merchants are in the US");
+        // The merchant's answers are kept like a vendor's.
+        let kept = answers_from(&json!({"ein": "12-3456789", "owner_name": "Ana Lee"}));
+        assert_eq!(kept.get("ein").map(String::as_str), Some("12-3456789"));
+        assert!(is_merchant_answers(&kept));
+        assert!(!is_merchant_answers(&answers(&[("company_name", "Acme")])));
+    }
+
+    #[test]
+    fn a_merchant_invite_reads_like_a_bank() {
+        let text = merchant_invite_text(
+            "en",
+            "First Bank",
+            "Sunrise Cafe",
+            "https://safely.sh/v/abc",
+            false,
+        );
+        assert!(text.subject.contains("merchant form"));
+        assert!(text.lines.iter().any(|l| l.contains("EIN")));
+        assert_eq!(text.button_url, "https://safely.sh/v/abc");
     }
 
     #[test]

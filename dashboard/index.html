@@ -616,9 +616,10 @@
                 <div class="w-full max-w-5xl mx-auto">
                     <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.merchants.title">Merchants</h1>
                     <p class="text-[13px] text-muted mt-1" data-i18n="dash.merchants.desc">Send new merchants a short form. Safely checks the business, the owner and their documents.</p>
-                    <div class="mt-5 bg-surface border border-line rounded-2xl p-8 text-center">
-                        <div class="text-[15px] font-bold" data-i18n="dash.merchants.soon_title">Merchant checks are being built</div>
-                        <p class="text-[13px] text-muted mt-1.5" data-i18n="dash.merchants.soon_text">Soon you can send a merchant a link here, and see the result with cards, like vendor checks.</p>
+                    <!-- Filled by vendors.ts, the same code as the Vendors page
+                         (onboarding checks with kind "merchant"). -->
+                    <div id="merchants-body" class="mt-5">
+                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>
             </main>

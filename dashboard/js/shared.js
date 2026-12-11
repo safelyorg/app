@@ -77,7 +77,7 @@ function dashboardViewFromAddress(path) {
         return "view-watch";
     if (clean === "/vendors" || vendorIdFromAddress(clean))
         return "view-vendors";
-    if (clean === "/merchants")
+    if (clean === "/merchants" || /^\/merchants\/[0-9a-f-]{36}$/.test(clean))
         return "view-merchants";
     return "view-history";
 }

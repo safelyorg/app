@@ -813,8 +813,6 @@
   "dash.setup.go": "Ir para Configurações",
   "dash.merchants.title": "Comerciantes",
   "dash.merchants.desc": "Envie um formulário rápido para novos comerciantes. O Safely verifica a empresa, o dono e os documentos.",
-  "dash.merchants.soon_title": "As verificações de comerciantes estão sendo criadas",
-  "dash.merchants.soon_text": "Em breve você poderá enviar um link a um comerciante aqui e ver o resultado com cartões, como nas verificações de fornecedores.",
   "dash.settings.checks_title": "O que você verifica?",
   "dash.settings.checks_desc": "O menu mostra as ferramentas da sua escolha. Você pode mudar quando quiser.",
   "dash.settings.checks_suppliers": "Fornecedores",
@@ -823,5 +821,9 @@
   "dash.settings.checks_merchants_desc": "Banco ou empresa de pagamentos que cadastra comerciantes",
   "dash.settings.checks_from_team": "O dono da sua equipe escolhe isso.",
   "dash.settings.checks_saved": "Salvo. O menu agora mostra suas ferramentas.",
-  "dash.settings.checks_save_failed": "Não foi possível salvar sua escolha. Tente de novo."
+  "dash.settings.checks_save_failed": "Não foi possível salvar sua escolha. Tente de novo.",
+  "dash.vendors.field.ein": "EIN",
+  "dash.vendors.field.owner_name": "Nome do dono",
+  "dash.vendors.card.ein": "EIN",
+  "dash.vendors.card.owner_sanctions": "Dono em listas de sanções"
 }

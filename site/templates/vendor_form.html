@@ -67,6 +67,9 @@
     .foot button.on { color: var(--ink); font-weight: 700; }
     .saved { color: var(--muted); font-size: 12.5px; align-self: center; }
     .hidden { display: none !important; }
+    /* Merchant forms (a bank onboarding a US merchant) only. */
+    .m-only { display: none; }
+    body[data-kind="merchant"] .m-only { display: block; }
     .doc-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
     .doc-row > span:first-child { flex: 1; min-width: 200px; }
     .btn.small { height: 38px; padding: 0 16px; font-size: 13.5px; display: inline-flex; align-items: center; }
@@ -106,6 +109,16 @@
             <label for="f-company_name" data-t="company_name">Legal company name</label>
             <input id="f-company_name" autocomplete="organization" maxlength="200">
           </div>
+          <div class="field" data-field="ein">
+            <label for="f-ein" data-t="ein">EIN (Employer Identification Number)</label>
+            <input id="f-ein" inputmode="numeric" maxlength="12" placeholder="12-3456789" autocomplete="off">
+            <p class="hint" data-t="ein_hint">9 digits, from your IRS letter.</p>
+          </div>
+          <div class="field" data-field="owner_name">
+            <label for="f-owner_name" data-t="owner_name">Owner's full name</label>
+            <input id="f-owner_name" autocomplete="name" maxlength="200">
+            <p class="hint" data-t="owner_hint">The person who owns or controls the business.</p>
+          </div>
           <div class="field" data-field="country">
             <label for="f-country" data-t="country">Country</label>
             <input id="f-country" autocomplete="country-name" maxlength="200">
@@ -134,6 +147,7 @@
           <div class="field full" data-field="address">
             <label for="f-address"><span data-t="address">Company address</span> <em data-t="optional">(optional)</em></label>
             <input id="f-address" autocomplete="street-address" maxlength="200">
+            <p class="hint m-only" data-t="address_hint">Street, city, state and ZIP code.</p>
           </div>
         </div>
 
@@ -270,7 +284,22 @@
       err_code_expired: "That code is too old. Please send a new one.",
       err_code_too_many_tries: "Too many tries. Please send a new code.",
       err_code_wait: "Please wait a minute before asking for a new code.",
-      err_other: "Something went wrong. Please try again in a moment."
+      err_other: "Something went wrong. Please try again in a moment.",
+      ein: "EIN (Employer Identification Number)", ein_hint: "9 digits, from your IRS letter.",
+      owner_name: "Owner's full name", owner_hint: "The person who owns or controls the business.",
+      address_hint: "Street, city, state and ZIP code.",
+      // A merchant's form (a bank or payment company onboarding a US
+      // merchant): "m_" texts replace the vendor ones.
+      m_requested_by: "Merchant check requested by",
+      m_title: "Quick merchant check",
+      m_intro: "{buyer} asks every new merchant to confirm a few details before they start. It takes about 3 minutes.",
+      m_step_1: "Business",
+      m_company_name: "Legal business name",
+      m_address: "US business address",
+      m_bank_account: "Account number",
+      m_bank_code: "Routing number",
+      m_doc_registration: "Certificate of Good Standing or business licence",
+      m_doc_bank: "Bank letter or voided check (with the account name)"
     },
     pt: {
       requested_by: "Verificação de fornecedor pedida por",
@@ -315,11 +344,24 @@
       err_code_expired: "Este código é antigo demais. Envie um novo.",
       err_code_too_many_tries: "Tentativas demais. Envie um novo código.",
       err_code_wait: "Espere um minuto antes de pedir um novo código.",
-      err_other: "Algo deu errado. Tente de novo em um instante."
+      err_other: "Algo deu errado. Tente de novo em um instante.",
+      ein: "EIN (número de identificação do empregador)", ein_hint: "9 dígitos, da carta do IRS.",
+      owner_name: "Nome completo do dono", owner_hint: "A pessoa que é dona ou controla o negócio.",
+      address_hint: "Rua, cidade, estado e CEP (ZIP).",
+      m_requested_by: "Verificação de comerciante pedida por",
+      m_title: "Verificação rápida de comerciante",
+      m_intro: "{buyer} pede a todos os novos comerciantes que confirmem alguns dados antes de começar. Leva cerca de 3 minutos.",
+      m_step_1: "Negócio",
+      m_company_name: "Razão social do negócio",
+      m_address: "Endereço comercial nos EUA",
+      m_bank_account: "Número da conta",
+      m_bank_code: "Routing number (código do banco)",
+      m_doc_registration: "Certificate of Good Standing ou licença do negócio",
+      m_doc_bank: "Carta do banco ou cheque cancelado (com o nome do titular)"
     }
   };
 
-  var FIELD_STEP = { company_name: 1, country: 1, company_number: 1, founded_year: 1, employees: 1, phone: 1, website: 1, address: 1, email: 2, bank_holder: 3, bank_account: 3, bank_code: 3 };
+  var FIELD_STEP = { company_name: 1, ein: 1, owner_name: 1, country: 1, company_number: 1, founded_year: 1, employees: 1, phone: 1, website: 1, address: 1, email: 2, bank_holder: 3, bank_account: 3, bank_code: 3 };
   var token = (location.pathname.split("/").filter(Boolean)[1] || "").trim();
   var api = "/api/v1/vendor-form/" + encodeURIComponent(token);
   var lang = "en";
@@ -330,7 +372,15 @@
   var saveTimer = null;
 
   function $(id) { return document.getElementById(id); }
-  function t(key) { return (TEXT[lang] && TEXT[lang][key]) || TEXT.en[key] || key; }
+  // A merchant's form uses the "m_" text where there is one.
+  function merchant() { return !!(data && data.check_kind === "merchant"); }
+  function t(key) {
+    if (merchant()) {
+      var m = (TEXT[lang] && TEXT[lang]["m_" + key]) || TEXT.en["m_" + key];
+      if (m) return m;
+    }
+    return (TEXT[lang] && TEXT[lang][key]) || TEXT.en[key] || key;
+  }
   function fill(text, values) {
     return text.replace(/\{(\w+)\}/g, function (_, k) { return values[k] != null ? values[k] : ""; });
   }
@@ -486,7 +536,7 @@
   }
 
   function renderReview() {
-    var labels = { company_name: "company_name", country: "country", company_number: "company_number", founded_year: "founded_year", employees: "employees", phone: "phone", website: "website", address: "address", email: "email" };
+    var labels = { company_name: "company_name", ein: "ein", owner_name: "owner_name", country: "country", company_number: "company_number", founded_year: "founded_year", employees: "employees", phone: "phone", website: "website", address: "address", email: "email" };
     var values = answers();
     var html = "";
     Object.keys(labels).forEach(function (f) {
@@ -627,7 +677,10 @@
   call("")
     .then(function (res) {
       data = res;
-      if (!saved) setLanguage(res.language);
+      document.body.setAttribute("data-kind", merchant() ? "merchant" : "vendor");
+      // Again now that the kind is known: a merchant's form has its own
+      // words (setLanguage also draws the form).
+      setLanguage(saved || res.language);
       Object.keys(res.answers || {}).forEach(function (f) {
         var el = $("f-" + f);
         if (el) el.value = res.answers[f];

@@ -100,6 +100,8 @@ interface VendorDetail {
 // The answers' names, in the form's order.
 const VENDOR_FIELDS: [string, string, string][] = [
   ["company_name", "dash.vendors.field.company_name", "Company name"],
+  ["ein", "dash.vendors.field.ein", "EIN"],
+  ["owner_name", "dash.vendors.field.owner_name", "Owner's name"],
   ["country", "dash.vendors.field.country", "Country"],
   ["company_number", "dash.vendors.field.company_number", "Company number"],
   ["founded_year", "dash.vendors.field.founded_year", "Year founded"],
@@ -147,6 +149,8 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   email_protection: ["dash.vendors.card.email_protection", "Email protection"],
   safe_browsing: ["dash.vendors.card.safe_browsing", "Safe-browsing lists"],
   online_reviews: ["dash.vendors.card.online_reviews", "Online reviews"],
+  ein: ["dash.vendors.card.ein", "EIN"],
+  owner_sanctions: ["dash.vendors.card.owner_sanctions", "Owner on sanctions lists"],
 };
 
 // The kinds of file a vendor can upload (backend vendor_checks.rs).
@@ -174,6 +178,98 @@ let vendorRisk = "all";
 let vendorSearch = "";
 let vendorOpenId: string | null = null;
 
+// Which page this script draws: the Vendors page ("vendor") or the
+// Merchants page ("merchant": a bank or payment company onboarding
+// merchants). The same code and API (onboarding checks), with its own
+// list, address and words.
+let vendorKind: "vendor" | "merchant" = "vendor";
+
+// A merchant's questions, in its form's order (backend
+// MERCHANT_FIELDS); a vendor's are VENDOR_FIELDS without these two.
+const MERCHANT_ASK_FIELDS = [
+  "company_name",
+  "ein",
+  "address",
+  "owner_name",
+  "email",
+  "phone",
+  "website",
+  "bank_holder",
+  "bank_account",
+  "bank_code",
+];
+
+function vendorsBodyId(): string {
+  return vendorKind === "merchant" ? "merchants-body" : "vendors-body";
+}
+
+function vendorsBody(): HTMLElement | null {
+  return document.getElementById(vendorsBodyId());
+}
+
+// The page's address: /vendors or /merchants.
+function vendorsPath(): string {
+  return vendorKind === "merchant" ? "/merchants" : "/vendors";
+}
+
+// The check's id in /vendors/<id> or /merchants/<id>, or null.
+function checkIdFromAddress(path: string): string | null {
+  const match = path.match(/^\/(?:vendors|merchants)\/([0-9a-fA-F-]{36})\/?$/);
+  return match ? match[1] : null;
+}
+
+// On the Merchants page, a vendor text in a bank's words ("vendor" ->
+// "merchant", in English and Portuguese).
+function vWords(text: string): string {
+  if (vendorKind !== "merchant") return text;
+  return text
+    .replace(/Vendors/g, "Merchants")
+    .replace(/vendors/g, "merchants")
+    .replace(/Vendor/g, "Merchant")
+    .replace(/vendor/g, "merchant")
+    .replace(/Suppliers/g, "Merchants")
+    .replace(/suppliers/g, "merchants")
+    .replace(/Supplier/g, "Merchant")
+    .replace(/supplier/g, "merchant")
+    .replace(/Fornecedores/g, "Comerciantes")
+    .replace(/fornecedores/g, "comerciantes")
+    .replace(/Fornecedor/g, "Comerciante")
+    .replace(/fornecedor/g, "comerciante")
+    // A bank approves a merchant; it does not pay it for goods.
+    .replace("Don't pay this merchant yet", "Don't approve this merchant yet")
+    .replace("Não pague este comerciante ainda", "Não aprove este comerciante ainda")
+    .replace("Check these points before you pay", "Check these points before you approve")
+    .replace("Confira estes pontos antes de pagar", "Confira estes pontos antes de aprovar");
+}
+
+function vt(key: string, fallback: string): string {
+  return vWords(t(key, fallback));
+}
+
+// The list's address in the API: this page's kind, and whose checks.
+function vendorListQuery(): string {
+  return "?kind=" + vendorKind + (vendorWho === "me" ? "" : "&who=" + encodeURIComponent(vendorWho));
+}
+
+// Switches the script to the Vendors or the Merchants page. The other
+// page's content is cleared (both use the same ids inside).
+function useVendorKind(kind: "vendor" | "merchant"): void {
+  if (kind === vendorKind) return;
+  const other = vendorsBody();
+  if (other) {
+    other.innerHTML =
+      '<div class="text-center text-muted text-sm py-16">' + vEsc(t("dash.common.loading", "Loading...")) + "</div>";
+  }
+  vendorKind = kind;
+  vendorList = null;
+  vendorWho = "me";
+  vendorRisk = "all";
+  vendorSearch = "";
+  vendorOpenId = null;
+  vendorOpenDetail = null;
+  vendorsAddressShown = "";
+}
+
 function vEsc(text: unknown): string {
   return String(text ?? "")
     .replace(/&/g, "&amp;")
@@ -184,7 +280,7 @@ function vEsc(text: unknown): string {
 
 function vendorFieldName(field: string): string {
   const found = VENDOR_FIELDS.find((f) => f[0] === field);
-  return found ? t(found[1], found[2]) : field;
+  return found ? vt(found[1], found[2]) : field;
 }
 
 function vPill(cls: string, text: string): string {
@@ -205,25 +301,25 @@ const V_WARN = "bg-[#fef3c7] text-[#92400e]";
 function vendorStatusPill(status: string): string {
   switch (status) {
     case "invited":
-      return vPill(V_GREY, t("dash.vendors.status.invited", "Invited"));
+      return vPill(V_GREY, vt("dash.vendors.status.invited", "Invited"));
     case "opened":
-      return vPill(V_GREY, t("dash.vendors.status.opened", "Opened the form"));
+      return vPill(V_GREY, vt("dash.vendors.status.opened", "Opened the form"));
     case "checking":
-      return vPill(V_GREY, t("dash.vendors.status.checking", "Checking…"));
+      return vPill(V_GREY, vt("dash.vendors.status.checking", "Checking…"));
     case "no_scans":
-      return vPill(V_WARN, t("dash.vendors.status.no_scans", "Waiting for scans"));
+      return vPill(V_WARN, vt("dash.vendors.status.no_scans", "Waiting for scans"));
     case "ready":
-      return vPill("bg-ink text-bg", t("dash.vendors.status.ready", "Ready to review"));
+      return vPill("bg-ink text-bg", vt("dash.vendors.status.ready", "Ready to review"));
     case "more_info":
-      return vPill(V_WARN, t("dash.vendors.status.more_info", "Asked for changes"));
+      return vPill(V_WARN, vt("dash.vendors.status.more_info", "Asked for changes"));
     case "approved":
-      return vPill(V_GOOD, "✓ " + t("dash.vendors.status.approved", "Approved"));
+      return vPill(V_GOOD, "✓ " + vt("dash.vendors.status.approved", "Approved"));
     case "rejected":
-      return vPill(V_BAD, t("dash.vendors.status.rejected", "Rejected"));
+      return vPill(V_BAD, vt("dash.vendors.status.rejected", "Rejected"));
     case "canceled":
-      return vPill(V_GREY, t("dash.vendors.status.canceled", "Canceled"));
+      return vPill(V_GREY, vt("dash.vendors.status.canceled", "Canceled"));
     case "expired":
-      return vPill(V_GREY, t("dash.vendors.status.expired", "Link expired"));
+      return vPill(V_GREY, vt("dash.vendors.status.expired", "Link expired"));
     default:
       return vPill(V_GREY, status);
   }
@@ -275,36 +371,38 @@ function vField(id: string, label: string, value = "", placeholder = ""): string
 
 // The invite box: one vendor, or a list (CSV).
 function buildInviteBox(buyer: string): string {
-  const optional = t("dash.vendors.optional", "optional");
+  const optional = vt("dash.vendors.optional", "optional");
   return (
     '<div id="vendor-invite" class="hidden bg-surface border border-line rounded-2xl p-5 mb-6">' +
     '<div class="flex items-center justify-between gap-3 mb-4">' +
     '<div class="text-[15px] font-bold">' +
-    vEsc(t("dash.vendors.invite_title", "Invite vendors")) +
+    vEsc(vt("dash.vendors.invite_title", "Invite vendors")) +
     "</div>" +
     '<div class="flex gap-1 bg-surface2 rounded-lg p-1 text-[12px] font-bold">' +
     '<button type="button" data-vendor-mode="one" class="px-3 py-1.5 rounded-md bg-surface">' +
-    vEsc(t("dash.vendors.one_vendor", "One vendor")) +
+    vEsc(vt("dash.vendors.one_vendor", "One vendor")) +
     '</button><button type="button" data-vendor-mode="list" class="px-3 py-1.5 rounded-md text-muted">' +
-    vEsc(t("dash.vendors.upload_list", "Upload a list")) +
+    vEsc(vt("dash.vendors.upload_list", "Upload a list")) +
     "</button></div></div>" +
     '<div class="grid sm:grid-cols-2 gap-3">' +
-    vField("vi-buyer", t("dash.vendors.your_company", "Your company name (the vendor sees it)"), buyer) +
+    vField("vi-buyer", vt("dash.vendors.your_company", "Your company name (the vendor sees it)"), buyer) +
     '<label class="block"><span class="block text-[12px] font-semibold text-muted mb-1.5">' +
-    vEsc(t("dash.vendors.form_language", "Form language")) +
+    vEsc(vt("dash.vendors.form_language", "Form language")) +
     '</span><select id="vi-language" class="' +
     V_INPUT +
     '"><option value="en">English</option><option value="pt">Português</option></select></label>' +
     "</div>" +
     '<div data-vendor-panel="one" class="grid sm:grid-cols-2 gap-3 mt-3">' +
-    vField("vi-name", t("dash.vendors.vendor_company", "Vendor's company name")) +
-    vField("vi-email", t("dash.vendors.vendor_email", "Vendor's email")) +
-    vField("vi-country", t("dash.vendors.field.country", "Country") + " (" + optional + ")") +
-    vField("vi-phone", t("dash.vendors.field.phone", "Phone") + " (" + optional + ")") +
-    vField("vi-website", t("dash.vendors.field.website", "Website") + " (" + optional + ")") +
+    vField("vi-name", vt("dash.vendors.vendor_company", "Vendor's company name")) +
+    vField("vi-email", vt("dash.vendors.vendor_email", "Vendor's email")) +
+    (vendorKind === "merchant"
+      ? ""
+      : vField("vi-country", vt("dash.vendors.field.country", "Country") + " (" + optional + ")")) +
+    vField("vi-phone", vt("dash.vendors.field.phone", "Phone") + " (" + optional + ")") +
+    vField("vi-website", vt("dash.vendors.field.website", "Website") + " (" + optional + ")") +
     '<p class="text-[11.5px] text-muted self-end pb-1">' +
     vEsc(
-      t(
+      vt(
         "dash.vendors.known_hint",
         "What you already know is compared with the vendor's answers.",
       ),
@@ -313,7 +411,7 @@ function buildInviteBox(buyer: string): string {
     '<div data-vendor-panel="list" class="hidden mt-3">' +
     '<p class="text-[12.5px] text-muted mb-2">' +
     vEsc(
-      t(
+      vt(
         "dash.vendors.csv_help",
         "A CSV file with the columns name, email, country, phone, website (only name and email are needed). Up to 200 vendors.",
       ),
@@ -322,20 +420,20 @@ function buildInviteBox(buyer: string): string {
     '<textarea id="vi-csv" rows="5" class="mt-2 w-full p-3 rounded-lg border border-line bg-surface text-[12.5px] font-mono outline-none focus:border-ink" placeholder="name,email,country\nNorthfield Metals,sales@northfield.com,United States"></textarea>' +
     '<p id="vi-csv-count" class="text-[12px] text-muted mt-1"></p></div>' +
     '<label class="flex items-center gap-2 mt-4 text-[13px]"><input type="checkbox" id="vi-send" checked /> ' +
-    vEsc(t("dash.vendors.send_email", "Safely emails the link to the vendor")) +
+    vEsc(vt("dash.vendors.send_email", "Safely emails the link to the vendor")) +
     "</label>" +
     '<div class="flex flex-wrap items-center gap-2 mt-4">' +
     '<button type="button" data-vendor-send class="' +
     V_BTN_DARK +
     '">' +
-    vEsc(t("dash.vendors.send_invite", "Send invite")) +
+    vEsc(vt("dash.vendors.send_invite", "Send invite")) +
     '</button><button type="button" data-vendor-close-invite class="' +
     V_BTN +
     '">' +
     vEsc(t("dash.common.cancel", "Cancel")) +
     "</button>" +
     '<span class="text-[12px] text-muted">' +
-    vEsc(t("dash.vendors.scan_note", "Each vendor uses 1 scan, when they send the form.")) +
+    vEsc(vt("dash.vendors.scan_note", "Each vendor uses 1 scan, when they send the form.")) +
     "</span></div>" +
     '<div id="vi-result" class="mt-4"></div></div>'
   );
@@ -364,12 +462,12 @@ function buildInviteResult(invited: InvitedRow[], _vendors: { email: string; pho
     html +=
       '<div class="text-[13px] font-bold mb-1">' +
       vEsc(
-        t("dash.vendors.invited_done", "{n} invited. {sent} emailed by Safely.")
+        vt("dash.vendors.invited_done", "{n} invited. {sent} emailed by Safely.")
           .replace("{n}", String(fresh.length))
           .replace("{sent}", String(sent)),
       ) +
       '</div><p class="text-[12px] text-muted mb-2">' +
-      vEsc(t("dash.vendors.links_once", "Copy the links now if you want to send them yourself: they are shown only once.")) +
+      vEsc(vt("dash.vendors.links_once", "Copy the links now if you want to send them yourself: they are shown only once.")) +
       "</p>" +
       fresh.map((i) => vendorLinkBox(i.name, i.link as string)).join("");
   }
@@ -377,7 +475,7 @@ function buildInviteResult(invited: InvitedRow[], _vendors: { email: string; pho
     html +=
       '<div class="mt-3 rounded-xl bg-[#fef3c7] text-[#92400e] p-3 text-[12.5px]">' +
       vEsc(
-        t(
+        vt(
           "dash.vendors.email_limited",
           "Not emailed to {list}: this address already got the most Safely emails for today. Copy the link and send it yourself.",
         ).replace("{list}", limited.map((i) => i.email).join(", ")),
@@ -387,10 +485,10 @@ function buildInviteResult(invited: InvitedRow[], _vendors: { email: string; pho
   if (already.length) {
     html +=
       '<div class="mt-3 text-[13px] font-bold mb-1">' +
-      vEsc(t("dash.vendors.already_title", "Already invited")) +
+      vEsc(vt("dash.vendors.already_title", "Already invited")) +
       '</div><p class="text-[12px] text-muted mb-1">' +
       vEsc(
-        t(
+        vt(
           "dash.vendors.already_text",
           "These vendors already have an open check. Open it instead of inviting again; after your decision you can invite them again.",
         ),
@@ -429,7 +527,7 @@ function vendorLinkBox(name: string, link: string): string {
     '" class="' +
     V_BTN +
     '">' +
-    vEsc(t("dash.vendors.copy", "Copy link")) +
+    vEsc(vt("dash.vendors.copy", "Copy link")) +
     "</button>" +
     "</div>"
   );
@@ -443,11 +541,11 @@ function buildVendorsPage(list: VendorList): string {
     return (
       '<div class="rounded-2xl border border-dashed border-line p-8 text-center bg-surface">' +
       '<div class="text-[15px] font-bold">' +
-      vEsc(t("dash.vendors.locked_title", "Vendor checks are on the Team and Enterprise plans")) +
+      vEsc(vt("dash.vendors.locked_title", "Vendor checks are on the Team and Enterprise plans")) +
       "</div>" +
       '<div class="text-[13px] text-muted mt-1.5 max-w-md mx-auto leading-relaxed">' +
       vEsc(
-        t(
+        vt(
           "dash.vendors.locked_text",
           "Send new vendors a short form. Safely checks their answers (bank account name, email, website age, sanctions lists, company registers, scam reports) and only your team sees the result.",
         ),
@@ -467,12 +565,12 @@ function buildVendorsPage(list: VendorList): string {
       ? '<div class="flex flex-wrap gap-2 mb-5"><button type="button" data-vendor-invite class="' +
         V_BTN_DARK +
         '">+ ' +
-        vEsc(t("dash.vendors.invite", "Invite vendor")) +
+        vEsc(vt("dash.vendors.invite", "Invite vendor")) +
         "</button></div>" +
         buildInviteBox(list.buyer_company || "")
       : '<div data-vendor-free class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-surface px-4 py-3.5"><div class="text-[12.5px] text-muted max-w-xl">' +
         vEsc(
-          t(
+          vt(
             "dash.vendors.free_note",
             "You're on the Free plan: your vendors show their score and top 3 reasons. Inviting vendors and the full checks are on the Team and Enterprise plans.",
           ),
@@ -483,10 +581,10 @@ function buildVendorsPage(list: VendorList): string {
         vEsc(t("dash.detail.see_plans", "See plans")) +
         "</button></div>") +
     '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">' +
-    vendorStat(String(c.waiting || 0), t("dash.vendors.stat_waiting", "waiting for the vendor")) +
-    vendorStat(String(c.to_review || 0), t("dash.vendors.stat_review", "ready to review"), true) +
-    vendorStat(String(c.approved || 0), t("dash.vendors.stat_approved", "approved")) +
-    vendorStat(String(c.flagged || 0), t("dash.vendors.stat_flagged", "high risk")) +
+    vendorStat(String(c.waiting || 0), vt("dash.vendors.stat_waiting", "waiting for the vendor")) +
+    vendorStat(String(c.to_review || 0), vt("dash.vendors.stat_review", "ready to review"), true) +
+    vendorStat(String(c.approved || 0), vt("dash.vendors.stat_approved", "approved")) +
+    vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk")) +
     "</div>";
 
   // The same bar as History: the title, whose vendors, search, risk.
@@ -503,7 +601,7 @@ function buildVendorsPage(list: VendorList): string {
   html +=
     '<div class="flex justify-between items-center mb-4 gap-3 flex-wrap">' +
     '<div class="flex items-center gap-2.5 w-full sm:w-auto"><h2 class="text-[15px] font-bold tracking-tight">' +
-    vEsc(t("dash.vendors.list_title", "Vendor checks")) +
+    vEsc(vt("dash.vendors.list_title", "Vendor checks")) +
     "</h2>" +
     (list.team ? '<div id="vendor-who" class="relative">' + buildVendorWho(list) + "</div>" : "") +
     '</div><div class="flex gap-2 flex-nowrap items-center"><div class="relative">' +
@@ -527,11 +625,11 @@ function buildVendorsPage(list: VendorList): string {
       '<div class="text-[14px] font-bold">' +
       vEsc(
         vendorWho === "me"
-          ? t("dash.vendors.empty_title", "No vendors yet")
-          : t("dash.vendors.empty_other", "No vendors here yet"),
+          ? vt("dash.vendors.empty_title", "No vendors yet")
+          : vt("dash.vendors.empty_other", "No vendors here yet"),
       ) +
       '</div><div class="text-[13px] text-muted mt-1.5">' +
-      vEsc(t("dash.vendors.empty_text", 'Click "Invite vendor" to send your first form.')) +
+      vEsc(vt("dash.vendors.empty_text", 'Click "Invite vendor" to send your first form.')) +
       "</div></div>"
     );
   }
@@ -543,10 +641,10 @@ function buildVendorsPage(list: VendorList): string {
     '<col style="width:170px" /><col class="hidden sm:table-column" style="width:120px" /><col style="width:90px" /></colgroup>' +
     '<thead><tr class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line">' +
     '<th class="px-4 py-3">' +
-    vEsc(t("dash.vendors.col_vendor", "Vendor")) +
+    vEsc(vt("dash.vendors.col_vendor", "Vendor")) +
     "</th>" +
     (allTeam
-      ? '<th class="hidden sm:table-cell px-4 py-3">' + vEsc(t("dash.vendors.col_invited_by", "Invited by")) + "</th>"
+      ? '<th class="hidden sm:table-cell px-4 py-3">' + vEsc(vt("dash.vendors.col_invited_by", "Invited by")) + "</th>"
       : "") +
     '<th class="px-4 py-3">' +
     vEsc(t("dash.watch.col_status", "Status")) +
@@ -583,7 +681,7 @@ function buildVendorsPage(list: VendorList): string {
   });
   html +=
     '</tbody></table><div id="vendor-no-match" class="hidden text-center text-muted text-[13px] py-10">' +
-    vEsc(t("dash.vendors.no_match", "No vendors match your search.")) +
+    vEsc(vt("dash.vendors.no_match", "No vendors match your search.")) +
     "</div></div>";
   return html;
 }
@@ -591,12 +689,12 @@ function buildVendorsPage(list: VendorList): string {
 // "My vendors" / "All team vendors" / one person, like History's
 // dropdown (team_history.ts): the same people and rules.
 function vendorWhoLabel(list: VendorList, who: string): string {
-  if (who === "me") return t("dash.vendors.who_mine", "My vendors");
-  if (who === "team") return t("dash.vendors.who_team", "All team vendors");
+  if (who === "me") return vt("dash.vendors.who_mine", "My vendors");
+  if (who === "team") return vt("dash.vendors.who_team", "All team vendors");
   const person = (list.people || []).find((p) => p.id === who);
   const email = person ? person.email : "";
   const name = email.indexOf("@") > 0 ? email.slice(0, email.indexOf("@")) : email;
-  return t("dash.vendors.who_person", "{name}'s vendors").replace("{name}", name);
+  return vt("dash.vendors.who_person", "{name}'s vendors").replace("{name}", name);
 }
 
 function buildVendorWho(list: VendorList): string {
@@ -650,7 +748,7 @@ function buildVendorWho(list: VendorList): string {
 function filterVendorRows(): void {
   const words = vendorSearch.trim().toLowerCase();
   let shown = 0;
-  document.querySelectorAll("#vendors-body tr[data-vendor-row]").forEach((tr) => {
+  document.querySelectorAll("#" + vendorsBodyId() + " tr[data-vendor-row]").forEach((tr) => {
     const el = tr as HTMLElement;
     const okRisk = vendorRisk === "all" || el.dataset.vendorLevel === vendorRisk;
     const okText = !words || (el.dataset.vendorText || "").indexOf(words) !== -1;
@@ -659,7 +757,7 @@ function filterVendorRows(): void {
     if (show) shown++;
   });
   const none = document.getElementById("vendor-no-match");
-  if (none) none.classList.toggle("hidden", shown > 0 || !document.querySelector("#vendors-body tr[data-vendor-row]"));
+  if (none) none.classList.toggle("hidden", shown > 0 || !document.querySelector("#" + vendorsBodyId() + " tr[data-vendor-row]"));
 }
 
 // One check, as a row of a scan's Details tab (detail_view.ts
@@ -681,7 +779,7 @@ const V_FLAGGED = (kind: string) => kind === "bad" || kind === "caution";
 
 function vendorCardTitle(c: VendorCardData): string {
   const title = VENDOR_CARD_TITLES[c.key];
-  return title ? t(title[0], title[1]) : c.label;
+  return title ? vt(title[0], title[1]) : c.label;
 }
 
 // What adds to the score: the same points as the backend
@@ -730,9 +828,9 @@ function vendorScoreCard(d: VendorDetail): string {
         : t("dash.risk.low", "Low risk");
   const say =
     level === "high"
-      ? t("dash.vendors.say_high", "Don't pay this vendor yet.")
+      ? vt("dash.vendors.say_high", "Don't pay this vendor yet.")
       : level === "caution"
-        ? t("dash.detail.say_caution", "Check these points before you pay.")
+        ? vWords(t("dash.detail.say_caution", "Check these points before you pay."))
         : flags === 0
           ? t("dash.detail.say_low_clean", "No warning signs found.")
           : t("dash.detail.say_low", "No serious warning signs.");
@@ -757,9 +855,9 @@ function vendorScoreCard(d: VendorDetail): string {
     '<b style="left:' +
     score +
     '%"></b></div><div class="vd-scale-labels">' +
-    zone("low", t("dash.vendors.scale_low", "Low 0–19"), level === "low") +
-    zone("caution", t("dash.vendors.scale_caution", "Caution 20–49"), level === "caution") +
-    zone("high", t("dash.vendors.scale_high", "High 50+"), level === "high") +
+    zone("low", vt("dash.vendors.scale_low", "Low 0–19"), level === "low") +
+    zone("caution", vt("dash.vendors.scale_caution", "Caution 20–49"), level === "caution") +
+    zone("high", vt("dash.vendors.scale_high", "High 50+"), level === "high") +
     "</div></div>";
 
   const { list, sanctioned } = vendorPoints(d);
@@ -769,15 +867,15 @@ function vendorScoreCard(d: VendorDetail): string {
       vEsc(t("dash.detail.score_locked", "See what adds to the score on the Team and Enterprise plans.")) +
       "</span></div></div>"
     : "";
-  let points = '<div class="vd-points"><div class="vd-points-title">' + vEsc(t("dash.vendors.score_adds", "What adds to the score")) + "</div>";
+  let points = '<div class="vd-points"><div class="vd-points-title">' + vEsc(vt("dash.vendors.score_adds", "What adds to the score")) + "</div>";
   if (sanctioned) {
     points +=
       '<div class="vd-point"><i class="vd-dot is-bad"></i><span>' +
-      vEsc(t("dash.vendors.score_sanctions", "On a sanctions list: the score is 100.")) +
+      vEsc(vt("dash.vendors.score_sanctions", "On a sanctions list: the score is 100.")) +
       "</span><b>100</b></div>";
   }
   if (!list.length && !sanctioned) {
-    points += '<div class="vd-point is-none"><span>' + vEsc(t("dash.vendors.score_nothing", "Nothing added to the score.")) + "</span></div>";
+    points += '<div class="vd-point is-none"><span>' + vEsc(vt("dash.vendors.score_nothing", "Nothing added to the score.")) + "</span></div>";
   }
   list.slice(0, VENDOR_POINTS_SHOWN).forEach((p) => {
     points +=
@@ -792,7 +890,7 @@ function vendorScoreCard(d: VendorDetail): string {
   if (list.length > VENDOR_POINTS_SHOWN) {
     points +=
       '<div class="vd-point is-none"><span>' +
-      vEsc(t("dash.vendors.score_more", "+{n} more in the list below").replace("{n}", String(list.length - VENDOR_POINTS_SHOWN))) +
+      vEsc(vt("dash.vendors.score_more", "+{n} more in the list below").replace("{n}", String(list.length - VENDOR_POINTS_SHOWN))) +
       "</span></div>";
   }
   points += "</div>";
@@ -844,7 +942,7 @@ function vendorDecisionPanel(d: VendorDetail): string {
   const reviewed = ["ready", "approved", "rejected"].includes(d.status);
   const decided = !!d.decided_on && (d.status === "approved" || d.status === "rejected");
   const approved = d.status === "approved";
-  let html = '<div id="vendor-decision" class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(t("dash.vendors.your_decision", "Your decision")) + "</div>";
+  let html = '<div id="vendor-decision" class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(vt("dash.vendors.your_decision", "Your decision")) + "</div>";
   if (decided) {
     html +=
       '<div class="mt-3 flex items-start gap-3"><span class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-[13px] font-bold ' +
@@ -852,10 +950,10 @@ function vendorDecisionPanel(d: VendorDetail): string {
       '">' +
       (approved ? "✓" : "✕") +
       '</span><div class="min-w-0"><div class="text-[14px] font-bold">' +
-      vEsc(approved ? t("dash.vendors.status.approved", "Approved") : t("dash.vendors.status.rejected", "Rejected")) +
+      vEsc(approved ? vt("dash.vendors.status.approved", "Approved") : vt("dash.vendors.status.rejected", "Rejected")) +
       '</div><div class="text-[12.5px] text-muted mt-0.5">' +
       vEsc(
-        t("dash.vendors.decided", "Decided by {who} on {date}")
+        vt("dash.vendors.decided", "Decided by {who} on {date}")
           .replace("{who}", d.decided_by || "—")
           .replace("{date}", d.decided_on || ""),
       ) +
@@ -865,22 +963,22 @@ function vendorDecisionPanel(d: VendorDetail): string {
   } else if (reviewed) {
     html +=
       '<div class="mt-2 text-[12.5px] text-muted">' +
-      vEsc(t("dash.vendors.not_decided", "Not decided yet. Your team sees your decision and note; the vendor never does.")) +
+      vEsc(vt("dash.vendors.not_decided", "Not decided yet. Your team sees your decision and note; the vendor never does.")) +
       "</div>";
   } else if (d.status === "more_info") {
     html +=
       '<div class="mt-2 text-[12.5px] text-muted">' +
-      vEsc(t("dash.vendors.waiting_fix", "Waiting for the vendor to fix some answers.")) +
+      vEsc(vt("dash.vendors.waiting_fix", "Waiting for the vendor to fix some answers.")) +
       "</div>";
   }
   // Free: the decision is shown, but deciding needs a paid plan.
   if (vendorIsFree(d)) return html + "</div>";
   const buttons: string[] = [];
   if (reviewed) {
-    if (d.status !== "approved") buttons.push(b('data-vendor-decide="approve"', t("dash.vendors.approve", "Approve"), true));
-    if (d.status !== "rejected") buttons.push(b('data-vendor-decide="reject"', t("dash.vendors.reject", "Reject")));
+    if (d.status !== "approved") buttons.push(b('data-vendor-decide="approve"', vt("dash.vendors.approve", "Approve"), true));
+    if (d.status !== "rejected") buttons.push(b('data-vendor-decide="reject"', vt("dash.vendors.reject", "Reject")));
   }
-  if (reviewed || d.status === "more_info") buttons.push(b("data-vendor-ask-open", t("dash.vendors.ask", "Ask for more info")));
+  if (reviewed || d.status === "more_info") buttons.push(b("data-vendor-ask-open", vt("dash.vendors.ask", "Ask for more info")));
   if (buttons.length) html += '<div data-vendor-actions class="flex flex-wrap gap-2 mt-3.5">' + buttons.join("") + "</div>";
   html += buildDecideBox();
   // New bank details, or any other answers: "Ask for more info".
@@ -901,10 +999,10 @@ function vendorAccountPanel(d: VendorDetail): string {
     '"><div class="' +
     V_PANEL_TITLE +
     '">' +
-    vEsc(t("dash.vendors.account_title", "Check an account before you pay")) +
+    vEsc(vt("dash.vendors.account_title", "Check an account before you pay")) +
     '</div><div class="text-[12.5px] text-muted mt-1.5">' +
     vEsc(
-      t(
+      vt(
         "dash.vendors.account_text",
         "Got an invoice or an email with bank details? Paste the account number here. Safely compares it with the one this vendor gave you.",
       ),
@@ -912,11 +1010,11 @@ function vendorAccountPanel(d: VendorDetail): string {
     '</div><div class="flex gap-2 mt-3"><input id="vendor-account-input" class="' +
     V_INPUT +
     '" placeholder="' +
-    vEsc(t("dash.vendors.account_placeholder", "IBAN or account number")) +
+    vEsc(vt("dash.vendors.account_placeholder", "IBAN or account number")) +
     '" autocomplete="off" /><button type="button" data-vendor-account-check class="' +
     V_BTN_DARK +
     ' flex-shrink-0">' +
-    vEsc(t("dash.vendors.account_check", "Check")) +
+    vEsc(vt("dash.vendors.account_check", "Check")) +
     '</button></div><div id="vendor-account-result" class="mt-3 empty:hidden"></div></div>'
   );
 }
@@ -944,16 +1042,16 @@ function vendorAccountResult(v: AccountVerdict): string {
   if (v.result === "same") {
     html = box(
       V_GOOD,
-      t("dash.vendors.account_same", "Same account as the one this vendor gave"),
-      t("dash.vendors.account_same_text", "Ending {end}, in the name \"{holder}\". Still check the name on the invoice is the company's.")
+      vt("dash.vendors.account_same", "Same account as the one this vendor gave"),
+      vt("dash.vendors.account_same_text", "Ending {end}, in the name \"{holder}\". Still check the name on the invoice is the company's.")
         .replace("{end}", end)
         .replace("{holder}", v.holder || "—"),
     );
   } else if (v.result === "old") {
     html = box(
       V_BAD,
-      t("dash.vendors.account_old", "This is the vendor's OLD account"),
-      t(
+      vt("dash.vendors.account_old", "This is the vendor's OLD account"),
+      vt(
         "dash.vendors.account_old_text",
         "The vendor gave it on {date}, then changed it (the account now ends in {end}). Don't pay to it before you confirm with the vendor.",
       )
@@ -963,8 +1061,8 @@ function vendorAccountResult(v: AccountVerdict): string {
   } else if (v.result === "different") {
     html = box(
       V_BAD,
-      t("dash.vendors.account_different", "This is NOT the account this vendor gave you"),
-      t(
+      vt("dash.vendors.account_different", "This is NOT the account this vendor gave you"),
+      vt(
         "dash.vendors.account_different_text",
         "The vendor's account ends in {end}. Don't pay. Call the vendor on a number you already had, not one in the invoice or email.",
       ).replace("{end}", end),
@@ -972,8 +1070,8 @@ function vendorAccountResult(v: AccountVerdict): string {
   } else {
     html = box(
       V_GREY,
-      t("dash.vendors.account_none", "This vendor gave no account number"),
-      t(
+      vt("dash.vendors.account_none", "This vendor gave no account number"),
+      vt(
         "dash.vendors.account_none_text",
         "There is nothing to compare with. Use \"Ask for more info\" and tick the bank answers to ask the vendor for them first.",
       ),
@@ -982,7 +1080,7 @@ function vendorAccountResult(v: AccountVerdict): string {
   if (v.valid_iban === false) {
     html +=
       '<div class="text-[12px] text-coral font-semibold mt-2">' +
-      vEsc(t("dash.vendors.account_bad_iban", "This IBAN's check digits are wrong: a typo, or a made-up number.")) +
+      vEsc(vt("dash.vendors.account_bad_iban", "This IBAN's check digits are wrong: a typo, or a made-up number.")) +
       "</div>";
   }
   return html;
@@ -1065,13 +1163,13 @@ function linkMiniLine(key: string, until: string): string {
     '" class="bg-surface border border-line rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-[12.5px]"><span class="text-muted">' +
     vEsc(
       until
-        ? t("dash.vendors.link_mini", "The form link is open until {date}.").replace("{date}", until)
-        : t("dash.vendors.link_mini_closed", "Form link"),
+        ? vt("dash.vendors.link_mini", "The form link is open until {date}.").replace("{date}", until)
+        : vt("dash.vendors.link_mini_closed", "Form link"),
     ) +
     '</span><button type="button" data-vendor-link-show="' +
     vEsc(key) +
     '" class="font-bold text-ink hover:underline">' +
-    vEsc(t("dash.vendors.link_show", "Show")) +
+    vEsc(vt("dash.vendors.link_show", "Show")) +
     "</button></div>"
   );
 }
@@ -1089,21 +1187,21 @@ function vendorLinkPanel(d: VendorDetail): string {
   if (vendorIsFree(d) || (!linkOpen && !closed && !waitingScans)) return "";
   const until = linkOpen ? d.expires_on || "" : "";
   if (!waitingScans && closedLinkBoxes().includes(linkBoxKey(d))) return linkMiniLine(linkBoxKey(d), until);
-  const closeBtn = '<button type="button" data-vendor-link-close="' + vEsc(linkBoxKey(d)) + '" class="' + V_BTN + '">' + vEsc(t("dash.vendors.close", "Close")) + "</button>";
+  const closeBtn = '<button type="button" data-vendor-link-close="' + vEsc(linkBoxKey(d)) + '" class="' + V_BTN + '">' + vEsc(vt("dash.vendors.close", "Close")) + "</button>";
   const fresh = linkOpen ? vendorFreshLinks[d.id] : undefined;
-  let html = '<div id="vendor-link" data-until="' + vEsc(until) + '" class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(waitingScans ? t("dash.vendors.check_title", "The check") : t("dash.vendors.form_link", "Form link")) + "</div>";
+  let html = '<div id="vendor-link" data-until="' + vEsc(until) + '" class="' + V_PANEL + '"><div class="' + V_PANEL_TITLE + '">' + vEsc(waitingScans ? vt("dash.vendors.check_title", "The check") : vt("dash.vendors.form_link", "Form link")) + "</div>";
   const buttons: string[] = [];
   if (linkOpen) {
     html +=
       '<div class="mt-2 text-[12.5px] text-muted">' +
       vEsc(
-        t("dash.vendors.waiting_note", "The link works until {date}. Only you can see the result: the vendor never does.").replace(
+        vt("dash.vendors.waiting_note", "The link works until {date}. Only you can see the result: the vendor never does.").replace(
           "{date}",
           d.expires_on,
         ),
       ) +
       (d.ask_fields.length
-        ? "<br />" + vEsc(t("dash.vendors.asked_for", "Asked to fix: {list}").replace("{list}", d.ask_fields.map(vendorFieldName).join(", ")))
+        ? "<br />" + vEsc(vt("dash.vendors.asked_for", "Asked to fix: {list}").replace("{list}", d.ask_fields.map(vendorFieldName).join(", ")))
         : "") +
       "</div>";
     // The new link itself, while this page is open (it can't be shown
@@ -1114,15 +1212,15 @@ function vendorLinkPanel(d: VendorDetail): string {
         vEsc(fresh) +
         "</code>";
       buttons.push(
-        '<button type="button" data-vendor-copy="' + vEsc(fresh) + '" class="' + V_BTN_DARK + '">' + vEsc(t("dash.vendors.copy", "Copy link")) + "</button>",
+        '<button type="button" data-vendor-copy="' + vEsc(fresh) + '" class="' + V_BTN_DARK + '">' + vEsc(vt("dash.vendors.copy", "Copy link")) + "</button>",
       );
     }
-    buttons.push(b("data-vendor-cancel", t("dash.vendors.cancel", "Cancel link")));
+    buttons.push(b("data-vendor-cancel", vt("dash.vendors.cancel", "Cancel link")));
     buttons.push(closeBtn);
   } else if (closed) {
     html +=
       '<div class="mt-2 text-[12.5px] text-muted">' +
-      vEsc(t("dash.vendors.link_closed_now", "This link is closed. To ask this vendor again, invite them again from the Vendors list.")) +
+      vEsc(vt("dash.vendors.link_closed_now", "This link is closed. To ask this vendor again, invite them again from the Vendors list.")) +
       "</div>";
     buttons.push(closeBtn);
   } else {
@@ -1130,14 +1228,14 @@ function vendorLinkPanel(d: VendorDetail): string {
       '<div class="mt-2 rounded-xl bg-[#fef3c7] text-[#92400e] p-3 text-[12.5px]">' +
       vEsc(
         d.status === "no_scans"
-          ? t(
+          ? vt(
               "dash.vendors.no_scans_note",
               "The vendor sent the form, but your plan has no scans left. The check runs by itself when your scans renew.",
             )
-          : t("dash.vendors.checking_note", "The vendor sent the form. Safely is checking the answers."),
+          : vt("dash.vendors.checking_note", "The vendor sent the form. Safely is checking the answers."),
       ) +
       "</div>";
-    buttons.push(b("data-vendor-retry", t("dash.vendors.retry", "Run the check now"), true));
+    buttons.push(b("data-vendor-retry", vt("dash.vendors.retry", "Run the check now"), true));
   }
   html += '<div data-vendor-actions class="flex flex-wrap gap-2 mt-3.5">' + buttons.join("") + "</div>";
   html += buildCancelBox();
@@ -1179,11 +1277,11 @@ function vendorToolbar(d: VendorDetail): string {
       '<a data-vendor-site href="' +
         vEsc(site) +
         '" title="' +
-        vEsc(t("dash.vendors.visit_website", "Visit website")) +
+        vEsc(vt("dash.vendors.visit_website", "Visit website")) +
         '" target="_blank" rel="noopener noreferrer" class="' +
         V_TOOL_LIGHT +
         '"><span class="hidden sm:inline">' +
-        vEsc(t("dash.vendors.visit_website", "Visit website")) +
+        vEsc(vt("dash.vendors.visit_website", "Visit website")) +
         "</span>" +
         V_ICON_OUT +
         "</a>",
@@ -1200,13 +1298,13 @@ function vendorToolbar(d: VendorDetail): string {
             vEsc(t("dash.watch.watching_btn", "Watching")) +
             "</span></span>"
         : '<button type="button" data-vendor-watch title="' +
-            vEsc(t("dash.vendors.watch", "Watch this supplier")) +
+            vEsc(vt("dash.vendors.watch", "Watch this supplier")) +
             '" class="' +
             V_TOOL +
             ' bg-ink text-bg border-ink hover:opacity-90">' +
             WATCH_EYE +
             '<span class="hidden sm:inline">' +
-            vEsc(t("dash.vendors.watch", "Watch this supplier")) +
+            vEsc(vt("dash.vendors.watch", "Watch this supplier")) +
             "</span></button>",
     );
   }
@@ -1218,16 +1316,16 @@ function vendorToolbar(d: VendorDetail): string {
             ' bg-coral/10 border-coral/20 text-coral">' +
             V_ICON_FLAG +
             '<span class="hidden sm:inline">' +
-            vEsc(t("dash.vendors.reported", "Reported by you")) +
+            vEsc(vt("dash.vendors.reported", "Reported by you")) +
             "</span></span>"
         : '<button type="button" data-vendor-report-open title="' +
-            vEsc(t("dash.vendors.report", "Report as scam")) +
+            vEsc(vt("dash.vendors.report", "Report as scam")) +
             '" class="' +
             V_TOOL +
             ' bg-surface border-coral/40 text-coral hover:bg-coral/10">' +
             V_ICON_FLAG +
             '<span class="hidden sm:inline">' +
-            vEsc(t("dash.vendors.report", "Report as scam")) +
+            vEsc(vt("dash.vendors.report", "Report as scam")) +
             "</span></button>",
     );
   }
@@ -1243,39 +1341,39 @@ function vendorFacts(d: VendorDetail): string {
   const answer = (field: string) => (d.answers.find((a) => a.field === field)?.value || "").trim();
   const facts: string[] = [];
   const number = answer("company_number");
-  if (number) facts.push(fact(t("dash.vendors.field.company_number", "Company number"), number));
+  if (number) facts.push(fact(vt("dash.vendors.field.company_number", "Company number"), number));
   const founded = answer("founded_year");
-  if (founded) facts.push(fact(t("dash.vendors.field.founded_year", "Year founded"), founded));
+  if (founded) facts.push(fact(vt("dash.vendors.field.founded_year", "Year founded"), founded));
   const employees = answer("employees");
-  if (employees) facts.push(fact(t("dash.vendors.field.employees", "Number of employees"), employees));
+  if (employees) facts.push(fact(vt("dash.vendors.field.employees", "Number of employees"), employees));
   facts.push(fact(t("dash.detail.reports_on_safely", "Reports on Safely"), String(d.report_count || 0)));
   const email = answer("email") || d.vendor_email;
   facts.push(
     fact(
       d.email_confirmed && d.email_confirmed === email
-        ? t("dash.vendors.email_confirmed", "Email (confirmed)")
-        : t("dash.vendors.field.email", "Work email"),
+        ? vt("dash.vendors.email_confirmed", "Email (confirmed)")
+        : vt("dash.vendors.field.email", "Work email"),
       email,
     ),
   );
   const phone = answer("phone");
   if (phone) facts.push(fact(t("dash.detail.phone", "Phone"), phone));
   const site = vendorWebsite(d);
-  if (site) facts.push(fact(t("dash.vendors.field.website", "Website"), new URL(site).hostname.replace(/^www\./, "")));
+  if (site) facts.push(fact(vt("dash.vendors.field.website", "Website"), new URL(site).hostname.replace(/^www\./, "")));
   facts.push(
     fact(
-      t("dash.vendors.invited_by", "Invited by"),
-      d.invited_by_you ? t("dash.vendors.you", "You") : d.invited_by || "—",
+      vt("dash.vendors.invited_by", "Invited by"),
+      d.invited_by_you ? vt("dash.vendors.you", "You") : d.invited_by || "—",
     ),
   );
-  if (d.sent_on) facts.push(fact(t("dash.vendors.form_sent", "Form sent"), d.sent_on));
-  else facts.push(fact(t("dash.vendors.link_until", "Link works until"), d.expires_on));
-  if (d.checked_on) facts.push(fact(t("dash.vendors.checked", "Checked"), d.checked_on));
+  if (d.sent_on) facts.push(fact(vt("dash.vendors.form_sent", "Form sent"), d.sent_on));
+  else facts.push(fact(vt("dash.vendors.link_until", "Link works until"), d.expires_on));
+  if (d.checked_on) facts.push(fact(vt("dash.vendors.checked", "Checked"), d.checked_on));
   const country = answer("country");
   const address = answer("address");
   return (
     '<div class="text-[13px] font-bold mb-2.5">' +
-    vEsc(t("dash.vendors.vendor", "Vendor")) +
+    vEsc(vt("dash.vendors.vendor", "Vendor")) +
     '</div><div class="bg-surface border border-line rounded-2xl p-5"><div class="text-[16px] font-bold leading-snug break-words">' +
     vEsc(d.vendor_name) +
     "</div>" +
@@ -1284,7 +1382,7 @@ function vendorFacts(d: VendorDetail): string {
       : "") +
     (d.invited_as && d.invited_as !== d.vendor_name
       ? '<div class="text-[12px] text-muted mt-0.5 break-words">' +
-        vEsc(t("dash.vendors.invited_as", "Invited as {name}").replace("{name}", d.invited_as)) +
+        vEsc(vt("dash.vendors.invited_as", "Invited as {name}").replace("{name}", d.invited_as)) +
         "</div>"
       : "") +
     '<div class="grid grid-cols-2 gap-x-3 gap-y-3.5 mt-4 pt-4 border-t border-line">' +
@@ -1315,7 +1413,7 @@ function vendorDocuments(d: VendorDetail): string {
   if (!docs.length) return "";
   return (
     '<div class="d-heading">' +
-    vEsc(t("dash.vendors.documents", "Documents")) +
+    vEsc(vt("dash.vendors.documents", "Documents")) +
     '</div><div class="d-rows">' +
     docs
       .map((doc) => {
@@ -1334,7 +1432,7 @@ function vendorDocuments(d: VendorDetail): string {
           '" class="' +
           V_BTN +
           ' flex-shrink-0">' +
-          vEsc(t("dash.vendors.download", "Download")) +
+          vEsc(vt("dash.vendors.download", "Download")) +
           "</button></div></div>"
         );
       })
@@ -1349,10 +1447,10 @@ function buildReportBox(): string {
   return (
     '<div id="vendor-report" class="hidden mt-4 bg-surface border border-coral/30 rounded-2xl p-4">' +
     '<div class="text-[13.5px] font-bold mb-1">' +
-    vEsc(t("dash.vendors.report_title", "Report this vendor as a scam")) +
+    vEsc(vt("dash.vendors.report_title", "Report this vendor as a scam")) +
     '</div><div class="text-[12px] text-muted mb-3">' +
     vEsc(
-      t(
+      vt(
         "dash.vendors.report_text",
         "Your report warns other Safely users about this company. Your team sees it's you; others only see the number of reports.",
       ),
@@ -1369,9 +1467,9 @@ function buildReportBox(): string {
         "</label>",
     ).join("") +
     '</div><textarea id="vendor-report-note" rows="3" class="mt-3 w-full p-3 rounded-lg border border-line bg-surface text-[13px] outline-none focus:border-ink" placeholder="' +
-    vEsc(t("dash.vendors.report_note", "What happened? (optional)")) +
+    vEsc(vt("dash.vendors.report_note", "What happened? (optional)")) +
     '"></textarea><div class="flex gap-2 mt-3"><button type="button" data-vendor-report-send class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition">' +
-    vEsc(t("dash.vendors.report_send", "Send report")) +
+    vEsc(vt("dash.vendors.report_send", "Send report")) +
     '</button><button type="button" data-vendor-report-close class="' +
     V_BTN +
     '">' +
@@ -1391,7 +1489,7 @@ function buildVendorDetail(d: VendorDetail): string {
   const initial = (d.vendor_name.trim()[0] || "?").toUpperCase();
   let html =
     '<button type="button" data-vendor-back class="text-[12.5px] font-bold text-muted hover:text-ink mb-4">← ' +
-    vEsc(t("dash.vendors.back", "All vendors")) +
+    vEsc(vt("dash.vendors.back", "All vendors")) +
     "</button>" +
     '<div class="flex flex-wrap items-start gap-x-3.5 gap-y-3">' +
     '<span class="w-11 h-11 rounded-xl bg-[#ffd86a] text-[#17171a] flex-shrink-0 flex items-center justify-center text-[17px] font-extrabold">' +
@@ -1404,8 +1502,8 @@ function buildVendorDetail(d: VendorDetail): string {
     '</div><div class="text-[12.5px] text-muted mt-1 break-words">' +
     vEsc(d.vendor_email) +
     " · " +
-    vEsc(t("dash.vendors.invited_on", "Invited {date}").replace("{date}", d.invited_on)) +
-    (d.sent_on ? " · " + vEsc(t("dash.vendors.sent_on", "Sent {date}").replace("{date}", d.sent_on)) : "") +
+    vEsc(vt("dash.vendors.invited_on", "Invited {date}").replace("{date}", d.invited_on)) +
+    (d.sent_on ? " · " + vEsc(vt("dash.vendors.sent_on", "Sent {date}").replace("{date}", d.sent_on)) : "") +
     "</div></div>" +
     vendorToolbar(d) +
     "</div>";
@@ -1437,8 +1535,8 @@ function buildVendorDetail(d: VendorDetail): string {
       html +
       '<div class="mt-5">' +
       detailUnlockCard(
-        t("dash.vendors.full_title", "See the full vendor check"),
-        t(
+        vt("dash.vendors.full_title", "See the full vendor check"),
+        vt(
           "dash.vendors.full_text",
           "All the checks with their reasons, outside records, online presence, the vendor's answers and files, decisions, new links and the PDF are on the Team and Enterprise plans.",
         ),
@@ -1493,7 +1591,9 @@ function buildVendorDetail(d: VendorDetail): string {
     const social = vendorSocialRows(d);
     html += buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1));
     html += buildScamWarnings(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1));
-    html +=
+    // "Before you pay" is for paying a vendor; a bank pays its
+    // merchants through its own systems.
+    if (vendorKind !== "merchant") html +=
       '<div class="d-heading">' +
       vEsc(t("dash.detail.before_you_pay", "Before you pay")) +
       '</div><div class="d-rows">' +
@@ -1519,14 +1619,14 @@ function buildVendorDetail(d: VendorDetail): string {
         '</div><div class="text-[13.5px] font-semibold mt-0.5 break-words">' +
         vEsc(a.value || "—") +
         (a.field === "email" && a.value && d.email_confirmed === a.value
-          ? ' <span class="text-[11px] font-bold text-muted">✓ ' + vEsc(t("dash.vendors.confirmed", "confirmed")) + "</span>"
+          ? ' <span class="text-[11px] font-bold text-muted">✓ ' + vEsc(vt("dash.vendors.confirmed", "confirmed")) + "</span>"
           : "") +
         "</div></div>",
     )
     .join("");
   html +=
     '<div class="d-heading">' +
-    vEsc(t("dash.vendors.answers", "The vendor's answers")) +
+    vEsc(vt("dash.vendors.answers", "The vendor's answers")) +
     '</div><div class="bg-line border border-line rounded-2xl overflow-hidden grid sm:grid-cols-2 gap-px">' +
     answers +
     (d.answers.length % 2 ? '<div class="hidden sm:block bg-surface"></div>' : "") +
@@ -1544,14 +1644,14 @@ function buildVendorDetail(d: VendorDetail): string {
           '<div class="px-4 py-2.5 border-b border-line last:border-0 text-[12.5px]"><span class="text-muted">' +
           vEsc(p.sent_on || "") +
           "</span> " +
-          vEsc(t("dash.vendors.before", "Before:")) +
+          vEsc(vt("dash.vendors.before", "Before:")) +
           " " +
           vEsc(changed) +
           "</div>"
         );
       })
       .join("");
-    html += vSection(t("dash.vendors.history", "Earlier answers"), rows);
+    html += vSection(vt("dash.vendors.history", "Earlier answers"), rows);
   }
   return html;
 }
@@ -1573,9 +1673,9 @@ function buildDecideBox(): string {
     '<div id="vendor-decide" class="hidden mt-3.5 bg-surface2 rounded-xl p-4">' +
     '<div id="vendor-decide-title" class="text-[13.5px] font-bold mb-1"></div>' +
     '<div class="text-[12px] text-muted mb-3">' +
-    vEsc(t("dash.vendors.decide_text", "Your team sees this note with your name and the date. The vendor never sees it.")) +
+    vEsc(vt("dash.vendors.decide_text", "Your team sees this note with your name and the date. The vendor never sees it.")) +
     '</div><textarea id="vendor-decide-note" rows="2" class="w-full p-3 rounded-lg border border-line bg-surface text-[13px] outline-none focus:border-ink" placeholder="' +
-    vEsc(t("dash.vendors.decision_note", "A short note for your team (optional)")) +
+    vEsc(vt("dash.vendors.decision_note", "A short note for your team (optional)")) +
     '"></textarea><div class="flex gap-2 mt-3"><button type="button" data-vendor-decide-send class="' +
     V_BTN_DARK +
     '"></button><button type="button" data-vendor-decide-close class="' +
@@ -1591,15 +1691,15 @@ function buildCancelBox(): string {
   return (
     '<div id="vendor-cancel-box" class="hidden mt-3.5 bg-surface2 rounded-xl p-4">' +
     '<div class="text-[13.5px] font-bold mb-1">' +
-    vEsc(t("dash.vendors.cancel_title", "Cancel this link?")) +
+    vEsc(vt("dash.vendors.cancel_title", "Cancel this link?")) +
     '</div><div class="text-[12px] text-muted mb-3">' +
-    vEsc(t("dash.vendors.cancel_confirm", "Cancel this link? The vendor will not be able to open the form.")) +
+    vEsc(vt("dash.vendors.cancel_confirm", "Cancel this link? The vendor will not be able to open the form.")) +
     '</div><div class="flex gap-2"><button type="button" data-vendor-cancel-send class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition">' +
-    vEsc(t("dash.vendors.cancel", "Cancel link")) +
+    vEsc(vt("dash.vendors.cancel", "Cancel link")) +
     '</button><button type="button" data-vendor-cancel-close class="' +
     V_BTN +
     '">' +
-    vEsc(t("dash.vendors.keep_link", "Keep it")) +
+    vEsc(vt("dash.vendors.keep_link", "Keep it")) +
     "</button></div></div>"
   );
 }
@@ -1617,30 +1717,36 @@ function buildAskBox(): string {
   return (
     '<div id="vendor-ask" class="hidden mt-3.5 bg-surface2 rounded-xl p-4">' +
     '<div class="text-[13.5px] font-bold mb-2">' +
-    vEsc(t("dash.vendors.ask_title", "Which answers should the vendor fix?")) +
+    vEsc(vt("dash.vendors.ask_title", "Which answers should the vendor fix?")) +
     '</div><label class="flex items-center gap-1.5 text-[12.5px] font-bold mb-2"><input type="checkbox" data-ask-all /> ' +
-    vEsc(t("dash.vendors.ask_all", "All answers")) +
+    vEsc(vt("dash.vendors.ask_all", "All answers")) +
     '</label><div class="flex flex-wrap gap-x-4 gap-y-2">' +
-    VENDOR_FIELDS.map(
+    VENDOR_FIELDS.filter(([field]) =>
+      vendorKind === "merchant" ? MERCHANT_ASK_FIELDS.includes(field) : field !== "ein" && field !== "owner_name",
+    )
+      .sort(([a], [b]) =>
+        vendorKind === "merchant" ? MERCHANT_ASK_FIELDS.indexOf(a) - MERCHANT_ASK_FIELDS.indexOf(b) : 0,
+      )
+      .map(
       ([field, key, fallback]) =>
         '<label class="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" data-ask-field="' +
         field +
         '" /> ' +
-        vEsc(t(key, fallback)) +
+        vEsc(vt(key, fallback)) +
         "</label>",
     ).join("") +
     "</div>" +
     '<div class="text-[11.5px] text-muted mt-2">' +
-    vEsc(t("dash.vendors.ask_required", "The vendor must fill in every answer you tick before sending the form.")) +
+    vEsc(vt("dash.vendors.ask_required", "The vendor must fill in every answer you tick before sending the form.")) +
     "</div>" +
     '<input id="vendor-ask-note" class="' +
     V_INPUT +
     ' mt-3" placeholder="' +
-    vEsc(t("dash.vendors.ask_note", "A short note for the vendor (optional)")) +
+    vEsc(vt("dash.vendors.ask_note", "A short note for the vendor (optional)")) +
     '" /><div class="flex gap-2 mt-3"><button type="button" data-vendor-ask-send class="' +
     V_BTN_DARK +
     '">' +
-    vEsc(t("dash.vendors.ask_send", "Send the link")) +
+    vEsc(vt("dash.vendors.ask_send", "Send the link")) +
     '</button><button type="button" data-vendor-ask-close class="' +
     V_BTN +
     '">' +
@@ -1708,27 +1814,27 @@ function parseVendorCsv(text: string): { name: string; email: string; country?: 
 function vendorError(code: string | undefined): string {
   switch (code) {
     case "needs_paid_plan":
-      return t("dash.vendors.err_plan", "Vendor checks are on the Team and Enterprise plans.");
+      return vt("dash.vendors.err_plan", "Vendor checks are on the Team and Enterprise plans.");
     case "buyer_company_missing":
-      return t("dash.vendors.err_buyer", "Please write your company name.");
+      return vt("dash.vendors.err_buyer", "Please write your company name.");
     case "bad_email":
-      return t("dash.vendors.err_email", "One of the email addresses does not look right.");
+      return vt("dash.vendors.err_email", "One of the email addresses does not look right.");
     case "name_missing":
-      return t("dash.vendors.err_name", "Please write the vendor's company name.");
+      return vt("dash.vendors.err_name", "Please write the vendor's company name.");
     case "too_many_vendors":
-      return t("dash.vendors.err_too_many", "Up to 200 vendors at a time.");
+      return vt("dash.vendors.err_too_many", "Up to 200 vendors at a time.");
     case "no_vendors":
-      return t("dash.vendors.err_none", "Add at least one vendor.");
+      return vt("dash.vendors.err_none", "Add at least one vendor.");
     case "no_fields":
-      return t("dash.vendors.err_fields", "Choose at least one answer to fix.");
+      return vt("dash.vendors.err_fields", "Choose at least one answer to fix.");
     case "email_limit":
-      return t("dash.vendors.err_email_limit", "This address already got the most Safely emails for today. Send the link yourself, or try tomorrow.");
+      return vt("dash.vendors.err_email_limit", "This address already got the most Safely emails for today. Send the link yourself, or try tomorrow.");
     case "already_reported":
-      return t("dash.vendors.err_already_reported", "You already reported this vendor.");
+      return vt("dash.vendors.err_already_reported", "You already reported this vendor.");
     case "watch_limit_reached":
-      return t("dash.vendors.err_watch_limit", "Your watch list is full.");
+      return vt("dash.vendors.err_watch_limit", "Your watch list is full.");
     case "account_too_short":
-      return t("dash.vendors.err_account", "Type the whole account number.");
+      return vt("dash.vendors.err_account", "Type the whole account number.");
     default:
       return t("dash.watch.failed", "Could not change this right now. Please try again.");
   }
@@ -1758,19 +1864,19 @@ async function vendorApi(path: string, body?: unknown): Promise<any> {
 
 // Back to the list, at /vendors.
 function showVendorList(): void {
-  if (window.location.pathname !== "/vendors") history.pushState(null, "", "/vendors");
+  if (window.location.pathname !== vendorsPath()) history.pushState(null, "", vendorsPath());
   loadVendors();
 }
 
 async function loadVendors(): Promise<void> {
-  const body = document.getElementById("vendors-body");
+  const body = vendorsBody();
   if (!body) return;
   const auth = (window as any).safelyAuth;
   if (!auth || !auth.getToken()) return;
   vendorOpenId = null;
-  vendorsAddressShown = "/vendors";
+  vendorsAddressShown = vendorsPath();
   try {
-    vendorList = (await vendorApi(vendorWho === "me" ? "" : "?who=" + encodeURIComponent(vendorWho))) as VendorList;
+    vendorList = (await vendorApi(vendorListQuery())) as VendorList;
     // A choice that is no longer allowed (left the team...): back to mine.
     if (vendorList.who) vendorWho = vendorList.who;
     body.innerHTML = buildVendorsPage(vendorList);
@@ -1793,11 +1899,11 @@ let vendorsAddressShown = "";
 function routeVendorsFromAddress(): void {
   const old = new URLSearchParams(window.location.search).get("open");
   if (old && /^[0-9a-fA-F-]{36}$/.test(old)) {
-    history.replaceState(null, "", "/vendors/" + old);
+    history.replaceState(null, "", vendorsPath() + "/" + old);
   }
-  const path = window.location.pathname.replace(/\/+$/, "") || "/vendors";
+  const path = window.location.pathname.replace(/\/+$/, "") || vendorsPath();
   if (path === vendorsAddressShown) return;
-  const id = vendorIdFromAddress(path);
+  const id = checkIdFromAddress(path);
   if (id) openVendor(id, false);
   else loadVendors();
 }
@@ -1805,10 +1911,10 @@ function routeVendorsFromAddress(): void {
 // One vendor's page, at its own address (/vendors/<id>). `push`: add
 // the address to the browser's history (not when following Back).
 async function openVendor(id: string, push = true): Promise<void> {
-  const body = document.getElementById("vendors-body");
+  const body = vendorsBody();
   if (!body) return;
   vendorOpenId = id;
-  const address = "/vendors/" + id;
+  const address = vendorsPath() + "/" + id;
   vendorsAddressShown = address;
   if (push && window.location.pathname !== address) history.pushState(null, "", address);
   try {
@@ -1865,16 +1971,17 @@ async function sendInvites(): Promise<void> {
   if (button) button.disabled = true;
   try {
     const res = await vendorApi("/invite", {
+      kind: vendorKind,
       buyer_company: val("vi-buyer"),
       language: val("vi-language") || "en",
       send_email: (document.getElementById("vi-send") as HTMLInputElement | null)?.checked !== false,
       vendors,
     });
     if (result) result.innerHTML = buildInviteResult(res.invited || [], vendors);
-    const listBody = await vendorApi("");
+    const listBody = await vendorApi(vendorListQuery());
     vendorList = listBody as VendorList;
     // Keep the invite box (with the links) open; refresh the rest.
-    const page = document.getElementById("vendors-body");
+    const page = vendorsBody();
     const invite = document.getElementById("vendor-invite");
     if (page && invite) {
       const keep = invite.outerHTML;
@@ -1950,7 +2057,7 @@ async function downloadVendorPdf(d: { id: string; name: string }, button: HTMLBu
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) {
-    showToast(t("dash.vendors.pdf_failed", "Could not make the PDF right now. Please try again."));
+    showToast(vt("dash.vendors.pdf_failed", "Could not make the PDF right now. Please try again."));
   } finally {
     if (button) button.disabled = false;
   }
@@ -1979,33 +2086,47 @@ async function downloadVendorDocument(id: string, docId: string, name: string): 
 async function copyVendorLink(link: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(link);
-    showToast(t("dash.vendors.copied", "Link copied."));
+    showToast(vt("dash.vendors.copied", "Link copied."));
   } catch (e) {
-    window.prompt(t("dash.vendors.copy", "Copy link"), link);
+    window.prompt(vt("dash.vendors.copy", "Copy link"), link);
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const radio = document.getElementById("view-vendors") as HTMLInputElement | null;
-  if (radio) {
+  // The Vendors page and the Merchants page: the same code, each with
+  // its own kind of check.
+  const pages: [string, "vendor" | "merchant"][] = [
+    ["view-vendors", "vendor"],
+    ["view-merchants", "merchant"],
+  ];
+  pages.forEach(([radioId, kind]) => {
+    const radio = document.getElementById(radioId) as HTMLInputElement | null;
+    if (!radio) return;
     radio.addEventListener("change", () => {
       if (!radio.checked) return;
       closeDetailPanel();
       const mobileToggle = document.getElementById("mobile-nav-toggle") as HTMLInputElement | null;
       if (mobileToggle) mobileToggle.checked = false;
+      useVendorKind(kind);
       vendorsAddressShown = "";
       routeVendorsFromAddress();
     });
-    if (radio.checked) routeVendorsFromAddress();
-    // Back / Forward between the list and a vendor (shared.ts).
+    if (radio.checked) {
+      useVendorKind(kind);
+      routeVendorsFromAddress();
+    }
+    // Back / Forward between the list and one check (shared.ts).
     document.addEventListener("safely:address-changed", () => {
-      if (radio.checked) routeVendorsFromAddress();
+      if (!radio.checked) return;
+      useVendorKind(kind);
+      routeVendorsFromAddress();
     });
-    // "Vendors" in the menu while a vendor is open: back to the list.
-    document.querySelector('label[for="view-vendors"]')?.addEventListener("click", () => {
+    // "Vendors" / "Merchants" in the menu while one is open: back to the
+    // list.
+    document.querySelector('label[for="' + radioId + '"]')?.addEventListener("click", () => {
       if (radio.checked && vendorOpenId) showVendorList();
     });
-  }
+  });
 
   document.body.addEventListener("htmx:afterSwap", (event: any) => {
     if (event.target && event.target.id === "report-rows") translateReportKinds();
@@ -2016,200 +2137,202 @@ document.addEventListener("DOMContentLoaded", () => {
     if (box && !box.contains(e.target as Node)) document.getElementById("vendor-who-menu")?.classList.add("hidden");
   });
 
-  const body = document.getElementById("vendors-body");
-  if (!body) return;
-  body.addEventListener("change", async (e: Event) => {
-    const target = e.target as HTMLInputElement;
-    if (target.id === "vi-file" && target.files && target.files[0]) {
-      const text = await target.files[0].text();
+  // Clicks and typing on both pages (only one has content at a time).
+  [document.getElementById("vendors-body"), document.getElementById("merchants-body")].forEach((body) => {
+    if (!body) return;
+    body.addEventListener("change", async (e: Event) => {
+      const target = e.target as HTMLInputElement;
+      if (target.id === "vi-file" && target.files && target.files[0]) {
+        const text = await target.files[0].text();
+        const area = document.getElementById("vi-csv") as HTMLTextAreaElement | null;
+        if (area) area.value = text;
+        target.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    body.addEventListener("input", (e: Event) => {
+      if ((e.target as HTMLElement).id === "vendor-search") {
+        vendorSearch = (e.target as HTMLInputElement).value;
+        filterVendorRows();
+        return;
+      }
+      const count = document.getElementById("vi-csv-count");
       const area = document.getElementById("vi-csv") as HTMLTextAreaElement | null;
-      if (area) area.value = text;
-      target.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  body.addEventListener("input", (e: Event) => {
-    if ((e.target as HTMLElement).id === "vendor-search") {
-      vendorSearch = (e.target as HTMLInputElement).value;
-      filterVendorRows();
-      return;
-    }
-    const count = document.getElementById("vi-csv-count");
-    const area = document.getElementById("vi-csv") as HTMLTextAreaElement | null;
-    if (count && area) {
-      const n = parseVendorCsv(area.value).length;
-      count.textContent = n ? t("dash.vendors.csv_count", "{n} vendors found").replace("{n}", String(n)) : "";
-    }
-  });
-  // "All answers" ticks every answer; unticking one unticks "All".
-  body.addEventListener("change", (e: Event) => {
-    const box = e.target as HTMLInputElement;
-    const fields = Array.from(document.querySelectorAll("#vendor-ask [data-ask-field]")) as HTMLInputElement[];
-    const all = document.querySelector("#vendor-ask [data-ask-all]") as HTMLInputElement | null;
-    if (box.hasAttribute("data-ask-all")) {
-      fields.forEach((f) => (f.checked = box.checked));
-    } else if (box.hasAttribute("data-ask-field") && all) {
-      all.checked = fields.every((f) => f.checked);
-    }
-  });
-  // Enter in "Check an account" runs the check.
-  body.addEventListener("keydown", (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (e.target as HTMLElement).id === "vendor-account-input") {
-      e.preventDefault();
-      checkVendorAccount();
-    }
-  });
-  body.addEventListener("click", async (e: MouseEvent) => {
-    const target = e.target as HTMLElement;
-    const on = (attr: string) => target.closest("[" + attr + "]") as HTMLElement | null;
-    // Rows that open, and "Show more", as on a scan's result page.
-    const opener = on("data-open");
-    if (opener) {
-      const row = opener.closest(".d-row");
-      if (row) opener.setAttribute("aria-expanded", row.classList.toggle("is-open") ? "true" : "false");
-      return;
-    }
-    const more = on("data-more");
-    if (more) {
-      const list = more.closest(".d-rows");
-      if (!list) return;
-      const all = list.classList.toggle("show-all");
-      const label = more.querySelector("span");
-      if (label) label.textContent = all ? t("dash.detail.show_less", "Show less") : more.dataset.more || "";
-      return;
-    }
-    const whoPick = on("data-vendor-who");
-    if (whoPick) {
-      vendorWho = whoPick.dataset.vendorWho || "me";
-      loadVendors();
-      return;
-    }
-    if (on("data-vendor-who-btn")) {
-      document.getElementById("vendor-who-menu")?.classList.toggle("hidden");
-      return;
-    }
-    const riskPick = on("data-vendor-risk");
-    if (riskPick && vendorList) {
-      vendorRisk = riskPick.dataset.vendorRisk || "all";
-      const keepInvite = document.getElementById("vendor-invite")?.outerHTML;
-      body.innerHTML = buildVendorsPage(vendorList);
-      const fresh = document.getElementById("vendor-invite");
-      if (keepInvite && fresh) fresh.outerHTML = keepInvite;
-      filterVendorRows();
-      return;
-    }
-    if (on("data-vendor-report-open")) {
-      openVendorBox("vendor-report");
-      return;
-    }
-    if (on("data-vendor-report-close")) {
-      document.getElementById("vendor-report")?.classList.add("hidden");
-      return;
-    }
-    if (on("data-vendor-report-send")) {
-      const picked = document.querySelector('input[name="vendor-report-reason"]:checked') as HTMLInputElement | null;
-      const note = (document.getElementById("vendor-report-note") as HTMLTextAreaElement | null)?.value || "";
-      const res = await vendorAction(
-        "/report",
-        { report_type: picked ? picked.value : "scam", description: note },
-        t("dash.vendors.report_done", "Report sent. It's in My Reports."),
-      );
-      if (res) refreshReportRows();
-      return;
-    }
-    const pdf = on("data-vendor-pdf");
-    if (pdf && vendorOpenId) {
-      const name = document.querySelector("#vendors-body [data-vendor-title]")?.textContent || "vendor";
-      downloadVendorPdf({ id: vendorOpenId, name }, pdf as HTMLButtonElement);
-      return;
-    }
-    const doc = on("data-vendor-doc");
-    if (doc && vendorOpenId) {
-      downloadVendorDocument(vendorOpenId, doc.dataset.vendorDoc as string, doc.dataset.vendorDocName || "document");
-      return;
-    }
-    if (on("data-vendor-plans") || on("data-detail-unlock")) {
-      window.location.href = "/dashboard/?manage_billing=1";
-    } else if (on("data-vendor-invite")) {
-      document.getElementById("vendor-invite")?.classList.remove("hidden");
-    } else if (on("data-vendor-close-invite")) {
-      document.getElementById("vendor-invite")?.classList.add("hidden");
-    } else if (on("data-vendor-mode")) {
-      setInviteMode((on("data-vendor-mode") as HTMLElement).dataset.vendorMode || "one");
-    } else if (on("data-vendor-send")) {
-      sendInvites();
-    } else if (on("data-vendor-copy")) {
-      e.preventDefault();
-      copyVendorLink((on("data-vendor-copy") as HTMLElement).dataset.vendorCopy || "");
-    } else if (on("data-vendor-open")) {
-      openVendor((on("data-vendor-open") as HTMLElement).dataset.vendorOpen as string);
-    } else if (on("data-vendor-back")) {
-      showVendorList();
-    } else if (on("data-vendor-decide")) {
-      const decision = (on("data-vendor-decide") as HTMLElement).dataset.vendorDecide as string;
-      const box = document.getElementById("vendor-decide");
-      const send = box?.querySelector("[data-vendor-decide-send]") as HTMLElement | null;
-      const title = document.getElementById("vendor-decide-title");
-      if (!box || !send || !title) return;
-      // The same button again closes the box.
-      const open = !box.classList.contains("hidden") && box.dataset.decision === decision;
-      openVendorBox(null);
-      if (open) return;
-      box.dataset.decision = decision;
-      const approve = decision === "approve";
-      title.textContent = approve
-        ? t("dash.vendors.approve_title", "Approve this vendor")
-        : t("dash.vendors.reject_title", "Reject this vendor");
-      send.textContent = approve ? t("dash.vendors.approve", "Approve") : t("dash.vendors.reject", "Reject");
-      send.className = approve
-        ? V_BTN_DARK
-        : "px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition";
-      box.classList.remove("hidden");
-      (document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null)?.focus();
-    } else if (on("data-vendor-decide-send")) {
-      const box = document.getElementById("vendor-decide");
-      const decision = box?.dataset.decision || "approve";
-      const note = (document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null)?.value || "";
-      vendorAction(
-        "/decision",
-        { decision, note },
-        decision === "approve" ? t("dash.vendors.approved", "Vendor approved.") : t("dash.vendors.rejected", "Vendor rejected."),
-      );
-    } else if (on("data-vendor-decide-close")) {
-      openVendorBox(null);
-      const note = document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null;
-      if (note) note.value = "";
-    } else if (on("data-vendor-ask-open")) {
-      openVendorBox("vendor-ask");
-    } else if (on("data-vendor-ask-close")) {
-      // Close the box and clear what was picked.
-      const box = document.getElementById("vendor-ask");
-      box?.classList.add("hidden");
-      box?.querySelectorAll("[data-ask-field], [data-ask-all]").forEach((el) => ((el as HTMLInputElement).checked = false));
-      const note = document.getElementById("vendor-ask-note") as HTMLInputElement | null;
-      if (note) note.value = "";
-    } else if (on("data-vendor-ask-send")) {
-      const fields = Array.from(document.querySelectorAll("[data-ask-field]"))
-        .filter((el) => (el as HTMLInputElement).checked)
-        .map((el) => (el as HTMLElement).dataset.askField);
-      const note = (document.getElementById("vendor-ask-note") as HTMLInputElement | null)?.value || "";
-      const res = await vendorAction("/ask", { fields, note, reason: "more_info" }, t("dash.vendors.asked", "Link sent to the vendor."));
-      if (res && res.link) showVendorLink(res.link);
-    } else if (on("data-vendor-watch")) {
-      vendorAction("/watch", {}, t("dash.vendors.watching", "Safely now watches this supplier."));
-    } else if (on("data-vendor-link-close")) {
-      closeLinkBox((on("data-vendor-link-close") as HTMLElement).dataset.vendorLinkClose || "");
-    } else if (on("data-vendor-link-show")) {
-      showLinkBox((on("data-vendor-link-show") as HTMLElement).dataset.vendorLinkShow || "");
-    } else if (on("data-vendor-cancel-send")) {
-      vendorAction("/cancel", {}, t("dash.vendors.canceled", "Link canceled."));
-    } else if (on("data-vendor-cancel-close")) {
-      openVendorBox(null);
-    } else if (on("data-vendor-cancel")) {
-      openVendorBox("vendor-cancel-box");
-    } else if (on("data-vendor-account-check")) {
-      checkVendorAccount();
-    } else if (on("data-vendor-retry")) {
-      vendorAction("/retry", {}, t("dash.vendors.retrying", "The check is running. Refresh in a minute."));
-    }
+      if (count && area) {
+        const n = parseVendorCsv(area.value).length;
+        count.textContent = n ? vt("dash.vendors.csv_count", "{n} vendors found").replace("{n}", String(n)) : "";
+      }
+    });
+    // "All answers" ticks every answer; unticking one unticks "All".
+    body.addEventListener("change", (e: Event) => {
+      const box = e.target as HTMLInputElement;
+      const fields = Array.from(document.querySelectorAll("#vendor-ask [data-ask-field]")) as HTMLInputElement[];
+      const all = document.querySelector("#vendor-ask [data-ask-all]") as HTMLInputElement | null;
+      if (box.hasAttribute("data-ask-all")) {
+        fields.forEach((f) => (f.checked = box.checked));
+      } else if (box.hasAttribute("data-ask-field") && all) {
+        all.checked = fields.every((f) => f.checked);
+      }
+    });
+    // Enter in "Check an account" runs the check.
+    body.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.target as HTMLElement).id === "vendor-account-input") {
+        e.preventDefault();
+        checkVendorAccount();
+      }
+    });
+    body.addEventListener("click", async (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      const on = (attr: string) => target.closest("[" + attr + "]") as HTMLElement | null;
+      // Rows that open, and "Show more", as on a scan's result page.
+      const opener = on("data-open");
+      if (opener) {
+        const row = opener.closest(".d-row");
+        if (row) opener.setAttribute("aria-expanded", row.classList.toggle("is-open") ? "true" : "false");
+        return;
+      }
+      const more = on("data-more");
+      if (more) {
+        const list = more.closest(".d-rows");
+        if (!list) return;
+        const all = list.classList.toggle("show-all");
+        const label = more.querySelector("span");
+        if (label) label.textContent = all ? t("dash.detail.show_less", "Show less") : more.dataset.more || "";
+        return;
+      }
+      const whoPick = on("data-vendor-who");
+      if (whoPick) {
+        vendorWho = whoPick.dataset.vendorWho || "me";
+        loadVendors();
+        return;
+      }
+      if (on("data-vendor-who-btn")) {
+        document.getElementById("vendor-who-menu")?.classList.toggle("hidden");
+        return;
+      }
+      const riskPick = on("data-vendor-risk");
+      if (riskPick && vendorList) {
+        vendorRisk = riskPick.dataset.vendorRisk || "all";
+        const keepInvite = document.getElementById("vendor-invite")?.outerHTML;
+        body.innerHTML = buildVendorsPage(vendorList);
+        const fresh = document.getElementById("vendor-invite");
+        if (keepInvite && fresh) fresh.outerHTML = keepInvite;
+        filterVendorRows();
+        return;
+      }
+      if (on("data-vendor-report-open")) {
+        openVendorBox("vendor-report");
+        return;
+      }
+      if (on("data-vendor-report-close")) {
+        document.getElementById("vendor-report")?.classList.add("hidden");
+        return;
+      }
+      if (on("data-vendor-report-send")) {
+        const picked = document.querySelector('input[name="vendor-report-reason"]:checked') as HTMLInputElement | null;
+        const note = (document.getElementById("vendor-report-note") as HTMLTextAreaElement | null)?.value || "";
+        const res = await vendorAction(
+          "/report",
+          { report_type: picked ? picked.value : "scam", description: note },
+          vt("dash.vendors.report_done", "Report sent. It's in My Reports."),
+        );
+        if (res) refreshReportRows();
+        return;
+      }
+      const pdf = on("data-vendor-pdf");
+      if (pdf && vendorOpenId) {
+        const name = document.querySelector("#" + vendorsBodyId() + " [data-vendor-title]")?.textContent || "vendor";
+        downloadVendorPdf({ id: vendorOpenId, name }, pdf as HTMLButtonElement);
+        return;
+      }
+      const doc = on("data-vendor-doc");
+      if (doc && vendorOpenId) {
+        downloadVendorDocument(vendorOpenId, doc.dataset.vendorDoc as string, doc.dataset.vendorDocName || "document");
+        return;
+      }
+      if (on("data-vendor-plans") || on("data-detail-unlock")) {
+        window.location.href = "/dashboard/?manage_billing=1";
+      } else if (on("data-vendor-invite")) {
+        document.getElementById("vendor-invite")?.classList.remove("hidden");
+      } else if (on("data-vendor-close-invite")) {
+        document.getElementById("vendor-invite")?.classList.add("hidden");
+      } else if (on("data-vendor-mode")) {
+        setInviteMode((on("data-vendor-mode") as HTMLElement).dataset.vendorMode || "one");
+      } else if (on("data-vendor-send")) {
+        sendInvites();
+      } else if (on("data-vendor-copy")) {
+        e.preventDefault();
+        copyVendorLink((on("data-vendor-copy") as HTMLElement).dataset.vendorCopy || "");
+      } else if (on("data-vendor-open")) {
+        openVendor((on("data-vendor-open") as HTMLElement).dataset.vendorOpen as string);
+      } else if (on("data-vendor-back")) {
+        showVendorList();
+      } else if (on("data-vendor-decide")) {
+        const decision = (on("data-vendor-decide") as HTMLElement).dataset.vendorDecide as string;
+        const box = document.getElementById("vendor-decide");
+        const send = box?.querySelector("[data-vendor-decide-send]") as HTMLElement | null;
+        const title = document.getElementById("vendor-decide-title");
+        if (!box || !send || !title) return;
+        // The same button again closes the box.
+        const open = !box.classList.contains("hidden") && box.dataset.decision === decision;
+        openVendorBox(null);
+        if (open) return;
+        box.dataset.decision = decision;
+        const approve = decision === "approve";
+        title.textContent = approve
+          ? vt("dash.vendors.approve_title", "Approve this vendor")
+          : vt("dash.vendors.reject_title", "Reject this vendor");
+        send.textContent = approve ? vt("dash.vendors.approve", "Approve") : vt("dash.vendors.reject", "Reject");
+        send.className = approve
+          ? V_BTN_DARK
+          : "px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition";
+        box.classList.remove("hidden");
+        (document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null)?.focus();
+      } else if (on("data-vendor-decide-send")) {
+        const box = document.getElementById("vendor-decide");
+        const decision = box?.dataset.decision || "approve";
+        const note = (document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null)?.value || "";
+        vendorAction(
+          "/decision",
+          { decision, note },
+          decision === "approve" ? vt("dash.vendors.approved", "Vendor approved.") : vt("dash.vendors.rejected", "Vendor rejected."),
+        );
+      } else if (on("data-vendor-decide-close")) {
+        openVendorBox(null);
+        const note = document.getElementById("vendor-decide-note") as HTMLTextAreaElement | null;
+        if (note) note.value = "";
+      } else if (on("data-vendor-ask-open")) {
+        openVendorBox("vendor-ask");
+      } else if (on("data-vendor-ask-close")) {
+        // Close the box and clear what was picked.
+        const box = document.getElementById("vendor-ask");
+        box?.classList.add("hidden");
+        box?.querySelectorAll("[data-ask-field], [data-ask-all]").forEach((el) => ((el as HTMLInputElement).checked = false));
+        const note = document.getElementById("vendor-ask-note") as HTMLInputElement | null;
+        if (note) note.value = "";
+      } else if (on("data-vendor-ask-send")) {
+        const fields = Array.from(document.querySelectorAll("[data-ask-field]"))
+          .filter((el) => (el as HTMLInputElement).checked)
+          .map((el) => (el as HTMLElement).dataset.askField);
+        const note = (document.getElementById("vendor-ask-note") as HTMLInputElement | null)?.value || "";
+        const res = await vendorAction("/ask", { fields, note, reason: "more_info" }, vt("dash.vendors.asked", "Link sent to the vendor."));
+        if (res && res.link) showVendorLink(res.link);
+      } else if (on("data-vendor-watch")) {
+        vendorAction("/watch", {}, vt("dash.vendors.watching", "Safely now watches this supplier."));
+      } else if (on("data-vendor-link-close")) {
+        closeLinkBox((on("data-vendor-link-close") as HTMLElement).dataset.vendorLinkClose || "");
+      } else if (on("data-vendor-link-show")) {
+        showLinkBox((on("data-vendor-link-show") as HTMLElement).dataset.vendorLinkShow || "");
+      } else if (on("data-vendor-cancel-send")) {
+        vendorAction("/cancel", {}, vt("dash.vendors.canceled", "Link canceled."));
+      } else if (on("data-vendor-cancel-close")) {
+        openVendorBox(null);
+      } else if (on("data-vendor-cancel")) {
+        openVendorBox("vendor-cancel-box");
+      } else if (on("data-vendor-account-check")) {
+        checkVendorAccount();
+      } else if (on("data-vendor-retry")) {
+        vendorAction("/retry", {}, vt("dash.vendors.retrying", "The check is running. Refresh in a minute."));
+      }
+    });
   });
 });
