@@ -19,9 +19,9 @@ use backend::services::features::vendors::{
     AccountCheckRequest, AskRequest, DecisionRequest, EMAILS_PER_ADDRESS_PER_DAY, InviteRequest,
     NewVendor, ReportRequest, VendorError, archive_checks, ask_vendor, cancel_vendor,
     check_account, confirm_email_code, decide, delete_check, download_document, hash_code,
-    hash_token, invite_vendors, may_email_vendor, new_vendor_link, open_form, report_vendor,
-    run_check, run_vendor_jobs, save_draft, submit_form, upload_document, vendor_detail,
-    vendor_list, watch_vendor,
+    hash_token, invite_vendors, may_email_vendor, new_vendor_link, open_form, refresh_report_cards,
+    report_vendor, run_check, run_vendor_jobs, save_draft, submit_form, upload_document,
+    vendor_detail, vendor_list, watch_vendor,
 };
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -1013,6 +1013,125 @@ async fn the_owner_archives_and_deletes_checks() {
         .await
         .unwrap();
     assert_eq!(left, 0);
+
+    cleanup(&pool).await;
+}
+
+/// A finished check called `company`, whose result says "no reports"
+/// (no real web lookups).
+async fn finished_check(pool: &Pool<Postgres>, owner: Uuid, email: &str, company: &str) -> Uuid {
+    let mut req = one_vendor();
+    req.vendors[0].email = email.to_string();
+    let invited = invite_vendors(pool, owner, req).await.unwrap();
+    let id: Uuid = serde_json::from_value(invited["invited"][0]["id"].clone()).unwrap();
+    query(
+        "UPDATE onboarding_checks SET status = 'ready', submitted_at = NOW(), answers = $2,
+                result = $3, risk_score = 8, risk_level = 'low'
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(json!({ "company_name": company }))
+    .bind(json!({
+        "cards": [
+            { "key": "free_email", "label": "Email address", "value": "Free email",
+              "type": "caution", "detail": "x" },
+            { "key": "scam_reports", "label": "Scam reports", "value": "None",
+              "type": "good", "detail": "No Safely user has reported a company with this name." }
+        ],
+        "records": []
+    }))
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+async fn score_of(pool: &Pool<Postgres>, id: Uuid) -> (i32, String, Value) {
+    let (score, level, result): (i32, String, Value) = sqlx::query_as(
+        "SELECT risk_score, risk_level, result FROM onboarding_checks WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (score, level, result)
+}
+
+#[tokio::test]
+#[serial]
+async fn a_report_raises_the_score_at_once() {
+    let pool = test_pool().await;
+    cleanup(&pool).await;
+    let (owner, _) = create_test_user(&pool, OWNER).await;
+    insert_subscription_with_scans(
+        &pool,
+        owner.id,
+        SUB,
+        TestPaidPlan {
+            plan_name: "Team",
+            status: "active",
+            billing_interval: "month",
+            scans_used: 0,
+            bought_days_ago: 3,
+        },
+    )
+    .await;
+    let reported = finished_check(
+        &pool,
+        owner.id,
+        "a@vendortest-mail.com",
+        "Vendortest Gamma Ltda",
+    )
+    .await;
+    let same_name = finished_check(
+        &pool,
+        owner.id,
+        "b@vendortest-mail.com",
+        "Vendortest Gamma Ltda",
+    )
+    .await;
+    let other = finished_check(
+        &pool,
+        owner.id,
+        "c@vendortest-mail.com",
+        "Vendortest Delta Ltda",
+    )
+    .await;
+
+    report_vendor(
+        &pool,
+        owner.id,
+        reported,
+        ReportRequest {
+            report_type: ReportTypes::Scam,
+            description: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // The reported check and the other check with the same name: +25.
+    for id in [reported, same_name] {
+        let (score, level, result) = score_of(&pool, id).await;
+        assert_eq!(score, 33, "8 (free email) + 25 (scam report)");
+        assert_eq!(level, "caution");
+        let card = result["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["key"] == "scam_reports")
+            .unwrap()
+            .clone();
+        assert_eq!(card["type"], "bad");
+        assert_eq!(card["value"], "1 found");
+    }
+    // Another name: unchanged.
+    assert_eq!(score_of(&pool, other).await.0, 8);
+    // Nothing new to add: nothing changes.
+    assert_eq!(
+        refresh_report_cards(&pool, "Vendortest Gamma Ltda").await,
+        0
+    );
 
     cleanup(&pool).await;
 }

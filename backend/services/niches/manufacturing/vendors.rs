@@ -1842,6 +1842,12 @@ pub async fn report_vendor(
     ))
     .execute(pool)
     .await?;
+    // The score of every check with this name goes up now, this one too.
+    let name = answers_from(&r.answers)
+        .get("company_name")
+        .cloned()
+        .unwrap_or(r.vendor_name.clone());
+    refresh_report_cards(pool, &name).await;
     Ok(())
 }
 
@@ -2215,6 +2221,98 @@ pub async fn submit_form(
 
 // ───────────────────────── the check ─────────────────────────
 
+/// The "Scam reports" card: how many Safely reports a company with this
+/// name has (None: the name is too short to compare).
+fn scam_reports_card(reports: Option<i64>) -> VendorCard {
+    match reports {
+        Some(0) => card(
+            "scam_reports",
+            "Scam reports",
+            "None",
+            "good",
+            "No Safely user has reported a company with this name.".to_string(),
+        ),
+        Some(n) => card(
+            "scam_reports",
+            "Scam reports",
+            &format!("{n} found"),
+            "bad",
+            format!("Safely users reported a company with this name {n} time(s)."),
+        ),
+        None => card(
+            "scam_reports",
+            "Scam reports",
+            "Not checked",
+            "info",
+            "The name is too short to compare safely.".to_string(),
+        ),
+    }
+}
+
+/// A new scam report on a company called `name`: every finished vendor
+/// and merchant check with that name gets its "Scam reports" card and
+/// score updated at once (like saved marketplace scans). Returns how
+/// many checks changed.
+pub async fn refresh_report_cards(pool: &Pool<Postgres>, name: &str) -> usize {
+    let Some(longest) = sanctions::compared_name(name).and_then(|c| {
+        c.split_whitespace()
+            .max_by_key(|w| w.len())
+            .map(str::to_string)
+    }) else {
+        return 0;
+    };
+    let rows: Vec<(Uuid, String, String, Value)> = query_as(
+        "SELECT id, kind, answers->>'company_name', result FROM onboarding_checks
+         WHERE result IS NOT NULL AND answers->>'company_name' IS NOT NULL
+           AND lower(answers->>'company_name') LIKE $1
+         LIMIT 500",
+    )
+    .bind(format!("%{longest}%"))
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    let mut changed = 0;
+    for (id, kind, company, mut result) in rows {
+        if !names_match(&company, name) {
+            continue;
+        }
+        let Ok(mut cards) = serde_json::from_value::<Vec<VendorCard>>(result["cards"].clone())
+        else {
+            continue;
+        };
+        let records: Vec<Signal> =
+            serde_json::from_value(result["records"].clone()).unwrap_or_default();
+        let mut fresh = vec![scam_reports_card(reports_for_name(pool, &company).await)];
+        if kind == "merchant" {
+            merchant_wording(&mut fresh);
+        }
+        let fresh = fresh.remove(0);
+        let Some(old) = cards.iter_mut().find(|c| c.key == "scam_reports") else {
+            continue;
+        };
+        if *old == fresh {
+            continue;
+        }
+        *old = fresh;
+        let (points, level) = score(&cards, &records);
+        result["cards"] = json!(cards);
+        let saved = query(
+            "UPDATE onboarding_checks SET result = $2, risk_score = $3, risk_level = $4, updated_at = NOW()
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(result)
+        .bind(points)
+        .bind(level)
+        .execute(pool)
+        .await;
+        if saved.is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
 /// Scam reports from Safely users on sellers with the same name.
 async fn reports_for_name(pool: &Pool<Postgres>, name: &str) -> Option<i64> {
     let compared = sanctions::compared_name(name)?;
@@ -2528,29 +2626,7 @@ pub async fn build_result(
         }
         cards.push(lists);
     }
-    cards.push(match reports {
-        Some(0) => card(
-            "scam_reports",
-            "Scam reports",
-            "None",
-            "good",
-            "No Safely user has reported a company with this name.".to_string(),
-        ),
-        Some(n) => card(
-            "scam_reports",
-            "Scam reports",
-            &format!("{n} found"),
-            "bad",
-            format!("Safely users reported a company with this name {n} time(s)."),
-        ),
-        None => card(
-            "scam_reports",
-            "Scam reports",
-            "Not checked",
-            "info",
-            "The name is too short to compare safely.".to_string(),
-        ),
-    });
+    cards.push(scam_reports_card(reports));
     // The review pages join the online presence (and its card is worked
     // out again, so it never says "No presence found" next to a
     // Trustpilot page), then give the "Online reviews" card.
@@ -3664,6 +3740,12 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
     .bind(level)
     .execute(pool)
     .await;
+    // Watched (or reported) before: the seller and the facts a watch
+    // checks follow the new answers, so a changed business name or
+    // website is checked from now on (watch.rs).
+    if row.seller_id.is_some() && vendor_seller(pool, &row).await.is_err() {
+        eprintln!("Safely: could not update the watched details of check {id}");
+    }
     match saved {
         // Changed bank details: the whole team is told (it says the
         // result is ready too); otherwise the person who invited.
