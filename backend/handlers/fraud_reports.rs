@@ -1,6 +1,7 @@
 use crate::models::analysis::{RiskLevel, Signal};
 use crate::models::fraud_reports::ReportTypes;
 use crate::models::sellers::Sellers;
+use crate::services::data_collection::websites::website_score_from_signals;
 use crate::services::features::analysis::b2b_score_from_signals;
 use crate::services::features::auth::extract_user_id;
 use crate::services::features::fraud_reports::{
@@ -10,7 +11,7 @@ use crate::services::features::network_memory::fraud_report_history;
 use crate::services::features::risk_factors::{derive_risk_factors, not_enough_information_factor};
 use crate::services::features::sellers::find_seller;
 use crate::services::features::team_history::scan_owner_for_viewer;
-use crate::services::data_collection::websites::website_score_from_signals;
+use crate::services::features::vendors::refresh_report_cards;
 use crate::{errors::fraud_reports::FraudReportError, models::fraud_reports::FraudReportsRequest};
 use axum::{
     Json,
@@ -241,7 +242,7 @@ pub async fn create_fraud_report(
 }
 
 /// Saves one person's scam report on a seller and updates the seller's
-/// saved scans. Used by the extension (create_fraud_report) and by the
+/// saved scans, and vendor / merchant checks with the same name. Used by the extension (create_fraud_report) and by the
 /// dashboard's result page (report_from_history), so both work the same.
 async fn file_report(
     pool: &Pool<Postgres>,
@@ -295,6 +296,11 @@ async fn file_report(
         .await
         .map_err(|e| FraudReportError::InternalError(e.to_string()))?;
     let latest = refresh_seller_scans(pool, seller.id, user_id, total_reports).await?;
+    // Vendor and merchant checks of a company with the same name get
+    // their "Scam reports" card and score updated too (vendors.rs).
+    if let Some(name) = seller.name.as_deref() {
+        refresh_report_cards(pool, name).await;
+    }
 
     Ok(match latest {
         Some((risk_score, risk_level)) => json!({
