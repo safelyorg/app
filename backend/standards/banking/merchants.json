@@ -1,0 +1,48 @@
+{
+  "category": "merchants",
+  "status": "live",
+  "about": "Merchant onboarding checks for banks and payment companies (the Merchants page). One entry per card of the merchant's result: what it checks, where Safely checks it, its badge and its points. Outside records (sanctions, SEC, SAM.gov, GLEIF, BBB...) keep their own file, databases/global.json, and count 25 for a warning, 8 for a check.",
+  "scoring": {
+    "bad_points": 25,
+    "caution_points": 8,
+    "no_badge_values": ["Not given", "Not checked", "Not uploaded", "Not read"]
+  },
+  "badges": {
+    "verified": "Checked with an official source (the SEC, the US, UN and EU sanctions lists).",
+    "ai_read": "Safely read the uploaded file with AI. It did not check it with whoever issued it."
+  },
+  "cards": [
+    { "key": "ein", "label": "EIN", "what_it_checks": "The EIN has 9 digits and an IRS prefix; for companies on the US stock market, it is the EIN the SEC has.", "source": "IRS prefix list; SEC EDGAR", "badge": "verified", "badge_values": ["Matches the SEC", "Not the SEC's EIN"] },
+    { "key": "owner_sanctions", "label": "Owner on sanctions lists", "what_it_checks": "The owner's name is not on the sanctions lists.", "source": "US (OFAC), UN and EU sanctions lists", "badge": "verified" },
+    { "key": "holder_sanctions", "label": "Bank account name on sanctions lists", "what_it_checks": "The name on the bank account is not on the sanctions lists.", "source": "US (OFAC), UN and EU sanctions lists", "badge": "verified" },
+    { "key": "bank_name", "label": "Bank account name", "what_it_checks": "The bank account is in the business's name.", "source": "The merchant's answers" },
+    { "key": "bank_code", "label": "Routing number", "what_it_checks": "The routing number looks like a US routing number (9 digits).", "source": "US routing number format" },
+    { "key": "bank_account", "label": "Bank account number", "what_it_checks": "An account number was given (US account numbers have no check digits).", "source": "The merchant's answers" },
+    { "key": "same_account", "label": "Bank account used by another merchant", "what_it_checks": "No other merchant or vendor on Safely gave this bank account.", "source": "Safely's own checks" },
+    { "key": "bank_changed", "label": "Bank details changed", "what_it_checks": "The bank details are the same as the last time the merchant sent the form.", "source": "Safely's own checks" },
+    { "key": "email_code", "label": "Email confirmed", "what_it_checks": "The merchant typed the code Safely emailed.", "source": "Safely's email code" },
+    { "key": "free_email", "label": "Email address", "what_it_checks": "The email is on the company's own domain, not a free service.", "source": "Free email provider list" },
+    { "key": "email_domain_age", "label": "Email domain age", "what_it_checks": "How old the email's domain is.", "source": "Domain registration records (WHOIS / RDAP)" },
+    { "key": "email_protection", "label": "Email protection", "what_it_checks": "The email domain is protected against fake senders (SPF, DMARC).", "source": "DNS records" },
+    { "key": "email_website", "label": "Email and website", "what_it_checks": "The email is on the website's domain.", "source": "The merchant's answers" },
+    { "key": "same_email", "label": "Email used for another company", "what_it_checks": "No other check on Safely used this email for another company name.", "source": "Safely's own checks" },
+    { "key": "no_website_free_email", "label": "No website and a free email", "what_it_checks": "The merchant has its own website or email domain.", "source": "The merchant's answers" },
+    { "key": "known_*", "label": "What you had (each field)", "what_it_checks": "The answers match what the bank typed when inviting (name, email, phone, website).", "source": "The invite" },
+    { "key": "known_all", "label": "What you already knew", "what_it_checks": "All the answers match what the bank typed when inviting.", "source": "The invite" },
+    { "key": "phone_country", "label": "Phone country", "what_it_checks": "The phone number is from the United States.", "source": "Phone number country codes" },
+    { "key": "phone_online", "label": "Phone number online", "what_it_checks": "A public page lists the phone number.", "source": "Web search" },
+    { "key": "phone_scam", "label": "Phone in scam reports", "what_it_checks": "The phone number is not on scam or phone-report sites.", "source": "Web search" },
+    { "key": "address_map", "label": "Address on the map", "what_it_checks": "The address can be found on the map.", "source": "OpenStreetMap" },
+    { "key": "address_mailbox", "label": "Address type", "what_it_checks": "The address is not a mailbox or virtual office.", "source": "OpenStreetMap" },
+    { "key": "website_age", "label": "Website age", "what_it_checks": "How old the website's domain is.", "source": "Domain registration records (WHOIS / RDAP)" },
+    { "key": "website_content", "label": "Website content", "what_it_checks": "The website is a real company site with the business's name.", "source": "Safely visits the website" },
+    { "key": "safe_browsing", "label": "Safe-browsing lists", "what_it_checks": "The website is not on Google's lists of harmful sites.", "source": "Google Web Risk (needs WEB_RISK_API_KEY)" },
+    { "key": "online_reviews", "label": "Online reviews", "what_it_checks": "The rating on review sites.", "source": "Trustpilot, Sitejabber, Reviews.io, ResellerRatings" },
+    { "key": "social_presence", "label": "Online presence", "what_it_checks": "The business is found on social media and review sites.", "source": "Web search" },
+    { "key": "web_warnings", "label": "Scam warnings online", "what_it_checks": "No pages online put the business's name next to scam words.", "source": "Web search and complaint sites" },
+    { "key": "scam_reports", "label": "Scam reports", "what_it_checks": "No Safely user reported a company with this name.", "source": "Safely's own reports" },
+    { "key": "doc_registration", "label": "Registration document", "what_it_checks": "The uploaded registration document shows the business's name.", "source": "Uploaded file, read by Claude", "badge": "ai_read" },
+    { "key": "doc_ein", "label": "IRS EIN letter", "what_it_checks": "The uploaded IRS letter (CP 575 / 147C) shows the business's name and EIN.", "source": "Uploaded file, read by Claude", "badge": "ai_read" },
+    { "key": "doc_bank", "label": "Bank document", "what_it_checks": "The uploaded bank letter or voided check shows the account name and number.", "source": "Uploaded file, read by Claude", "badge": "ai_read" }
+  ]
+}

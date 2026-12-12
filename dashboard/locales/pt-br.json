@@ -858,5 +858,9 @@
   "dash.nav.watch_merchants": "Comerciantes monitorados",
   "dash.watch.platform_merchant": "Formulário de comerciante",
   "dash.watch.locked_text_merchant": "O Safely verifica seus comerciantes de novo por conta própria (denúncias de golpe, listas de sanções da empresa e do dono, registros dos EUA, site) e envia um e-mail quando algo muda.",
-  "dash.watch.empty_text_merchant": "Abra um comerciante na página Comerciantes e clique em \"Monitorar este comerciante\"."
+  "dash.watch.empty_text_merchant": "Abra um comerciante na página Comerciantes e clique em \"Monitorar este comerciante\".",
+  "dash.vendors.badge_verified": "Verificado",
+  "dash.vendors.badge_ai_read": "Lido por IA",
+  "dash.vendors.badge_verified_tip": "Verificado com uma fonte oficial.",
+  "dash.vendors.badge_ai_read_tip": "O Safely leu o arquivo enviado com IA. Não confirmou com quem o emitiu."
 }

@@ -4,7 +4,8 @@
 //! One folder per niche in backend/standards/, one file per kind of
 //! source inside it:
 //! - manufacturing/: b2b.json, websites.json, social.json (supplier checks).
-//! - banking/: merchant and message checks (not built yet).
+//! - banking/: merchants.json (the Merchants page's cards: points and
+//!   Verified / AI-read badges). Message checks: not built yet.
 //!
 //! The databases/ folder is shared by every niche: global.json for every
 //! seller and one file per country (china.json, usa.json...) for the
@@ -188,6 +189,104 @@ impl Standards {
             .get(rule)
             .is_some_and(|r| r.platforms.iter().any(|p| p == platform))
     }
+}
+
+/// backend/standards/banking/merchants.json: the cards of a merchant's
+/// result (vendors.rs with kind "merchant"), their points and badges.
+#[derive(Debug, Deserialize)]
+pub struct MerchantStandards {
+    pub category: String,
+    pub status: String,
+    pub about: String,
+    pub scoring: MerchantScoring,
+    /// What each badge means ("verified", "ai_read").
+    pub badges: HashMap<String, String>,
+    pub cards: Vec<MerchantCard>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MerchantScoring {
+    /// Points of a red card ("bad") and of a yellow one ("caution").
+    pub bad_points: i32,
+    pub caution_points: i32,
+    /// Values that never get a badge ("Not given", "Not uploaded"...):
+    /// nothing was checked.
+    #[serde(default)]
+    pub no_badge_values: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MerchantCard {
+    /// The card's key ("ein", "doc_bank"). "known_*": every "known_" card.
+    pub key: String,
+    pub label: String,
+    /// false: the card is left out of the result and the score.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    pub what_it_checks: String,
+    /// Where Safely checks it.
+    pub source: String,
+    /// "verified" or "ai_read".
+    pub badge: Option<String>,
+    /// Only these values get the badge. Empty: every value except
+    /// scoring.no_badge_values.
+    #[serde(default)]
+    pub badge_values: Vec<String>,
+    /// Points instead of scoring.bad_points / caution_points.
+    pub bad_points: Option<i32>,
+    pub caution_points: Option<i32>,
+}
+
+impl MerchantStandards {
+    pub fn card(&self, key: &str) -> Option<&MerchantCard> {
+        self.cards.iter().find(|c| c.key == key).or_else(|| {
+            key.starts_with("known_")
+                .then(|| self.cards.iter().find(|c| c.key == "known_*"))
+                .flatten()
+        })
+    }
+
+    /// true unless the file switches the card off.
+    pub fn card_enabled(&self, key: &str) -> bool {
+        self.card(key).is_none_or(|c| c.enabled)
+    }
+
+    /// Points a card adds: "bad" and "caution" cards only.
+    pub fn points(&self, key: &str, kind: &str) -> i32 {
+        let card = self.card(key);
+        match kind {
+            "bad" => card
+                .and_then(|c| c.bad_points)
+                .unwrap_or(self.scoring.bad_points),
+            "caution" => card
+                .and_then(|c| c.caution_points)
+                .unwrap_or(self.scoring.caution_points),
+            _ => 0,
+        }
+    }
+
+    /// The card's badge for this value ("verified", "ai_read"), if any.
+    pub fn badge(&self, key: &str, value: &str) -> Option<&str> {
+        let card = self.card(key)?;
+        let badge = card.badge.as_deref()?;
+        if self.scoring.no_badge_values.iter().any(|v| v == value) {
+            return None;
+        }
+        if !card.badge_values.is_empty() && !card.badge_values.iter().any(|v| v == value) {
+            return None;
+        }
+        Some(badge)
+    }
+}
+
+static MERCHANTS: LazyLock<MerchantStandards> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../standards/banking/merchants.json"))
+        .unwrap_or_else(|e| panic!("backend/standards/banking/merchants.json is not valid: {e}"))
+});
+
+/// The merchant cards' standards (banking/merchants.json).
+pub fn merchants() -> &'static MerchantStandards {
+    &MERCHANTS
 }
 
 static B2B: LazyLock<Standards> = LazyLock::new(|| {
@@ -671,6 +770,103 @@ mod tests {
     fn website_cards_have_a_build_step() {
         for c in &websites().cards {
             assert!(c.step.is_some_and(|s| (1..=4).contains(&s)), "{}", c.card);
+        }
+    }
+
+    #[test]
+    fn the_merchant_file_reads_and_explains_every_card() {
+        let m = merchants();
+        assert_eq!(m.category, "merchants");
+        assert_eq!(m.scoring.bad_points, 25);
+        assert_eq!(m.scoring.caution_points, 8);
+        for (i, c) in m.cards.iter().enumerate() {
+            assert!(!c.what_it_checks.trim().is_empty(), "{}", c.key);
+            assert!(!c.source.trim().is_empty(), "{}", c.key);
+            assert!(
+                m.cards[..i].iter().all(|o| o.key != c.key),
+                "{} is listed twice",
+                c.key
+            );
+            if let Some(b) = &c.badge {
+                assert!(
+                    m.badges.contains_key(b),
+                    "{}: badge {b} is not explained",
+                    c.key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn merchant_points_and_badges_come_from_the_file() {
+        let m = merchants();
+        assert_eq!(m.points("bank_name", "bad"), 25);
+        assert_eq!(m.points("free_email", "caution"), 8);
+        assert_eq!(m.points("free_email", "info"), 0);
+        assert_eq!(m.points("known_email", "caution"), 8);
+        assert_eq!(m.badge("ein", "Matches the SEC"), Some("verified"));
+        assert_eq!(m.badge("ein", "Valid format"), None);
+        assert_eq!(
+            m.badge("owner_sanctions", "Not on the lists"),
+            Some("verified")
+        );
+        assert_eq!(m.badge("owner_sanctions", "Not checked"), None);
+        assert_eq!(m.badge("doc_ein", "Matches"), Some("ai_read"));
+        assert_eq!(m.badge("doc_bank", "Not uploaded"), None);
+        assert_eq!(m.badge("free_email", "Free email"), None);
+        assert!(m.card_enabled("ein"));
+        assert!(m.card("known_phone").is_some());
+    }
+
+    /// Every card a merchant's result can show. A new merchant card must
+    /// be added to banking/merchants.json too, or this test fails.
+    const MERCHANT_CARDS: [&str; 32] = [
+        "ein",
+        "owner_sanctions",
+        "holder_sanctions",
+        "bank_name",
+        "bank_code",
+        "bank_account",
+        "same_account",
+        "bank_changed",
+        "email_code",
+        "free_email",
+        "email_domain_age",
+        "email_protection",
+        "email_website",
+        "same_email",
+        "no_website_free_email",
+        "known_*",
+        "known_all",
+        "phone_country",
+        "phone_online",
+        "phone_scam",
+        "address_map",
+        "address_mailbox",
+        "website_age",
+        "website_content",
+        "safe_browsing",
+        "online_reviews",
+        "social_presence",
+        "web_warnings",
+        "scam_reports",
+        "doc_registration",
+        "doc_ein",
+        "doc_bank",
+    ];
+
+    #[test]
+    fn every_merchant_card_is_in_the_file() {
+        let m = merchants();
+        for key in MERCHANT_CARDS {
+            assert!(m.cards.iter().any(|c| c.key == key), "{key} is missing");
+        }
+        for c in &m.cards {
+            assert!(
+                MERCHANT_CARDS.contains(&c.key.as_str()),
+                "{} is not a merchant card",
+                c.key
+            );
         }
     }
 }

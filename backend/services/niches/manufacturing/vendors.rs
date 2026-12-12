@@ -76,7 +76,7 @@ use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::niches::banking::merchant_checks::{
     ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
 };
-use crate::services::trust_engine::standards::database_card_enabled;
+use crate::services::trust_engine::standards::{database_card_enabled, merchants};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -798,13 +798,24 @@ pub fn email_vs_website_card(email_domain: &str, website: &str) -> Option<Vendor
 
 /// A score from 0 (nothing found) to 100, and the level.
 pub fn score(cards: &[VendorCard], records: &[Signal]) -> (i32, &'static str) {
+    score_for("vendor", cards, records)
+}
+
+/// The score for a vendor or a merchant. A merchant's card points come
+/// from banking/merchants.json; a vendor's are 25 (red) and 8 (yellow).
+/// Outside records: 25 and 8 for both.
+pub fn score_for(kind: &str, cards: &[VendorCard], records: &[Signal]) -> (i32, &'static str) {
     let mut points = 0;
     let mut sanctioned = false;
     for c in cards {
-        points += match c.kind.as_str() {
-            "bad" => 25,
-            "caution" => 8,
-            _ => 0,
+        points += if kind == "merchant" {
+            merchants().points(&c.key, &c.kind)
+        } else {
+            match c.kind.as_str() {
+                "bad" => 25,
+                "caution" => 8,
+                _ => 0,
+            }
         };
     }
     for r in records {
@@ -1478,7 +1489,29 @@ pub async fn vendor_detail(
     if !paid {
         free_vendor_view(&mut detail);
     }
+    // A merchant's cards: points and Verified / AI-read badges
+    // (banking/merchants.json), for the page.
+    if r.kind == "merchant" {
+        detail["card_info"] = merchant_card_info(&detail["result"]);
+    }
     Ok(detail)
+}
+
+/// Each merchant card's points and badge, by key:
+/// {"ein": {"points": 0, "badge": "verified"}, ...}.
+pub fn merchant_card_info(result: &Value) -> Value {
+    let m = merchants();
+    let mut info = serde_json::Map::new();
+    for c in result["cards"].as_array().into_iter().flatten() {
+        let key = c["key"].as_str().unwrap_or_default();
+        let kind = c["type"].as_str().unwrap_or_default();
+        let value = c["value"].as_str().unwrap_or_default();
+        info.insert(
+            key.to_string(),
+            json!({ "points": m.points(key, kind), "badge": m.badge(key, value) }),
+        );
+    }
+    Value::Object(info)
 }
 
 /// Cancels a vendor's link (before the vendor sends the form).
@@ -2294,7 +2327,7 @@ pub async fn refresh_report_cards(pool: &Pool<Postgres>, name: &str) -> usize {
             continue;
         }
         *old = fresh;
-        let (points, level) = score(&cards, &records);
+        let (points, level) = score_for(&kind, &cards, &records);
         result["cards"] = json!(cards);
         let saved = query(
             "UPDATE onboarding_checks SET result = $2, risk_score = $3, risk_level = $4, updated_at = NOW()
@@ -2707,6 +2740,8 @@ pub async fn build_result(
     if merchant {
         merchant_wording(&mut cards);
         merchant_record_wording(&mut records);
+        // A card switched off in banking/merchants.json is left out.
+        cards.retain(|c| merchants().card_enabled(&c.key));
     }
     VendorResult {
         cards,
@@ -3720,7 +3755,7 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
     if let Some(changed) = bank_change_card(&changes, last_sent) {
         found.cards.insert(0, changed);
     }
-    let (points, level) = score(&found.cards, &found.records);
+    let (points, level) = score_for(&row.kind, &found.cards, &found.records);
     let result = json!({
         "cards": found.cards,
         "records": found.records,
@@ -4930,5 +4965,27 @@ mod tests {
             c.iter().find(|c| c.key == "known_email").unwrap().kind,
             "caution"
         );
+    }
+
+    #[test]
+    fn merchant_points_and_badges_reach_the_page() {
+        let merchant_card = |key: &str, kind: &str, value: &str| VendorCard {
+            value: value.to_string(),
+            ..card(key, key, value, kind, String::new())
+        };
+        let cards = vec![
+            merchant_card("ein", "good", "Matches the SEC"),
+            merchant_card("free_email", "caution", "Free email"),
+            merchant_card("bank_name", "bad", "Different name"),
+            merchant_card("doc_bank", "info", "Not uploaded"),
+        ];
+        // Same points as a vendor today (25 / 8).
+        assert_eq!(score_for("merchant", &cards, &[]), score(&cards, &[]));
+        let info = merchant_card_info(&json!({ "cards": cards }));
+        assert_eq!(info["ein"]["badge"], "verified");
+        assert_eq!(info["ein"]["points"], 0);
+        assert_eq!(info["free_email"]["points"], 8);
+        assert_eq!(info["bank_name"]["points"], 25);
+        assert!(info["doc_bank"]["badge"].is_null());
     }
 }

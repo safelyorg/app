@@ -95,6 +95,9 @@ interface VendorDetail {
   reminder_sent: boolean;
   watching: boolean;
   reported_by_you?: boolean;
+  // Merchants only: each card's points and badge, by key (backend
+  // banking/merchants.json).
+  card_info?: Record<string, { points: number; badge: string | null }>;
   // False on the Free plan: only the score, the level and the top 3
   // reasons (backend vendors.rs free_vendor_view).
   full_result?: boolean;
@@ -1023,16 +1026,53 @@ function redrawVendorList(): void {
 // One check, as a row of a scan's Details tab (detail_view.ts
 // detailRow): the mark, the title, the answer under it, and the
 // explanation (with "Open on ..." buttons for its links) when opened.
-function vendorCardRow(kind: string, title: string, value: string, detail: string, extra = false): string {
+function vendorCardRow(
+  kind: string,
+  title: string,
+  value: string,
+  detail: string,
+  extra = false,
+  badge: string | null = null,
+): string {
   const type = kind === "bad" || kind === "caution" ? "flag" : kind === "info" ? "info" : "ok";
   const { text, links } = splitLinks(capitalizeFirst((detail || "").trim()));
-  return detailRow({
+  const row = detailRow({
     mark: mark(type),
     title,
     value,
     moreHTML: text || links.length ? escapeHtml(text) + sourceButtons(links) : "",
     extra,
   });
+  // The Verified / AI-read badge goes right after the title.
+  const shownTitle = 'class="d-title">' + escapeHtml(title);
+  return badge ? row.replace(shownTitle, shownTitle + vendorBadge(badge)) : row;
+}
+
+// "Verified": checked with an official source. "AI-read": Safely read
+// an uploaded file with AI, not checked with whoever issued it.
+function vendorBadge(badge: string): string {
+  const verified = badge === "verified";
+  const text = verified
+    ? t("dash.vendors.badge_verified", "Verified")
+    : t("dash.vendors.badge_ai_read", "AI-read");
+  const tip = verified
+    ? t("dash.vendors.badge_verified_tip", "Checked with an official source.")
+    : t("dash.vendors.badge_ai_read_tip", "Safely read the uploaded file with AI. It did not check it with whoever issued it.");
+  return (
+    '<span class="ml-1.5 inline-flex align-middle px-1.5 py-px rounded text-[10px] font-bold ' +
+    (verified ? "bg-mint/10 text-mint" : "bg-surface2 text-muted border border-line") +
+    '" title="' +
+    vEsc(tip) +
+    '">' +
+    vEsc(text) +
+    "</span>"
+  );
+}
+
+// One card of a vendor's or merchant's result, with its badge.
+function vendorResultRow(d: VendorDetail, c: VendorCardData, extra = false): string {
+  const badge = (d.card_info && d.card_info[c.key] && d.card_info[c.key].badge) || null;
+  return vendorCardRow(c.type, vendorCardTitle(c), c.value, c.detail, extra, badge);
 }
 
 const V_FLAGGED = (kind: string) => kind === "bad" || kind === "caution";
@@ -1043,8 +1083,8 @@ function vendorCardTitle(c: VendorCardData): string {
 }
 
 // What adds to the score: the same points as the backend
-// (vendors.rs score): a warning +25, a "check" +8, a sanctions match
-// sets 100.
+// (vendors.rs score_for): a warning +25, a "check" +8 (a merchant's
+// from card_info), a sanctions match sets 100.
 const VENDOR_SANCTIONS = "Sanctions lists";
 interface VendorPoint {
   title: string;
@@ -1056,11 +1096,14 @@ function vendorPoints(d: VendorDetail): { list: VendorPoint[]; sanctioned: boole
   const list: VendorPoint[] = [];
   let sanctioned = false;
   if (!d.result) return { list, sanctioned };
-  const add = (kind: string, title: string) => {
-    if (kind === "bad") list.push({ title, points: 25, kind });
+  const add = (kind: string, title: string, points?: number) => {
+    if (points !== undefined) {
+      if (points > 0) list.push({ title, points, kind });
+    } else if (kind === "bad") list.push({ title, points: 25, kind });
     else if (kind === "caution") list.push({ title, points: 8, kind });
   };
-  d.result.cards.forEach((c) => add(c.type, vendorCardTitle(c)));
+  // A merchant's card points come from the backend (merchants.json).
+  d.result.cards.forEach((c) => add(c.type, vendorCardTitle(c), d.card_info?.[c.key]?.points));
   d.result.records.forEach((r) => {
     if (r.type === "bad" && r.label === VENDOR_SANCTIONS) sanctioned = true;
     add(r.type, translateSignalLabel(r.label));
@@ -1788,7 +1831,7 @@ function buildVendorDetail(d: VendorDetail): string {
         '<div class="d-heading">' +
         vEsc(t("dash.detail.what_we_found", "What we found")) +
         '</div><div class="d-rows">' +
-        d.result.cards.map((c) => vendorCardRow(c.type, vendorCardTitle(c), c.value, c.detail)).join("") +
+        d.result.cards.map((c) => vendorResultRow(d, c)).join("") +
         "</div>";
     }
     return (
@@ -1833,7 +1876,7 @@ function buildVendorDetail(d: VendorDetail): string {
         '<div class="d-heading">' +
         vEsc(t("dash.detail.needs_a_look", "Needs a look")) +
         '</div><div class="d-rows">' +
-        flagged.map((c) => vendorCardRow(c.type, vendorCardTitle(c), c.value, c.detail)).join("") +
+        flagged.map((c) => vendorResultRow(d, c)).join("") +
         "</div>";
     }
     if (fine.length) {
@@ -1841,7 +1884,7 @@ function buildVendorDetail(d: VendorDetail): string {
         '<div class="d-heading">' +
         vEsc(t("dash.detail.looks_fine", "Looks fine")) +
         '</div><div class="d-rows">' +
-        fine.map((c, i) => vendorCardRow(c.type, vendorCardTitle(c), c.value, c.detail, i >= FIRST_FINE)).join("") +
+        fine.map((c, i) => vendorResultRow(d, c, i >= FIRST_FINE)).join("") +
         moreButton(fine.length - FIRST_FINE) +
         "</div>";
     }
