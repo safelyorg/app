@@ -162,6 +162,7 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   online_reviews: ["dash.vendors.card.online_reviews", "Online reviews"],
   ein: ["dash.vendors.card.ein", "EIN"],
   owner_sanctions: ["dash.vendors.card.owner_sanctions", "Owner on sanctions lists"],
+  email_fraud: ["dash.vendors.card.email_fraud", "Email fraud history"],
   doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 

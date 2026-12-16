@@ -77,6 +77,7 @@ use crate::services::niches::banking::merchant_checks::{
     ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
 };
 use crate::services::trust_engine::standards::{database_card_enabled, merchants};
+use crate::services::verification_services::ipqs::{email_fraud_verdict, email_reputation};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -2526,6 +2527,18 @@ pub async fn build_result(
             None
         }
     };
+    // A merchant's email in IPQualityScore's fraud network (banking;
+    // switched on by IPQS_API_KEY).
+    let merchant_email = answers
+        .get("email")
+        .map(|e| e.trim().to_string())
+        .filter(|e| e.contains('@') && is_merchant_answers(answers));
+    let email_fraud = async {
+        match &merchant_email {
+            Some(e) => email_reputation(e).await,
+            None => None,
+        }
+    };
     // A merchant's owner on the sanctions lists (banking).
     let owner_sanctions = async {
         match answers.get("owner_name") {
@@ -2584,6 +2597,7 @@ pub async fn build_result(
         protection,
         threats,
         reviews,
+        email_fraud,
     ) = tokio::join!(
         website_age,
         email_age,
@@ -2602,6 +2616,7 @@ pub async fn build_result(
         protection,
         threats,
         reviews,
+        email_fraud,
     );
 
     if let Some(dom) = &email_dom {
@@ -2642,6 +2657,19 @@ pub async fn build_result(
             answers.get("owner_name").map(String::as_str),
             owner,
         ));
+        cards.push(match &merchant_email {
+            Some(e) => {
+                let (value, kind, detail) = email_fraud_verdict(e, email_fraud.as_ref());
+                card("email_fraud", "Email fraud history", value, kind, detail)
+            }
+            None => card(
+                "email_fraud",
+                "Email fraud history",
+                "Not given",
+                "info",
+                "The merchant did not give an email address, so this was not checked.".to_string(),
+            ),
+        });
     } else {
         cards.push(age_size_card(answers));
     }

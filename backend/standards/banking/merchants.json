@@ -22,6 +22,7 @@
     { "key": "bank_changed", "label": "Bank details changed", "what_it_checks": "The bank details are the same as the last time the merchant sent the form.", "source": "Safely's own checks" },
     { "key": "email_code", "label": "Email confirmed", "what_it_checks": "The merchant typed the code Safely emailed.", "source": "Safely's email code" },
     { "key": "free_email", "label": "Email address", "what_it_checks": "The email is on the company's own domain, not a free service.", "source": "Free email provider list" },
+    { "key": "email_fraud", "label": "Email fraud history", "what_it_checks": "The email was not used for fraud recently, is not a throwaway address, and has a fraud score under 75 (75+ yellow, 90+ red).", "source": "IPQualityScore (needs IPQS_API_KEY; 1,000 free lookups)" },
     { "key": "email_domain_age", "label": "Email domain age", "what_it_checks": "How old the email's domain is.", "source": "Domain registration records (WHOIS / RDAP)" },
     { "key": "email_protection", "label": "Email protection", "what_it_checks": "The email domain is protected against fake senders (SPF, DMARC).", "source": "DNS records" },
     { "key": "email_website", "label": "Email and website", "what_it_checks": "The email is on the website's domain.", "source": "The merchant's answers" },
