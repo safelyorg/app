@@ -863,5 +863,6 @@
   "dash.vendors.badge_ai_read": "Lido por IA",
   "dash.vendors.badge_verified_tip": "Verificado com uma fonte oficial.",
   "dash.vendors.badge_ai_read_tip": "O Safely leu o arquivo enviado com IA. Não confirmou com quem o emitiu.",
-  "dash.vendors.card.email_fraud": "Histórico de fraude do e-mail"
+  "dash.vendors.card.email_fraud": "Histórico de fraude do e-mail",
+  "dash.vendors.card.phone_type": "Tipo de telefone"
 }

@@ -78,6 +78,7 @@ use crate::services::niches::banking::merchant_checks::{
 };
 use crate::services::trust_engine::standards::{database_card_enabled, merchants};
 use crate::services::verification_services::ipqs::{email_fraud_verdict, email_reputation};
+use crate::services::verification_services::twilio::{phone_lookup, phone_type_verdict};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -2539,6 +2540,18 @@ pub async fn build_result(
             None => None,
         }
     };
+    // A merchant's phone type from Twilio (banking; switched on by
+    // TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN).
+    let merchant_phone = answers
+        .get("phone")
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty() && is_merchant_answers(answers));
+    let phone_type = async {
+        match &merchant_phone {
+            Some(p) => phone_lookup(p).await,
+            None => None,
+        }
+    };
     // A merchant's owner on the sanctions lists (banking).
     let owner_sanctions = async {
         match answers.get("owner_name") {
@@ -2598,6 +2611,7 @@ pub async fn build_result(
         threats,
         reviews,
         email_fraud,
+        phone_type,
     ) = tokio::join!(
         website_age,
         email_age,
@@ -2617,6 +2631,7 @@ pub async fn build_result(
         threats,
         reviews,
         email_fraud,
+        phone_type,
     );
 
     if let Some(dom) = &email_dom {
@@ -2668,6 +2683,19 @@ pub async fn build_result(
                 "Not given",
                 "info",
                 "The merchant did not give an email address, so this was not checked.".to_string(),
+            ),
+        });
+        cards.push(match &merchant_phone {
+            Some(p) => {
+                let (value, kind, detail) = phone_type_verdict(p, phone_type.as_ref());
+                card("phone_type", "Phone type", value, kind, detail)
+            }
+            None => card(
+                "phone_type",
+                "Phone type",
+                "Not given",
+                "info",
+                "The merchant did not give a phone number, so this was not checked.".to_string(),
             ),
         });
     } else {
@@ -4927,7 +4955,7 @@ mod tests {
             ("country", "Pakistan"),
             ("company_number", "123456789"),
             ("email", "veinstree@gmail.com"),
-            ("phone", "+923158105028"),
+            ("phone", "+923000000000"),
             ("bank_holder", "Bilal Khan"),
             ("bank_account", "12343567"),
             ("bank_code", "5423fd"),

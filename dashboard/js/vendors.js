@@ -61,6 +61,7 @@ const VENDOR_CARD_TITLES = {
     ein: ["dash.vendors.card.ein", "EIN"],
     owner_sanctions: ["dash.vendors.card.owner_sanctions", "Owner on sanctions lists"],
     email_fraud: ["dash.vendors.card.email_fraud", "Email fraud history"],
+    phone_type: ["dash.vendors.card.phone_type", "Phone type"],
     doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 // The kinds of file a vendor can upload (backend vendor_checks.rs).

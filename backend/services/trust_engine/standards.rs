@@ -820,7 +820,7 @@ mod tests {
 
     /// Every card a merchant's result can show. A new merchant card must
     /// be added to banking/merchants.json too, or this test fails.
-    const MERCHANT_CARDS: [&str; 33] = [
+    const MERCHANT_CARDS: [&str; 34] = [
         "ein",
         "owner_sanctions",
         "holder_sanctions",
@@ -840,6 +840,7 @@ mod tests {
         "known_*",
         "known_all",
         "phone_country",
+        "phone_type",
         "phone_online",
         "phone_scam",
         "address_map",

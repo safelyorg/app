@@ -31,6 +31,7 @@
     { "key": "known_*", "label": "What you had (each field)", "what_it_checks": "The answers match what the bank typed when inviting (name, email, phone, website).", "source": "The invite" },
     { "key": "known_all", "label": "What you already knew", "what_it_checks": "All the answers match what the bank typed when inviting.", "source": "The invite" },
     { "key": "phone_country", "label": "Phone country", "what_it_checks": "The phone number is from the United States.", "source": "Phone number country codes" },
+    { "key": "phone_type", "label": "Phone type", "what_it_checks": "The phone is a mobile, landline or office line, not an internet number anyone can get online in minutes (yellow) or a premium-rate number (yellow).", "source": "Twilio Lookup, line type (needs TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN; paid per lookup, trial credit first)" },
     { "key": "phone_online", "label": "Phone number online", "what_it_checks": "A public page lists the phone number.", "source": "Web search" },
     { "key": "phone_scam", "label": "Phone in scam reports", "what_it_checks": "The phone number is not on scam or phone-report sites.", "source": "Web search" },
     { "key": "address_map", "label": "Address on the map", "what_it_checks": "The address can be found on the map.", "source": "OpenStreetMap" },
