@@ -8,7 +8,11 @@
 //! - `driver_license`: the owner's US driver's license (front read by
 //!   Claude, the barcode on the back read by Safely), Part 2 / KYC.
 //!
-//! Next: proof of address and past merchant statements (documents).
+//! - `proof_of_address`: a recent utility bill or bank statement (read
+//!   by Claude), compared with the business and the owner.
+//!
+//! Next: past merchant statements (documents).
 //! Standards: backend/standards/banking/.
 pub mod driver_license;
 pub mod merchant_checks;
+pub mod proof_of_address;

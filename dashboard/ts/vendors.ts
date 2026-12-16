@@ -169,6 +169,7 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   license_expiry: ["dash.vendors.card.license_expiry", "License expiry"],
   license_owner: ["dash.vendors.card.license_owner", "License name vs owner"],
   license_address: ["dash.vendors.card.license_address", "License address"],
+  address_proof: ["dash.vendors.card.address_proof", "Proof of address"],
   doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 
@@ -179,6 +180,7 @@ const VENDOR_DOC_KINDS: Record<string, [string, string]> = {
   ein_letter: ["dash.vendors.doc.ein_letter", "IRS EIN letter"],
   license_front: ["dash.vendors.doc.license_front", "Driver's license (front)"],
   license_back: ["dash.vendors.doc.license_back", "Driver's license (back)"],
+  address_proof: ["dash.vendors.doc.address_proof", "Proof of address"],
 };
 
 // Report reasons, the same as the extension's (detail_view.ts
@@ -2182,6 +2184,97 @@ function showVendorList(): void {
   loadVendors();
 }
 
+// While a check is running, the page asks the server again every few
+// seconds and shows the result by itself (no refresh needed). It stops
+// when nothing is checking any more, or after 15 minutes.
+const VENDOR_POLL_MS = 5000;
+const VENDOR_POLL_MAX_MS = 15 * 60 * 1000;
+let vendorPollTimer: number | null = null;
+let vendorPollStarted = 0;
+
+function vendorIsChecking(status: string): boolean {
+  return status === "checking";
+}
+
+function startVendorPoll(): void {
+  if (vendorPollTimer !== null) return;
+  vendorPollStarted = Date.now();
+  vendorPollTimer = window.setTimeout(vendorPollTick, VENDOR_POLL_MS);
+}
+
+function nextVendorPoll(): void {
+  if (Date.now() - vendorPollStarted > VENDOR_POLL_MAX_MS) return;
+  vendorPollTimer = window.setTimeout(vendorPollTick, VENDOR_POLL_MS);
+}
+
+// A message at the bottom with an "Open" button: "<name> has been checked."
+function vendorCheckedToast(id: string, name: string): void {
+  const toast = document.createElement("div");
+  toast.className = "safely-toast";
+  toast.style.pointerEvents = "auto";
+  toast.style.display = "flex";
+  toast.style.alignItems = "center";
+  toast.style.gap = "12px";
+  const text = document.createElement("span");
+  text.textContent = vt("dash.vendors.checked_now", "{name} has been checked. The score is ready.").replace("{name}", name);
+  const open = document.createElement("button");
+  open.type = "button";
+  open.textContent = t("dash.watch.open", "Open");
+  open.style.textDecoration = "underline";
+  open.style.fontWeight = "600";
+  open.addEventListener("click", () => {
+    toast.remove();
+    openVendor(id);
+  });
+  toast.appendChild(text);
+  toast.appendChild(open);
+  document.body.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add("fade-out");
+    setTimeout(() => toast.remove(), 300);
+  }, 10000);
+}
+
+async function vendorPollTick(): Promise<void> {
+  vendorPollTimer = null;
+  const body = vendorsBody();
+  const auth = (window as any).safelyAuth;
+  if (!body || !auth || !auth.getToken()) return;
+  // Tab in the background: wait, ask again later.
+  if (document.hidden) return nextVendorPoll();
+  const address = vendorsAddressShown;
+  const kind = vendorKind;
+  try {
+    if (vendorOpenId) {
+      // One vendor's page is open.
+      const id = vendorOpenId;
+      if (!vendorOpenDetail || vendorOpenDetail.id !== id || !vendorIsChecking(vendorOpenDetail.status)) return;
+      const d = (await vendorApi("/" + encodeURIComponent(id))) as VendorDetail;
+      if (vendorsAddressShown !== address || vendorKind !== kind) return;
+      if (vendorIsChecking(d.status)) return nextVendorPoll();
+      showToast(vt("dash.vendors.checked_open", "The check is done. The score is ready."), 5000);
+      await openVendor(id, false);
+      return;
+    }
+    if (!vendorList) return;
+    // Someone is typing in the list (search...): try again next time.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && body.contains(active) && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return nextVendorPoll();
+    const fresh = (await vendorApi(vendorListQuery())) as VendorList;
+    if (vendorsAddressShown !== address || vendorKind !== kind || vendorOpenId) return;
+    const before = new Map(vendorList.items.map((i) => [i.id, i.status]));
+    const done = fresh.items.filter((i) => vendorIsChecking(before.get(i.id) || "") && !vendorIsChecking(i.status));
+    vendorList = fresh;
+    if (fresh.who) vendorWho = fresh.who;
+    redrawVendorList();
+    done.forEach((i) => vendorCheckedToast(i.id, i.vendor_name));
+    if (fresh.items.some((i) => vendorIsChecking(i.status))) nextVendorPoll();
+  } catch (e) {
+    // The internet dropped for a moment: try again later.
+    nextVendorPoll();
+  }
+}
+
 async function loadVendors(): Promise<void> {
   const body = vendorsBody();
   if (!body) return;
@@ -2195,6 +2288,7 @@ async function loadVendors(): Promise<void> {
     if (vendorList.who) vendorWho = vendorList.who;
     body.innerHTML = buildVendorsPage(vendorList);
     filterVendorRows();
+    if (vendorList.items.some((i) => vendorIsChecking(i.status))) startVendorPoll();
   } catch (e) {
     console.error("Safely: failed to load the vendors", e);
     body.innerHTML =
@@ -2236,6 +2330,7 @@ async function openVendor(id: string, push = true): Promise<void> {
     vendorOpenDetail = d;
     body.innerHTML = buildVendorDetail(d);
     window.scrollTo(0, 0);
+    if (vendorIsChecking(d.status)) startVendorPoll();
   } catch (e) {
     console.error("Safely: failed to open the vendor", e);
     showToast(t("dash.watch.failed", "Could not change this right now. Please try again."));

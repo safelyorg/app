@@ -66,18 +66,21 @@ use crate::services::features::osint::{
 use crate::services::features::team::{clean_invite_email, plan_holder};
 use crate::services::features::team_history::{HistoryWho, history_choices};
 use crate::services::features::vendor_checks::{
-    DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict, address_cards,
-    age_size_card, bank_cards, bank_change_card, bank_changes, clean_account, company_number_card,
-    document_cards, document_type, email_protection_card, fetch_home_page, founded_vs_domain_note,
-    is_license_kind, map_search, other_company_pages, phone_country_card, read_document,
-    read_file_json, safe_browsing_vendor_card, website_card,
+    ADDRESS_PROOF_KIND, DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict,
+    address_cards, age_size_card, bank_cards, bank_change_card, bank_changes, clean_account,
+    company_number_card, document_cards, document_type, email_protection_card, fetch_home_page,
+    founded_vs_domain_note, is_license_kind, map_search, other_company_pages, phone_country_card,
+    read_document, read_file_json, safe_browsing_vendor_card, website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::niches::banking::driver_license::{
-    BackResult, FRONT_QUESTION, LicenseFront, license_cards, read_back,
+    BackResult, FRONT_QUESTION, LicenseFront, license_address, license_cards, read_back,
 };
 use crate::services::niches::banking::merchant_checks::{
     ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
+};
+use crate::services::niches::banking::proof_of_address::{
+    ADDRESS_QUESTION, AddressProof, address_proof_card,
 };
 use crate::services::trust_engine::standards::{database_card_enabled, merchants};
 use crate::services::verification_services::ipqs::{email_fraud_verdict, email_reputation};
@@ -3236,7 +3239,25 @@ async fn document_check(
     let mut front_uploaded = false;
     let mut front: Option<LicenseFront> = None;
     let mut back: Option<BackResult> = None;
+    // A merchant's proof of address (a recent bill or statement).
+    let mut address_uploaded = false;
+    let mut address_proof: Option<AddressProof> = None;
     for (doc_id, kind, content_type, data, saved) in docs {
+        if kind == ADDRESS_PROOF_KIND {
+            address_uploaded = true;
+            address_proof = match saved.and_then(|v| serde_json::from_value(v).ok()) {
+                Some(r) => Some(r),
+                None => {
+                    let read: Option<AddressProof> =
+                        read_file_json(&data, &content_type, ADDRESS_QUESTION)
+                            .await
+                            .and_then(|v| serde_json::from_value(v).ok());
+                    save_reading(pool, doc_id, read.as_ref()).await;
+                    read
+                }
+            };
+            continue;
+        }
         if is_license_kind(&kind) {
             if kind == "license_front" {
                 front_uploaded = true;
@@ -3299,6 +3320,15 @@ async fn document_check(
             back.as_ref(),
             answers.get("owner_name").map(String::as_str),
             answers.get("address").map(String::as_str),
+            chrono::Utc::now().date_naive(),
+        ));
+        cards.push(address_proof_card(
+            address_uploaded,
+            address_proof.as_ref(),
+            company,
+            answers.get("owner_name").map(String::as_str),
+            answers.get("address").map(String::as_str),
+            license_address(front.as_ref(), back.as_ref()).as_deref(),
             chrono::Utc::now().date_naive(),
         ));
     }

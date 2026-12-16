@@ -813,13 +813,15 @@ pub const AI_READ: &str = " AI-read: Safely read the file, it did not check it w
 /// The kinds of file the vendor or merchant can upload. "ein_letter":
 /// the IRS letter showing a US merchant's EIN (CP 575 or 147C).
 /// "license_front" / "license_back": the merchant owner's US driver's
-/// license (banking/driver_license.rs).
+/// license (banking/driver_license.rs). "address_proof": a recent
+/// utility bill or bank statement (banking/proof_of_address.rs).
 pub const DOCUMENT_KINDS: &[&str] = &[
     "registration",
     "bank_letter",
     "ein_letter",
     "license_front",
     "license_back",
+    "address_proof",
 ];
 
 /// The driver's license photos: read by banking/driver_license.rs, not
@@ -827,6 +829,10 @@ pub const DOCUMENT_KINDS: &[&str] = &[
 pub fn is_license_kind(kind: &str) -> bool {
     kind == "license_front" || kind == "license_back"
 }
+
+/// "address_proof": a merchant's proof of address, read by
+/// banking/proof_of_address.rs.
+pub const ADDRESS_PROOF_KIND: &str = "address_proof";
 /// The biggest file allowed (5 MB).
 pub const DOCUMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 

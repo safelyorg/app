@@ -185,6 +185,9 @@ pub async fn read_back(bytes: Vec<u8>) -> BackResult {
 pub fn printed_date(text: &str) -> Option<String> {
     let t = text.trim();
     for fmt in [
+        "%B %d, %Y",
+        "%B %d %Y",
+        "%d %B %Y",
         "%m/%d/%Y",
         "%m-%d-%Y",
         "%Y-%m-%d",
@@ -389,20 +392,7 @@ pub fn license_cards(
 
     // 4. The address: an owner usually lives somewhere else than the
     // business, so a different address is only a note.
-    let license_address = barcode
-        .and_then(|b| {
-            let parts: Vec<&str> = [
-                b.street.as_deref(),
-                b.city.as_deref(),
-                b.state.as_deref(),
-                b.zip.as_deref(),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            (!parts.is_empty()).then(|| parts.join(", "))
-        })
-        .or_else(|| front.and_then(|f| f.address.clone()));
+    let license_address = license_address(front, back);
     let business = business_address.map(str::trim).filter(|a| !a.is_empty());
     cards.push(match (license_address.as_deref(), business) {
         (Some(l), Some(b)) if same_address(l, b) => card(
@@ -430,9 +420,35 @@ pub fn license_cards(
     cards
 }
 
+/// The owner's address from the license: the barcode first (read
+/// exactly), else the front. None for a non-US license.
+pub fn license_address(front: Option<&LicenseFront>, back: Option<&BackResult>) -> Option<String> {
+    let barcode = match back {
+        Some(BackResult::Read(b)) => Some(b),
+        _ => None,
+    };
+    if front.is_some_and(|f| !f.is_license) && barcode.is_none() {
+        return None;
+    }
+    barcode
+        .and_then(|b| {
+            let parts: Vec<&str> = [
+                b.street.as_deref(),
+                b.city.as_deref(),
+                b.state.as_deref(),
+                b.zip.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            (!parts.is_empty()).then(|| parts.join(", "))
+        })
+        .or_else(|| front.and_then(|f| f.address.clone()))
+}
+
 /// Two addresses are the same when the house number and the street's
 /// first word match, and the zip code too when both have one.
-fn same_address(a: &str, b: &str) -> bool {
+pub fn same_address(a: &str, b: &str) -> bool {
     let words = |s: &str| {
         s.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())

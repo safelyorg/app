@@ -585,6 +585,8 @@
   "dash.vendors.col_invited_by": "Convidado por",
   "dash.vendors.col_vendor": "Fornecedor",
   "dash.vendors.copied": "Link copiado.",
+  "dash.vendors.checked_now": "{name} foi verificado. A pontuação está pronta.",
+  "dash.vendors.checked_open": "A verificação terminou. A pontuação está pronta.",
   "dash.vendors.copy": "Copiar link",
   "dash.vendors.csv_count": "{n} fornecedores encontrados",
   "dash.vendors.csv_help": "Um arquivo CSV com as colunas name, email, country, phone, website (só name e email são obrigatórias). Até 200 fornecedores.",
@@ -871,5 +873,7 @@
   "dash.vendors.card.license_match": "Frente vs código de barras",
   "dash.vendors.card.license_expiry": "Validade da carteira",
   "dash.vendors.card.license_owner": "Nome na carteira vs dono",
-  "dash.vendors.card.license_address": "Endereço da carteira"
+  "dash.vendors.card.license_address": "Endereço da carteira",
+  "dash.vendors.doc.address_proof": "Comprovante de endereço",
+  "dash.vendors.card.address_proof": "Comprovante de endereço"
 }
