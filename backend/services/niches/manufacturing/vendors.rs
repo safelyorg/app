@@ -69,10 +69,13 @@ use crate::services::features::vendor_checks::{
     DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict, address_cards,
     age_size_card, bank_cards, bank_change_card, bank_changes, clean_account, company_number_card,
     document_cards, document_type, email_protection_card, fetch_home_page, founded_vs_domain_note,
-    map_search, other_company_pages, phone_country_card, read_document, safe_browsing_vendor_card,
-    website_card,
+    is_license_kind, map_search, other_company_pages, phone_country_card, read_document,
+    read_file_json, safe_browsing_vendor_card, website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
+use crate::services::niches::banking::driver_license::{
+    BackResult, FRONT_QUESTION, LicenseFront, license_cards, read_back,
+};
 use crate::services::niches::banking::merchant_checks::{
     ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
 };
@@ -3229,7 +3232,37 @@ async fn document_check(
     .await
     .unwrap_or_default();
     let mut cards = Vec::new();
+    // The owner's driver's license (merchants): both photos together.
+    let mut front_uploaded = false;
+    let mut front: Option<LicenseFront> = None;
+    let mut back: Option<BackResult> = None;
     for (doc_id, kind, content_type, data, saved) in docs {
+        if is_license_kind(&kind) {
+            if kind == "license_front" {
+                front_uploaded = true;
+                front = match saved.and_then(|v| serde_json::from_value(v).ok()) {
+                    Some(r) => Some(r),
+                    None => {
+                        let read: Option<LicenseFront> =
+                            read_file_json(&data, &content_type, FRONT_QUESTION)
+                                .await
+                                .and_then(|v| serde_json::from_value(v).ok());
+                        save_reading(pool, doc_id, read.as_ref()).await;
+                        read
+                    }
+                };
+            } else {
+                back = Some(match saved.and_then(|v| serde_json::from_value(v).ok()) {
+                    Some(r) => r,
+                    None => {
+                        let read = read_back(data).await;
+                        save_reading(pool, doc_id, Some(&read)).await;
+                        read
+                    }
+                });
+            }
+            continue;
+        }
         let reading: Option<DocumentReading> =
             match saved.and_then(|v| serde_json::from_value(v).ok()) {
                 Some(r) => Some(r),
@@ -3259,7 +3292,32 @@ async fn document_check(
             answers.get("bank_account").map(String::as_str),
         ));
     }
+    if is_merchant_answers(answers) {
+        cards.extend(license_cards(
+            front_uploaded,
+            front.as_ref(),
+            back.as_ref(),
+            answers.get("owner_name").map(String::as_str),
+            answers.get("address").map(String::as_str),
+            chrono::Utc::now().date_naive(),
+        ));
+    }
     cards
+}
+
+/// Keeps what was read from an uploaded file, so it is read only once.
+async fn save_reading<T: serde::Serialize>(
+    pool: &Pool<Postgres>,
+    doc_id: Uuid,
+    reading: Option<&T>,
+) {
+    if let Some(r) = reading {
+        let _ = query("UPDATE onboarding_documents SET reading = $2 WHERE id = $1")
+            .bind(doc_id)
+            .bind(serde_json::to_value(r).unwrap_or(Value::Null))
+            .execute(pool)
+            .await;
+    }
 }
 
 /// Saves a file the vendor uploaded on the form (replaces the old one

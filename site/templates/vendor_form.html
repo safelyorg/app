@@ -206,6 +206,16 @@
               <label class="btn small"><input type="file" data-doc="ein_letter" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
               <span class="doc-done" data-doc-done="ein_letter"></span>
             </div>
+            <div class="doc-row m-only">
+              <span data-t="doc_license_front">Owner's driver's license: front (photo)</span>
+              <label class="btn small"><input type="file" data-doc="license_front" accept=".jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
+              <span class="doc-done" data-doc-done="license_front"></span>
+            </div>
+            <div class="doc-row m-only">
+              <span data-t="doc_license_back">Owner's driver's license: back, with the barcode (photo)</span>
+              <label class="btn small"><input type="file" data-doc="license_back" accept=".jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
+              <span class="doc-done" data-doc-done="license_back"></span>
+            </div>
             <div class="doc-row">
               <span data-t="doc_bank">Bank letter or statement header (with the account name)</span>
               <label class="btn small"><input type="file" data-doc="bank_letter" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
@@ -298,6 +308,8 @@
       owner_name: "Owner's full name", owner_hint: "The person who owns or controls the business.",
       address_hint: "Street, city, state and ZIP code.",
       doc_ein: "IRS letter with your EIN (CP 575 or 147C)",
+      doc_license_front: "Owner's driver's license: front (photo)",
+      doc_license_back: "Owner's driver's license: back, with the barcode (photo)",
       // A merchant's form (a bank or payment company onboarding a US
       // merchant): "m_" texts replace the vendor ones.
       m_requested_by: "Merchant check requested by",
@@ -359,6 +371,8 @@
       owner_name: "Nome completo do dono", owner_hint: "A pessoa que é dona ou controla o negócio.",
       address_hint: "Rua, cidade, estado e CEP (ZIP).",
       doc_ein: "Carta do IRS com o seu EIN (CP 575 ou 147C)",
+      doc_license_front: "Carteira de motorista do dono: frente (foto)",
+      doc_license_back: "Carteira de motorista do dono: verso, com o código de barras (foto)",
       m_requested_by: "Verificação de comerciante pedida por",
       m_title: "Verificação rápida de comerciante",
       m_intro: "{buyer} pede a todos os novos comerciantes que confirmem alguns dados antes de começar. Leva cerca de 3 minutos.",

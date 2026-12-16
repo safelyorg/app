@@ -5,7 +5,7 @@
   "scoring": {
     "bad_points": 25,
     "caution_points": 8,
-    "no_badge_values": ["Not given", "Not checked", "Not uploaded", "Not read"]
+    "no_badge_values": ["Not given", "Not checked", "Not uploaded", "Not read", "Not compared"]
   },
   "badges": {
     "verified": "Checked with an official source (the SEC, the US, UN and EU sanctions lists).",
@@ -43,6 +43,11 @@
     { "key": "social_presence", "label": "Online presence", "what_it_checks": "The business is found on social media and review sites.", "source": "Web search" },
     { "key": "web_warnings", "label": "Scam warnings online", "what_it_checks": "No pages online put the business's name next to scam words.", "source": "Web search and complaint sites" },
     { "key": "scam_reports", "label": "Scam reports", "what_it_checks": "No Safely user reported a company with this name.", "source": "Safely's own reports" },
+    { "key": "license", "label": "Driver's license", "what_it_checks": "The owner uploaded the front and back of a US driver's license.", "source": "The merchant's upload", "badge": "ai_read" },
+    { "key": "license_match", "label": "License front vs barcode", "what_it_checks": "The front (read by Claude) and the barcode on the back (read by Safely) show the same name, birth date and license number; the photo is a real license with no signs of editing.", "source": "Uploaded photos: front read by Claude, PDF417 barcode on the back read by Safely (rxing)", "badge": "ai_read" },
+    { "key": "license_expiry", "label": "License expiry", "what_it_checks": "The license has not expired.", "source": "Barcode on the back, else the front", "badge": "ai_read" },
+    { "key": "license_owner", "label": "License name vs owner", "what_it_checks": "The license is in the name of the owner given in the form.", "source": "Barcode on the back, else the front", "badge": "ai_read" },
+    { "key": "license_address", "label": "License address", "what_it_checks": "Where the owner lives; a different address than the business is only a note.", "source": "Barcode on the back, else the front", "badge": "ai_read" },
     { "key": "doc_registration", "label": "Registration document", "what_it_checks": "The uploaded registration document shows the business's name.", "source": "Uploaded file, read by Claude", "badge": "ai_read" },
     { "key": "doc_ein", "label": "IRS EIN letter", "what_it_checks": "The uploaded IRS letter (CP 575 / 147C) shows the business's name and EIN.", "source": "Uploaded file, read by Claude", "badge": "ai_read" },
     { "key": "doc_bank", "label": "Bank document", "what_it_checks": "The uploaded bank letter or voided check shows the account name and number.", "source": "Uploaded file, read by Claude", "badge": "ai_read" }

@@ -820,7 +820,7 @@ mod tests {
 
     /// Every card a merchant's result can show. A new merchant card must
     /// be added to banking/merchants.json too, or this test fails.
-    const MERCHANT_CARDS: [&str; 34] = [
+    const MERCHANT_CARDS: [&str; 39] = [
         "ein",
         "owner_sanctions",
         "holder_sanctions",
@@ -855,6 +855,11 @@ mod tests {
         "doc_registration",
         "doc_ein",
         "doc_bank",
+        "license",
+        "license_match",
+        "license_expiry",
+        "license_owner",
+        "license_address",
     ];
 
     #[test]

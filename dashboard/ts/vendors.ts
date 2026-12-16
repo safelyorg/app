@@ -164,6 +164,11 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   owner_sanctions: ["dash.vendors.card.owner_sanctions", "Owner on sanctions lists"],
   email_fraud: ["dash.vendors.card.email_fraud", "Email fraud history"],
   phone_type: ["dash.vendors.card.phone_type", "Phone type"],
+  license: ["dash.vendors.card.license", "Driver's license"],
+  license_match: ["dash.vendors.card.license_match", "License front vs barcode"],
+  license_expiry: ["dash.vendors.card.license_expiry", "License expiry"],
+  license_owner: ["dash.vendors.card.license_owner", "License name vs owner"],
+  license_address: ["dash.vendors.card.license_address", "License address"],
   doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 
@@ -172,6 +177,8 @@ const VENDOR_DOC_KINDS: Record<string, [string, string]> = {
   registration: ["dash.vendors.doc.registration", "Company registration"],
   bank_letter: ["dash.vendors.doc.bank_letter", "Bank letter"],
   ein_letter: ["dash.vendors.doc.ein_letter", "IRS EIN letter"],
+  license_front: ["dash.vendors.doc.license_front", "Driver's license (front)"],
+  license_back: ["dash.vendors.doc.license_back", "Driver's license (back)"],
 };
 
 // Report reasons, the same as the extension's (detail_view.ts

@@ -812,7 +812,21 @@ pub const AI_READ: &str = " AI-read: Safely read the file, it did not check it w
 
 /// The kinds of file the vendor or merchant can upload. "ein_letter":
 /// the IRS letter showing a US merchant's EIN (CP 575 or 147C).
-pub const DOCUMENT_KINDS: &[&str] = &["registration", "bank_letter", "ein_letter"];
+/// "license_front" / "license_back": the merchant owner's US driver's
+/// license (banking/driver_license.rs).
+pub const DOCUMENT_KINDS: &[&str] = &[
+    "registration",
+    "bank_letter",
+    "ein_letter",
+    "license_front",
+    "license_back",
+];
+
+/// The driver's license photos: read by banking/driver_license.rs, not
+/// by document_cards.
+pub fn is_license_kind(kind: &str) -> bool {
+    kind == "license_front" || kind == "license_back"
+}
 /// The biggest file allowed (5 MB).
 pub const DOCUMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
@@ -876,6 +890,20 @@ fn base64(bytes: &[u8]) -> String {
 /// Asks Claude to read a document. None when there is no key or Claude
 /// did not answer.
 pub async fn read_document(bytes: &[u8], content_type: &str) -> Option<DocumentReading> {
+    let ask = "This file was sent by a company to a buyer who is checking it before paying. \
+Read it and answer with JSON only, no other text: \
+{\"document_type\": string or null (e.g. \"company registration\", \"business licence\", \"bank letter\", \"bank statement\", \"other\"), \
+\"company_name\": string or null, \"company_number\": string or null (registration, tax or licence number), \
+\"account_holder\": string or null (name on the bank account), \"account_number\": string or null (IBAN or account number), \
+\"looks_edited\": true or false (clear signs the file was edited: mismatched fonts, pasted or covered text, cut edges), \
+\"notes\": string or null (one short sentence, only if something looks wrong)}. \
+Write names and numbers exactly as the document shows them.";
+    serde_json::from_value(read_file_json(bytes, content_type, ask).await?).ok()
+}
+
+/// Sends a file (PDF or image) and a question to Claude and gives back
+/// the JSON it answers. None when there is no key or no usable answer.
+pub async fn read_file_json(bytes: &[u8], content_type: &str, ask: &str) -> Option<Value> {
     let key = std::env::var("ANTHROPIC_API_KEY")
         .ok()
         .filter(|k| !k.trim().is_empty())?;
@@ -885,14 +913,6 @@ pub async fn read_document(bytes: &[u8], content_type: &str) -> Option<DocumentR
     } else {
         json!({ "type": "image", "source": source })
     };
-    let ask = "This file was sent by a company to a buyer who is checking it before paying. \
-Read it and answer with JSON only, no other text: \
-{\"document_type\": string or null (e.g. \"company registration\", \"business licence\", \"bank letter\", \"bank statement\", \"other\"), \
-\"company_name\": string or null, \"company_number\": string or null (registration, tax or licence number), \
-\"account_holder\": string or null (name on the bank account), \"account_number\": string or null (IBAN or account number), \
-\"looks_edited\": true or false (clear signs the file was edited: mismatched fonts, pasted or covered text, cut edges), \
-\"notes\": string or null (one short sentence, only if something looks wrong)}. \
-Write names and numbers exactly as the document shows them.";
     let body = json!({
         "model": "claude-sonnet-4-6",
         "max_tokens": 600,

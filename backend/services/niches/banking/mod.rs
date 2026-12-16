@@ -5,8 +5,10 @@
 //! only merchants need.
 //!
 //! - `merchant_checks`: the EIN and the owner on the sanctions lists.
+//! - `driver_license`: the owner's US driver's license (front read by
+//!   Claude, the barcode on the back read by Safely), Part 2 / KYC.
 //!
-//! Next: the USPS address check, business registers, documents
-//! (driver's license, proof of address, merchant statements).
+//! Next: proof of address and past merchant statements (documents).
 //! Standards: backend/standards/banking/.
+pub mod driver_license;
 pub mod merchant_checks;
