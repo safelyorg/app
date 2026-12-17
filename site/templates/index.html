@@ -53,6 +53,7 @@
         <link rel="stylesheet" href="css/ui.css?v=20261217b" />
         <link rel="stylesheet" href="css/home.css?v=20261216g" />
         <link rel="stylesheet" href="css/signin.css?v=20261217a" />
+        <style>.modal-ov{position:fixed;inset:0;opacity:0;pointer-events:none}</style>
         <link rel="preload" href="css/modals.css?v=20261006a" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="css/modals.css?v=20261006a" /></noscript>
         <link rel="stylesheet" href="css/reviews.css?v=20261015a" />
         <noscript><img height="1" width="1" style="display:none" alt=""
@@ -61,8 +62,8 @@
     </head>
     <body>
         <!-- pure-CSS state toggles (no JS needed to open/close menu or sign-in) -->
-        <input type="checkbox" id="nav-toggle" class="sr-toggle" aria-label="Toggle navigation menu" />
-        <input type="checkbox" id="si-toggle" class="sr-toggle" aria-label="Toggle sign in" />
+        <input type="checkbox" id="nav-toggle" class="sr-toggle" autocomplete="off" aria-label="Toggle navigation menu" />
+        <input type="checkbox" id="si-toggle" class="sr-toggle" autocomplete="off" aria-label="Toggle sign in" />
 
         <!-- ============ TOP MENU ============ -->
         <div class="navwrap">
