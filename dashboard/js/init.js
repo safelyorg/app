@@ -29,6 +29,45 @@ document.addEventListener("DOMContentLoaded", async () => {
             renderStats();
         }
     });
+    // The Checks and Scam reports rows come from the server as HTML. If
+    // that fails, the grey loading shapes give way to a short message
+    // instead of staying for ever.
+    const listFailed = (target) => {
+        if (!target || (target.id !== "history-rows" && target.id !== "report-rows"))
+            return;
+        const cols = target.id === "history-rows" ? 6 : 5;
+        target.innerHTML =
+            '<tr><td colspan="' +
+                cols +
+                '" class="ck-empty">' +
+                t("dash.watch.load_failed", "Could not load the list. Please refresh the page.") +
+                "</td></tr>";
+    };
+    document.body.addEventListener("htmx:responseError", (e) => listFailed(e.detail && e.detail.target));
+    document.body.addEventListener("htmx:sendError", (e) => listFailed(e.detail && e.detail.target));
+    // If htmx itself did not load (file missing, blocked), the two lists
+    // are fetched here instead, with the same sign-in.
+    if (typeof window.htmx === "undefined") {
+        const auth = window.safelyAuth;
+        [
+            ["history-rows", "/history/html"],
+            ["report-rows", "/reports/html"],
+        ].forEach(([id, path]) => {
+            const target = document.getElementById(id);
+            if (!target || !auth || !auth.getToken())
+                return;
+            fetch(API_BASE + path, { headers: auth.authHeader() })
+                .then((res) => (res.ok ? res.text() : Promise.reject(new Error("status " + res.status))))
+                .then((html) => {
+                target.innerHTML = html;
+                renderStats();
+            })
+                .catch((err) => {
+                console.error("Safely: could not load " + path, err);
+                listFailed(target);
+            });
+        });
+    }
     const closeBtn = document.getElementById("detail-close");
     if (closeBtn) {
         closeBtn.addEventListener("click", closeDetailPanel);

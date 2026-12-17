@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { loadScripts, global, readText } from "./load-script";
 
-// Each dashboard page has its own address: /dashboard is History,
-// /reports is My Reports, /settings is Settings, and one result is
-// /dashboard/<platform>/<scan id>. A refresh stays on the page, and
+// Each dashboard page has its own address: /dashboard is Home,
+// /checks is Checks (was History), /reports is Scam reports, /settings
+// is Settings, and one result is /dashboard/<platform>/<scan id>. A refresh stays on the page, and
 // Back / Forward move between them (ts/shared.ts, ts/detail_view.ts).
 
 const ID = "0193f2a1-0000-7000-8000-000000000001";
@@ -50,7 +50,8 @@ beforeAll(async () => {
   // Opened at /settings, as after a refresh there.
   history.replaceState(null, "", "/settings");
   document.body.innerHTML =
-    '<input type="radio" name="view" id="view-history" checked>' +
+    '<input type="radio" name="view" id="view-home" checked>' +
+    '<input type="radio" name="view" id="view-history">' +
     '<input type="radio" name="view" id="view-reports">' +
     '<input type="radio" name="view" id="view-settings">' +
     '<div id="detail-view" class="hidden"><a id="detail-listing-link"></a>' +
@@ -60,14 +61,15 @@ beforeAll(async () => {
   (globalThis as any).fetch = vi.fn(async () => ({ status: 200, ok: true, json: async () => RESULT }));
   await loadScripts(["ts/shared.ts", "ts/detail_view.ts"]);
   // As init.ts does: switching page closes an open result.
-  ["view-history", "view-reports", "view-settings"].forEach((id) =>
+  ["view-home", "view-history", "view-reports", "view-settings"].forEach((id) =>
     document.getElementById(id)!.addEventListener("change", global("closeDetailPanel")),
   );
 });
 
 describe("addresses", () => {
   it("names each page and each result", () => {
-    expect(global("dashboardAddressFor")("view-history")).toBe("/dashboard/");
+    expect(global("dashboardAddressFor")("view-home")).toBe("/dashboard/");
+    expect(global("dashboardAddressFor")("view-history")).toBe("/checks");
     expect(global("dashboardAddressFor")("view-reports")).toBe("/reports");
     expect(global("dashboardAddressFor")("view-settings")).toBe("/settings");
     expect(global("resultAddressFor")("alibaba", ID)).toBe("/dashboard/alibaba/" + ID);
@@ -79,7 +81,9 @@ describe("addresses", () => {
     expect(view("/settings")).toBe("view-settings");
     expect(view("/settings/")).toBe("view-settings");
     expect(view("/reports")).toBe("view-reports");
-    expect(view("/dashboard/")).toBe("view-history");
+    expect(view("/dashboard/")).toBe("view-home");
+    expect(view("/checks")).toBe("view-history");
+    expect(view("/checks/")).toBe("view-history");
     expect(view("/dashboard/alibaba/" + ID)).toBe("view-history");
     const id = global("resultIdFromAddress");
     expect(id("/dashboard/kompass/" + ID)).toBe(ID);
@@ -97,6 +101,8 @@ describe("pages, refresh and Back", () => {
     click("view-reports");
     expect(location.pathname).toBe("/reports");
     click("view-history");
+    expect(location.pathname).toBe("/checks");
+    click("view-home");
     expect(location.pathname).toBe("/dashboard/");
   });
 
@@ -111,14 +117,23 @@ describe("pages, refresh and Back", () => {
 });
 
 describe("a result's own address", () => {
-  it("opening a result gives it its address; closing goes back to History", async () => {
+  it("opening a result gives it its address; closing goes back to Checks", async () => {
     click("view-history");
     await global("openDetail")(ID);
     expect(resultOpen()).toBe(true);
     expect(location.pathname).toBe("/dashboard/alibaba/" + ID);
     global("closeDetailPanel")();
     expect(resultOpen()).toBe(false);
+    expect(location.pathname).toBe("/checks");
+  });
+
+  it("a result opened from Home goes back to Home when closed", async () => {
+    click("view-home");
+    await global("openDetail")(ID);
+    expect(location.pathname).toBe("/dashboard/alibaba/" + ID);
+    global("closeDetailPanel")();
     expect(location.pathname).toBe("/dashboard/");
+    expect(checked()).toBe("view-home");
   });
 
   it("Back to a result opens it again, and Back from it closes it", async () => {
@@ -146,7 +161,8 @@ describe("index.html", () => {
   it("loads every file of its own from /dashboard/", async () => {
     const page = await readText("index.html");
     expect(page).not.toMatch(/(src|href)="(js|css|images|locales)\//);
-    expect(page).toContain('src="/dashboard/js/init.js"');
-    expect(page).toContain('href="/dashboard/css/dashboard.css"');
+    // A version mark (?v=...) may follow, so browsers can keep the files.
+    expect(page).toMatch(/src="\/dashboard\/js\/init\.js(\?v=[\w.-]+)?"/);
+    expect(page).toMatch(/href="\/dashboard\/css\/dashboard\.css(\?v=[\w.-]+)?"/);
   });
 });

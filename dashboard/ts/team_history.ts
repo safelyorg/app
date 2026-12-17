@@ -153,13 +153,13 @@ function renderWhoTexts(): void {
 // The "Scanned by" column: only on "All team scans".
 function setScannedByColumn(on: boolean): void {
   const th = document.getElementById("th-who");
-  if (th) th.className = on ? "hidden sm:table-cell" : "hidden";
+  if (th) th.className = on ? "cq-a" : "hidden";
   const cols = document.getElementById("history-cols");
   const existing = document.getElementById("col-who");
   if (on && cols && !existing) {
     const col = document.createElement("col");
     col.id = "col-who";
-    col.className = "hidden sm:table-column";
+    col.className = "cq-a";
     col.style.width = "190px";
     // After Seller, before Platform.
     cols.insertBefore(col, cols.children[1] || null);

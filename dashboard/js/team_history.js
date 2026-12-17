@@ -126,13 +126,13 @@ function renderWhoTexts() {
 function setScannedByColumn(on) {
     const th = document.getElementById("th-who");
     if (th)
-        th.className = on ? "hidden sm:table-cell" : "hidden";
+        th.className = on ? "cq-a" : "hidden";
     const cols = document.getElementById("history-cols");
     const existing = document.getElementById("col-who");
     if (on && cols && !existing) {
         const col = document.createElement("col");
         col.id = "col-who";
-        col.className = "hidden sm:table-column";
+        col.className = "cq-a";
         col.style.width = "190px";
         // After Seller, before Platform.
         cols.insertBefore(col, cols.children[1] || null);

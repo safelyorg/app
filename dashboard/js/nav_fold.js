@@ -1,5 +1,16 @@
 "use strict";
 /**
+ * The count next to Vendors / Merchants in the menu: forms ready to
+ * review. vendors.ts and home.ts call it when they load the list.
+ * 0 hides it.
+ */
+function setNavBadge(kind, count) {
+    document.querySelectorAll('[data-nav-badge="' + kind + '"]').forEach((el) => {
+        el.textContent = count > 99 ? "99+" : String(count);
+        el.hidden = !(count > 0);
+    });
+}
+/**
  * Side menu: the button next to the logo folds the menu to icons
  * only. When folded, only the logo shows; pointing at it turns it
  * into the button that opens the menu again. The choice is

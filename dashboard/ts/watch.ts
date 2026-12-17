@@ -136,14 +136,16 @@ function watchPlatformName(item: WatchItem): string {
 
 // One number card, like the Checks page. `tone`: "" (white), "peri",
 // "low" (green) or "high" (red).
-function watchCard(big: string, label: string, tone = ""): string {
+function watchCard(big: string, label: string, tone = "", icon = "eye"): string {
   return (
-    '<div class="ck-stat' +
+    '<div class="ck-stat has-ico"><span class="stat-ico' +
     (tone ? " is-" + tone : "") +
-    '"><span class="ck-num">' +
-    watchEscape(big) +
-    "</span><span>" +
+    '">' +
+    (STAT_ICONS[icon] || "") +
+    '</span><span class="stat-label">' +
     watchEscape(label) +
+    '</span><span class="ck-num">' +
+    watchEscape(big) +
     "</span></div>"
   );
 }
@@ -188,42 +190,37 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
   const used = list.limit === null ? String(list.count ?? list.used) : list.used + " / " + list.limit;
   let html =
     '<div class="ck-stats wt-stats">' +
-    watchCard(used, wt(page, "dash.watch.stat_watched", "suppliers watched")) +
-    watchCard(String(changed), t("dash.watch.stat_changed", "changed at the last check"), changed ? "high" : "low") +
-    watchCard(list.next_check || "—", t("dash.watch.stat_next", "next check"), "peri") +
+    watchCard(used, wt(page, "dash.watch.stat_watched", "suppliers watched"), "", "eye") +
+    watchCard(String(changed), t("dash.watch.stat_changed", "changed at the last check"), changed ? "high" : "low", "bell") +
+    watchCard(list.next_check || "—", t("dash.watch.stat_next", "next check"), "", "calendar") +
     "</div>";
 
   if (!list.items.length) {
     return (
       html +
-      '<div class="ck-card p-10 text-center">' +
-      '<div class="text-[15px] font-bold">' +
-      watchEscape(wt(page, "dash.watch.empty_title", "No suppliers watched yet")) +
-      "</div>" +
-      '<div class="text-[13px] text-muted mt-1.5">' +
-      watchEscape(
+      emptyBlock(
+        wt(page, "dash.watch.empty_title", "No suppliers watched yet"),
         page === "merchant"
           ? t("dash.watch.empty_text_merchant", 'Open a merchant on the Merchants page and click "Watch this merchant".')
-          : t("dash.watch.empty_text", 'Open a scan in History and click "Watch this supplier".'),
-      ) +
-      "</div></div>"
+          : t("dash.watch.empty_text", 'Open a check in Checks and click "Watch this supplier".'),
+      )
     );
   }
 
   html +=
     '<div class="ck-card"><table class="ck-table wt-table">' +
-    '<colgroup><col /><col class="hidden sm:table-column" style="width:110px" /><col class="hidden sm:table-column" style="width:140px" /><col class="hidden sm:table-column" style="width:110px" /><col class="wt-col-status" style="width:25%" /><col class="wt-col-act" style="width:180px" /></colgroup>' +
+    '<colgroup><col /><col class="cq-a" style="width:110px" /><col class="cq-a" style="width:140px" /><col class="cq-b" style="width:110px" /><col class="wt-col-status" style="width:25%" /><col class="wt-col-act" style="width:180px" /></colgroup>' +
     "<thead><tr>" +
     "<th>" +
     watchEscape(wt(page, "dash.watch.col_supplier", "Supplier")) +
     "</th>" +
-    '<th class="hidden sm:table-cell">' +
+    '<th class="cq-a">' +
     watchEscape(t("dash.watch.col_added_by", "Added by")) +
     "</th>" +
-    '<th class="hidden sm:table-cell">' +
+    '<th class="cq-a">' +
     watchEscape(t("dash.table.platform", "Platform")) +
     "</th>" +
-    '<th class="hidden sm:table-cell">' +
+    '<th class="cq-b">' +
     watchEscape(t("dash.watch.col_checked", "Last checked")) +
     "</th>" +
     "<th>" +
@@ -242,13 +239,13 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
       "</b><small><span>" +
       watchEscape(item.website ? since + " · " + item.website : since) +
       "</span></small></span></div></td>" +
-      '<td class="hidden sm:table-cell text-[13px] truncate">' +
+      '<td class="cq-a text-[13px] truncate">' +
       watchAddedBy(item) +
       "</td>" +
-      '<td class="hidden sm:table-cell"><span class="ck-tag">' +
+      '<td class="cq-a"><span class="ck-tag">' +
       watchEscape(watchPlatformName(item)) +
       "</span></td>" +
-      '<td class="hidden sm:table-cell ck-date">' +
+      '<td class="cq-b ck-date">' +
       watchEscape(item.last_checked || "—") +
       "</td>" +
       "<td>" +

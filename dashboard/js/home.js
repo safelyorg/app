@@ -130,11 +130,39 @@
         }
     }
     function renderNumbers() {
+        const total = checks ? checks.length : 0;
         RISKS.forEach((level) => {
+            const n = checks ? checks.filter((c) => c.risk_level === level).length : 0;
             const el = document.getElementById("hm-n-" + level);
             if (el)
-                el.textContent = checks ? String(checks.filter((c) => c.risk_level === level).length) : "–";
+                el.textContent = checks ? String(n) : "–";
+            // The short line under the number: the share of your checks.
+            const ctx = document.getElementById("hm-c-" + level);
+            if (ctx) {
+                ctx.textContent = total
+                    ? t("dash.stat.share", "{p}% of your checks").replace("{p}", String(Math.round((n / total) * 100)))
+                    : t("dash.stat.none_yet", "No checks yet");
+            }
         });
+    }
+    // "Good afternoon, Bilal · Thursday, 17 December" above the title.
+    function renderGreeting() {
+        const box = document.getElementById("hm-greet");
+        if (!box)
+            return;
+        const hour = new Date().getHours();
+        const hello = hour < 12
+            ? t("dash.home.morning", "Good morning")
+            : hour < 18
+                ? t("dash.home.afternoon", "Good afternoon")
+                : t("dash.home.evening", "Good evening");
+        const nameEl = document.getElementById("sidebar-user-name");
+        const raw = nameEl ? (nameEl.textContent || "").trim() : "";
+        const first = raw && raw !== "User" ? raw.split(/\s+/)[0] : "";
+        const lang = (localStorage.getItem("safely_lang") || "en") === "pt-br" ? "pt-BR" : "en-GB";
+        const today = new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
+        box.innerHTML =
+            "<b>" + esc(first ? hello + ", " + first : hello) + "</b><span>·</span><span>" + esc(today) + "</span>";
     }
     /* ---------- last 4 weeks ---------- */
     function dayStart(d) {
@@ -365,6 +393,7 @@
         if ((list.items || []).some((it) => it.status === "checking"))
             checkingNow = true;
         const counts = list.counts || {};
+        setNavBadge(kind, typeof counts.to_review === "number" ? counts.to_review : 0);
         return column({
             title,
             count: typeof counts.to_review === "number" ? counts.to_review : null,
@@ -398,6 +427,7 @@
     /* ---------- loading ---------- */
     async function renderAll() {
         renderHead();
+        renderGreeting();
         renderNumbers();
         renderWeeks();
         await renderColumns();
@@ -490,6 +520,11 @@
             return;
         panel.addEventListener("click", onClick);
         renderHead();
+        renderGreeting();
+        // The name arrives from /me a moment later.
+        const nameEl = document.getElementById("sidebar-user-name");
+        if (nameEl)
+            new MutationObserver(renderGreeting).observe(nameEl, { childList: true, characterData: true, subtree: true });
         const radio = document.getElementById("view-home");
         if (radio) {
             radio.addEventListener("change", () => {

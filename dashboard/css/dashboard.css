@@ -33,23 +33,25 @@
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --c-bg: 14 14 16;
-    --c-surface: 23 23 26;
-    --c-surface2: 31 31 35;
-    --c-surface3: 42 42 47;
-    --c-line: 42 42 47;
-    --c-ink: 244 244 245;
-    --c-muted: 161 161 170;
+    /* A softer dark (17 Dec): the page a little lighter, cards clearly
+       lighter than the page, borders you can see. */
+    --c-bg: 24 25 30;
+    --c-surface: 35 36 43;
+    --c-surface2: 44 45 53;
+    --c-surface3: 53 54 63;
+    --c-line: 64 66 76;
+    --c-ink: 244 244 246;
+    --c-muted: 176 178 189;
     --c-brand: 244 244 245;
     --c-mint: 244 244 245;
     --c-amber: 255 185 56;
     --c-coral: 248 113 113;
     --c-peri: 127 136 238;
     --c-peri-deep: 176 183 255;
-    --c-peri-soft: 40 42 66;
-    --card: #232327;
-    --card-track: #3a3a40;
-    --bar: #3f3f46;
+    --c-peri-soft: 54 57 92;
+    --card: #23242b;
+    --card-track: #40424c;
+    --bar: #4a4c57;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.25);
 }
 
@@ -161,7 +163,6 @@ body:has(#risk-all:checked) label[for="risk-all"],
 body:has(#risk-low:checked) label[for="risk-low"],
 body:has(#risk-caution:checked) label[for="risk-caution"],
 body:has(#risk-high:checked) label[for="risk-high"],
-.detail-tab-btn.is-active,
 .theme-btn.is-active,
 .billing-interval-btn.bg-surface3 {
     background: rgb(var(--c-surface));
@@ -185,41 +186,6 @@ body:has(#risk-high:checked) label[for="risk-high"],
 /* "High risk" stat: a thin amber edge, like the extension's counts. */
 .stat-hot {
     box-shadow: inset 3px 0 0 rgb(var(--c-amber));
-}
-
-/* ============================================================
-   Risk labels (History table and the result page).
-   ============================================================ */
-.risk-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-.risk-pill i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: rgb(var(--c-amber));
-}
-.risk-pill-high {
-    background: rgb(var(--c-ink));
-    color: rgb(var(--c-surface));
-}
-.risk-pill-caution {
-    background: rgb(var(--c-amber) / 0.18);
-    color: rgb(var(--c-ink));
-}
-.risk-pill-low {
-    background: rgb(var(--c-surface2));
-    color: rgb(var(--c-muted));
-}
-.risk-pill-low i {
-    background: rgb(var(--c-muted));
 }
 
 /* ============================================================
@@ -566,16 +532,6 @@ button.d-row-head:hover {
     line-height: 1.45;
     color: rgb(var(--c-muted));
 }
-.d-section-summary {
-    display: inline-block;
-    margin-top: 8px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: rgb(var(--c-surface3));
-    font-size: 12px;
-    font-weight: 600;
-    color: rgb(var(--c-ink) / 0.85);
-}
 .d-subheading {
     margin: 16px 0 8px;
     font-size: 11px;
@@ -758,10 +714,6 @@ button.d-row-head:hover {
    remembers it). On phones the menu is the slide-in drawer, as
    before, and never folds.
    ============================================================ */
-.font-display {
-    font-weight: 800;
-    letter-spacing: -0.03em;
-}
 @media (min-width: 768px) {
     #sidebar {
         width: 264px;
@@ -1146,17 +1098,6 @@ body[data-checks-for="both"] #sidebar .nav-long {
         padding: 14px 12px;
         border-radius: 20px;
     }
-    .hm-stat .hm-pill {
-        max-width: 100%;
-        padding: 3px 8px;
-        font-size: 10.5px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .hm-stat .hm-sym {
-        display: none;
-    }
     .hm-stat .hm-num {
         margin-top: 4px;
         font-size: 32px;
@@ -1176,24 +1117,14 @@ body[data-checks-for="both"] #sidebar .nav-long {
     flex-direction: column;
     gap: 6px;
 }
-.hm-pill {
-    align-self: flex-start;
-    padding: 4px 11px;
-    border-radius: 999px;
-    font-size: 12.5px;
-    font-weight: 800;
-}
-.hm-pill.is-low,
 .hm-tag.is-low {
     background: var(--hm-low-bg);
     color: var(--hm-low-fg);
 }
-.hm-pill.is-caution,
 .hm-tag.is-caution {
     background: var(--hm-caution-bg);
     color: var(--hm-caution-fg);
 }
-.hm-pill.is-high,
 .hm-tag.is-high {
     background: var(--hm-high-bg);
     color: var(--hm-high-fg);
@@ -2826,4 +2757,551 @@ body:has(#risk-high:checked) .ck-filter label[for="risk-high"] {
     font-size: 12.5px;
     font-weight: 700;
     color: rgb(var(--c-ink) / 0.75);
+}
+
+/* ============================================================
+   Premium pass (17 Dec). Everything for the premium look is in
+   this block, so it is easy to see and to change:
+   1 surfaces, 2 number cards, 3 loading + motion, 4 empty pages,
+   5 Home greeting, 6 tables, 7 menu, and slightly smaller text.
+   ============================================================ */
+:root {
+    --glow-a: rgba(127, 136, 238, 0.14);
+    --glow-b: rgba(62, 217, 166, 0.09);
+    --hairline: rgba(18, 19, 22, 0.07);
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 1px 2px rgba(16, 17, 20, 0.04),
+        0 10px 30px -12px rgba(16, 17, 20, 0.16);
+    --shadow-lift: 0 1px 2px rgba(16, 17, 20, 0.05), 0 22px 40px -16px rgba(16, 17, 20, 0.26);
+}
+:root[data-theme="dark"] {
+    --glow-a: rgba(127, 136, 238, 0.16);
+    --glow-b: rgba(62, 217, 166, 0.06);
+    --hairline: rgba(255, 255, 255, 0.11);
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 1px 2px rgba(0, 0, 0, 0.25),
+        0 14px 32px -14px rgba(0, 0, 0, 0.55);
+    --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 44px -16px rgba(0, 0, 0, 0.7);
+}
+
+/* 1. Surfaces: a soft warm background with a faint glow, finer
+      borders, layered soft shadows. */
+body,
+#detail-view {
+    background-image: radial-gradient(1100px 420px at 18% -8%, var(--glow-a), transparent 62%),
+        radial-gradient(800px 360px at 100% 0%, var(--glow-b), transparent 60%);
+    background-repeat: no-repeat;
+    /* not "fixed": a fixed background makes the browser repaint the whole
+       screen on every scroll, which is slow on long lists */
+}
+.hm-card,
+.ck-card,
+.ck-stat,
+.st-card,
+.st-choice,
+.d-rows,
+.d-count,
+.verdict-card,
+.vd-invite,
+.ck-search,
+.ck-filter,
+.vd-tab,
+.vd-open,
+.rs-back,
+.hm-btn:not(.hm-btn-dark) {
+    border-color: var(--hairline);
+}
+.hm-col {
+    background: rgb(var(--c-surface3) / 0.7);
+}
+@media (min-width: 768px) {
+    #sidebar {
+        border-color: var(--hairline);
+    }
+}
+
+/* Slightly smaller text everywhere (a calmer, more premium feel). */
+.hm-title {
+    font-size: clamp(26px, 2.8vw, 36px);
+}
+.ck-title {
+    font-size: clamp(28px, 3vw, 38px);
+}
+.hm-sub,
+.ck-sub {
+    font-size: 14px;
+}
+.hm-num {
+    font-size: 38px;
+}
+.ck-num {
+    font-size: 32px;
+}
+.hm h2,
+.vd-list-title {
+    font-size: 17px;
+}
+.st-h2 {
+    font-size: 18px;
+}
+.d-heading {
+    font-size: 17px;
+}
+.verdict-say {
+    font-size: 21px;
+}
+.ck-table {
+    font-size: 13.5px;
+}
+.ck-seller-text b,
+.hm-row-text > b {
+    font-size: 14px;
+}
+.ck-seller-text small {
+    font-size: 12px;
+}
+#sidebar nav > label {
+    font-size: 14px;
+    min-height: 44px;
+}
+.st-name {
+    font-size: 22px;
+}
+.st-choice span > span:first-child {
+    font-size: 15px;
+}
+.st-choice span > span + span {
+    font-size: 13.5px;
+}
+#settings-body .divide-y > div {
+    font-size: 14px;
+}
+
+/* 2. Number cards: a small icon, a label on top, the number, and a
+      short line of real context. */
+.stat-ico {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgb(var(--c-peri-soft));
+    color: rgb(var(--c-peri-deep));
+}
+.stat-ico svg {
+    width: 17px;
+    height: 17px;
+}
+.stat-ico.is-low {
+    background: var(--hm-low-bg);
+    color: var(--hm-low-fg);
+}
+.stat-ico.is-caution {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+.stat-ico.is-high {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}
+.stat-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgb(var(--c-ink) / 0.8);
+}
+.stat-ctx {
+    min-height: 17px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: rgb(var(--c-muted));
+}
+.stat-ctx b {
+    color: var(--hm-low-fg);
+    font-weight: 700;
+}
+.hm-stat,
+.ck-stat {
+    position: relative;
+}
+.ck-stat.has-ico,
+.hm-stat.has-ico {
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    border: 1px solid var(--hairline);
+    box-shadow: var(--shadow);
+    gap: 6px;
+}
+.ck-stat.has-ico .ck-num,
+.hm-stat.has-ico .hm-num {
+    color: rgb(var(--c-ink));
+    margin-top: 2px;
+}
+.hm-num,
+.ck-num,
+.d-count b,
+.verdict-number {
+    font-variant-numeric: tabular-nums;
+}
+
+/* 3. Motion: pages fade in, cards lift a little on hover, grey
+      shapes while data loads. Off for people who ask for less motion. */
+@keyframes pr-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+#app > main > div,
+#detail-body {
+    animation: pr-in 0.35s ease both;
+}
+.hm-stat,
+.ck-stat,
+.hm-row,
+.st-choice {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.hm-stat:hover,
+.ck-stat:hover,
+.hm-row:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+}
+@keyframes pr-shine {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: -100% 0;
+    }
+}
+.skel {
+    display: block;
+    border-radius: 10px;
+    background: linear-gradient(
+        90deg,
+        rgb(var(--c-surface3)) 0%,
+        rgb(var(--c-surface2)) 50%,
+        rgb(var(--c-surface3)) 100%
+    );
+    background-size: 200% 100%;
+    animation: pr-shine 1.4s linear infinite;
+}
+.skel-round {
+    border-radius: 50%;
+}
+.skel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px;
+}
+.skel-line {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.skel-line > div {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.skel-num {
+    display: inline-block;
+    width: 44px;
+    height: 30px;
+    vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+    #app > main > div,
+    #detail-body,
+    .skel {
+        animation: none;
+    }
+    .hm-stat:hover,
+    .ck-stat:hover,
+    .hm-row:hover {
+        transform: none;
+    }
+}
+
+/* 4. Empty pages: the mascot, one line, one button. */
+.empty {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 30px 28px;
+    text-align: left;
+}
+.empty img {
+    flex: none;
+    width: 92px;
+    height: 92px;
+}
+.empty-title {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: rgb(var(--c-ink));
+}
+.empty-text {
+    margin: 5px 0 0;
+    max-width: 460px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: rgb(var(--c-muted));
+}
+.empty .hm-btn {
+    margin-top: 14px;
+    height: 40px;
+    font-size: 13.5px;
+}
+td.ck-empty-cell {
+    padding: 0 !important;
+}
+@media (max-width: 520px) {
+    .empty {
+        flex-direction: column;
+        text-align: center;
+    }
+    .empty-text {
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+
+/* 5. Home greeting */
+.hm-greet {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgb(var(--c-muted));
+}
+.hm-greet b {
+    color: rgb(var(--c-ink));
+    font-weight: 800;
+}
+
+/* 6. Tables: small uppercase column titles that stay on top while
+      the page scrolls, and a clearer highlight on the row you point at. */
+.ck-card {
+    overflow: hidden;
+    overflow: clip;
+}
+.ck-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    /* solid, no blur: blur is slow to redraw on long lists */
+    background: rgb(var(--c-surface2));
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(var(--c-muted));
+    border-bottom: 1px solid var(--hairline);
+}
+.ck-table td {
+    border-top-color: var(--hairline);
+}
+.ck-table tbody tr:first-child td {
+    border-top: none;
+}
+.ck-table .history-row:hover,
+.vd-table .vd-row:hover,
+.wt-table .wt-row:hover,
+.rp-table .rp-row:hover {
+    background: linear-gradient(90deg, rgb(var(--c-peri) / 0.1), rgb(var(--c-peri) / 0));
+}
+.ck-table .history-row:hover > td:first-child,
+.vd-table .vd-row:hover > td:first-child,
+.wt-table .wt-row:hover > td:first-child,
+.rp-table .rp-row:hover > td:first-child {
+    box-shadow: inset 3px 0 0 rgb(var(--c-peri));
+}
+
+/* 7. Menu: a purple bar on the page you are on, and a count next to
+      Vendors / Merchants when forms wait for review. */
+body:has(#view-home:checked) #sidebar label[for="view-home"]::before,
+body:has(#view-history:checked) #sidebar label[for="view-history"]::before,
+body:has(#view-reports:checked) #sidebar label[for="view-reports"]::before,
+body:has(#view-watch:checked) #sidebar label[for="view-watch"]::before,
+body:has(#view-vendors:checked) #sidebar label[for="view-vendors"]::before,
+body:has(#view-merchants:checked) #sidebar label[for="view-merchants"]::before,
+body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants"]::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 12px;
+    bottom: 12px;
+    width: 4px;
+    border-radius: 4px;
+    background: rgb(var(--c-peri-deep));
+}
+.nav-badge {
+    margin-left: auto;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    display: inline-grid;
+    place-items: center;
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+.nav-badge[hidden] {
+    display: none;
+}
+@media (min-width: 768px) {
+    body.nav-folded #sidebar .nav-badge {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        font-size: 10px;
+    }
+}
+.stat-label {
+    display: block;
+    padding-right: 42px;
+}
+.stat-label::first-letter {
+    text-transform: uppercase;
+}
+@media (max-width: 560px) {
+    .hm-stat .stat-ico,
+    .ck-stat .stat-ico {
+        display: none;
+    }
+    .stat-label {
+        padding-right: 0;
+    }
+    .stat-ctx {
+        font-size: 11.5px;
+    }
+}
+
+/* Dark mode: risk colours a touch brighter on the lighter cards. */
+:root[data-theme="dark"] {
+    --hm-low-bg: rgba(62, 217, 166, 0.18);
+    --hm-caution-bg: rgba(255, 185, 55, 0.18);
+    --hm-high-bg: rgba(255, 102, 86, 0.2);
+}
+:root[data-theme="dark"] .hm-col {
+    background: rgb(var(--c-surface));
+    border: 1px solid var(--hairline);
+}
+:root[data-theme="dark"] .hm-row {
+    background: rgb(var(--c-surface2));
+}
+:root[data-theme="dark"] .hm-count {
+    background: rgb(var(--c-surface3));
+}
+
+/* ============================================================
+   Responsive (17 Dec): tables and cards follow their own width,
+   not the screen's, so they also fit a small laptop, a tablet, or
+   a page next to the open menu.
+   Tables: less important columns step aside in two stages.
+     .cq-a  hidden when the table is narrower than 820px
+     .cq-b  hidden when the table is narrower than 600px
+   ============================================================ */
+.ck-card {
+    container-type: inline-size;
+}
+@container (max-width: 820px) {
+    .cq-a {
+        display: none !important;
+    }
+}
+@container (max-width: 600px) {
+    .cq-b {
+        display: none !important;
+    }
+}
+
+/* Number cards: as many per row as fit (at least 168px each). */
+.ck-stats,
+.ck-stats.vd-stats,
+.ck-stats.wt-stats,
+.ck-stats.rp-stats {
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+}
+.ck-stats > .ck-stat,
+.ck-stats > .ck-stat:first-child {
+    grid-column: auto;
+}
+
+/* Home follows its own width too. */
+.hm {
+    container-type: inline-size;
+    container-name: home;
+}
+@container home (max-width: 980px) {
+    .hm-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hm-hey {
+        grid-column: 1 / -1;
+    }
+}
+@container home (max-width: 480px) {
+    .hm-stats {
+        gap: 10px;
+    }
+    .hm-stat {
+        padding: 14px 12px;
+    }
+    .hm-stat .stat-ico {
+        display: none;
+    }
+    .hm-num {
+        font-size: 30px;
+    }
+}
+/* Watching: the date card's number is a date, so a little smaller. */
+.wt-stats .ck-stat:last-child .ck-num {
+    font-size: 24px;
+    letter-spacing: -0.03em;
+    margin-top: 6px;
+}
+/* Watching on a narrow table: Status narrower, Open / Stop on top of
+   each other in a slim column. */
+@container (max-width: 700px) {
+    .wt-table .wt-col-status {
+        width: 34% !important;
+    }
+    .wt-table .wt-col-act {
+        width: 96px !important;
+    }
+    .wt-table td.ck-right {
+        white-space: normal;
+    }
+    .wt-table td.ck-right .vd-open,
+    .wt-table td.ck-right .wt-stop {
+        display: block;
+        width: 100%;
+        margin: 3px 0;
+        padding: 6px 10px;
+    }
+}
+@container (max-width: 520px) {
+    .wt-table .ck-ring,
+    .vd-table .ck-ring,
+    .rp-table .ck-ring {
+        display: none;
+    }
 }

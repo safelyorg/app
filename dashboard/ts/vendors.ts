@@ -409,8 +409,6 @@ function vendorRiskPill(level: string | null, score: number | null): string {
   return vPill(V_GOOD, t("dash.filter.low", "Low") + n);
 }
 
-// One number card, like the Checks page. `tone`: "" (white), "peri",
-// "low" (green) or "high" (red).
 // The circle before a vendor's name: its score in the risk colour once
 // checked, else its initials.
 function vendorRing(item: VendorItem): string {
@@ -422,14 +420,18 @@ function vendorRing(item: VendorItem): string {
   return '<span class="ck-ring is-none">' + vEsc(letters) + "</span>";
 }
 
-function vendorStat(big: string, label: string, tone = ""): string {
+// One number card, like the Checks page: a small icon, the label, the
+// number. `tone` colours the icon: "" (purple), "low", "caution", "high".
+function vendorStat(big: string, label: string, tone = "", icon = "review"): string {
   return (
-    '<div class="ck-stat' +
+    '<div class="ck-stat has-ico"><span class="stat-ico' +
     (tone ? " is-" + tone : "") +
-    '"><span class="ck-num">' +
-    vEsc(big) +
-    "</span><span>" +
+    '">' +
+    (STAT_ICONS[icon] || "") +
+    '</span><span class="stat-label">' +
     vEsc(label) +
+    '</span><span class="ck-num">' +
+    vEsc(big) +
     "</span></div>"
   );
 }
@@ -668,10 +670,10 @@ function buildVendorsPage(list: VendorList): string {
         vEsc(t("dash.detail.see_plans", "See plans")) +
         "</button></div>") +
     '<div class="ck-stats vd-stats">' +
-    vendorStat(String(c.waiting || 0), vt("dash.vendors.stat_waiting", "waiting for the vendor")) +
-    vendorStat(String(c.to_review || 0), vt("dash.vendors.stat_review", "ready to review"), "peri") +
-    vendorStat(String(c.approved || 0), vt("dash.vendors.stat_approved", "approved"), "low") +
-    vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk"), "high") +
+    vendorStat(String(c.waiting || 0), vt("dash.vendors.stat_waiting", "waiting for the vendor"), "", "clock") +
+    vendorStat(String(c.to_review || 0), vt("dash.vendors.stat_review", "ready to review"), "caution", "review") +
+    vendorStat(String(c.approved || 0), vt("dash.vendors.stat_approved", "approved"), "low", "ok") +
+    vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk"), "high", "high") +
     "</div>";
 
   // The same bar as History: the title, whose vendors, search, risk.
@@ -706,16 +708,12 @@ function buildVendorsPage(list: VendorList): string {
   if (!list.items.length) {
     return (
       html +
-      '<div class="ck-card p-10 text-center">' +
-      '<div class="text-[15px] font-bold">' +
-      vEsc(
+      emptyBlock(
         vendorWho === "me"
           ? vt("dash.vendors.empty_title", "No vendors yet")
           : vt("dash.vendors.empty_other", "No vendors here yet"),
-      ) +
-      '</div><div class="text-[13px] text-muted mt-1.5">' +
-      vEsc(vt("dash.vendors.empty_text", 'Click "Invite vendor" to send your first form.')) +
-      "</div></div>"
+        vt("dash.vendors.empty_text", 'Click "Invite vendor" to send your first form.'),
+      )
     );
   }
 
@@ -784,8 +782,8 @@ function buildVendorsPage(list: VendorList): string {
     "<colgroup>" +
     (owner ? '<col style="width:44px" />' : "") +
     "<col />" +
-    (allTeam ? '<col class="hidden sm:table-column" style="width:170px" />' : "") +
-    '<col class="vd-col-status" style="width:170px" /><col class="hidden sm:table-column" style="width:130px" /><col class="vd-col-open" style="width:96px" /></colgroup>' +
+    (allTeam ? '<col class="cq-a" style="width:170px" />' : "") +
+    '<col class="vd-col-status" style="width:170px" /><col class="cq-b" style="width:130px" /><col class="vd-col-open" style="width:96px" /></colgroup>' +
     "<thead><tr>" +
     (owner
       ? '<th class="vd-pick"><input type="checkbox" data-vendor-pick-all aria-label="' +
@@ -796,11 +794,11 @@ function buildVendorsPage(list: VendorList): string {
     vEsc(vt("dash.vendors.col_vendor", "Vendor")) +
     "</th>" +
     (allTeam
-      ? '<th class="hidden sm:table-cell">' + vEsc(vt("dash.vendors.col_invited_by", "Invited by")) + "</th>"
+      ? '<th class="cq-a">' + vEsc(vt("dash.vendors.col_invited_by", "Invited by")) + "</th>"
       : "") +
     "<th>" +
     vEsc(t("dash.watch.col_status", "Status")) +
-    '</th><th class="hidden sm:table-cell">' +
+    '</th><th class="cq-b">' +
     vEsc(t("dash.table.risk", "Risk")) +
     "</th><th></th></tr></thead><tbody>";
   rows.forEach((item) => {
@@ -839,10 +837,10 @@ function buildVendorsPage(list: VendorList): string {
       " · " +
       vEsc(item.sent_on || item.invited_on) +
       "</span></small></span></div></td>" +
-      (allTeam ? '<td class="hidden sm:table-cell text-[13px] truncate">' + vEsc(who) + "</td>" : "") +
+      (allTeam ? '<td class="cq-a text-[13px] truncate">' + vEsc(who) + "</td>" : "") +
       "<td>" +
       vendorStatusPill(item.status) +
-      '</td><td class="hidden sm:table-cell">' +
+      '</td><td class="cq-b">' +
       vendorRiskPill(item.risk_level, item.risk_score) +
       '</td><td class="ck-right"><button type="button" data-vendor-open="' +
       vEsc(item.id) +
@@ -1804,11 +1802,6 @@ function buildReportBox(): string {
   );
 }
 
-function vRows(title: string, rows: string[]): string {
-  if (!rows.length) return "";
-  return '<div class="d-heading">' + vEsc(title) + '</div><div class="d-rows">' + rows.join("") + "</div>";
-}
-
 // One vendor: the score, the decision, the buttons, the checks and the
 // answers.
 function buildVendorDetail(d: VendorDetail): string {
@@ -2300,6 +2293,8 @@ async function loadVendors(): Promise<void> {
     if (vendorList.who) vendorWho = vendorList.who;
     body.innerHTML = buildVendorsPage(vendorList);
     filterVendorRows();
+    // The count next to Vendors / Merchants in the menu (nav_fold.ts).
+    setNavBadge(vendorKind, (vendorList.counts && vendorList.counts.to_review) || 0);
     if (vendorList.items.some((i) => vendorIsChecking(i.status))) startVendorPoll();
   } catch (e) {
     console.error("Safely: failed to load the vendors", e);

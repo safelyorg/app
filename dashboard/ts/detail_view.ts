@@ -401,7 +401,11 @@ async function openDetail(analysisId: string): Promise<void> {
 
   panel.classList.remove("hidden");
   loading.classList.remove("hidden");
-  loading.textContent = t("dash.common.loading", "Loading...");
+  // Grey shapes while the result loads (dashboard.css .skel).
+  loading.innerHTML =
+    '<div class="st-card skel-list" aria-label="Loading">' +
+    '<div class="skel-line"><span class="skel skel-round" style="width:96px;height:96px"></span><div><span class="skel" style="height:14px;width:40%"></span><span class="skel" style="height:22px;width:70%"></span><span class="skel" style="height:12px;width:30%"></span></div></div>' +
+    '<span class="skel" style="height:12px;width:90%"></span><span class="skel" style="height:12px;width:75%"></span></div>';
   body.classList.add("hidden");
   (document.getElementById("detail-title") as HTMLElement).textContent = "";
 

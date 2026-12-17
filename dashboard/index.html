@@ -7,13 +7,13 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap"
             rel="stylesheet"
         />
         <link rel="icon" type="image/x-icon" href="/dashboard/images/favicon.ico" />
         <link rel="icon" type="image/png" sizes="32x32" href="/dashboard/images/favicon-32x32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/dashboard/images/favicon-16x16.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/dashboard/images/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
         <!-- Light is the default; Settings > Appearance can switch to Dark.
              Set before the page draws so it never flashes the wrong theme. -->
         <script>
@@ -24,7 +24,10 @@
                 document.documentElement.dataset.theme = "light";
             }
         </script>
-        <link rel="stylesheet" href="/dashboard/css/dashboard.css" />
+        <link rel="stylesheet" href="/dashboard/css/dashboard.css?v=20261217e" />
+        <!-- Tailwind, built ahead of time (npm run build:css). Bump ?v= on
+             both style files and every script below when any changes. -->
+        <link rel="stylesheet" href="/dashboard/css/tailwind.css?v=20261217e" />
         <style>
             /* The Vendors page (vendors.ts), shown like the other pages. */
             #panel-vendors { display: none; }
@@ -81,36 +84,8 @@
                 box-shadow: inset 0 0 0 3px rgb(var(--c-peri-soft));
             }
         </style>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.js" integrity="sha384-Q+Dky3iHVJOr6wUjQ4ulh6uQ76an/t+ak1+PjMVaxRjbZamFLAG+u9InkfjbsEQf" crossorigin="anonymous"></script>
-        <script>
-            tailwind.config = {
-                theme: {
-                    extend: {
-                        // Every colour comes from a CSS variable in
-                        // css/dashboard.css, so Light and Dark switch
-                        // the whole page at once.
-                        colors: {
-                            bg: "rgb(var(--c-bg) / <alpha-value>)",
-                            surface: "rgb(var(--c-surface) / <alpha-value>)",
-                            surface2: "rgb(var(--c-surface2) / <alpha-value>)",
-                            surface3: "rgb(var(--c-surface3) / <alpha-value>)",
-                            line: "rgb(var(--c-line) / <alpha-value>)",
-                            ink: "rgb(var(--c-ink) / <alpha-value>)",
-                            muted: "rgb(var(--c-muted) / <alpha-value>)",
-                            brand: "rgb(var(--c-brand) / <alpha-value>)",
-                            mint: "rgb(var(--c-mint) / <alpha-value>)",
-                            amber: "rgb(var(--c-amber) / <alpha-value>)",
-                            coral: "rgb(var(--c-coral) / <alpha-value>)",
-                        },
-                        fontFamily: {
-                            sans: ["Inter", "system-ui", "sans-serif"],
-                            display: ["Inter Tight", "Inter", "sans-serif"],
-                        },
-                    },
-                },
-            };
-        </script>
+        <!-- htmx, kept here (smaller, no other website to wait for) -->
+        <script defer src="/dashboard/js/htmx.min.js?v=2.0.10"></script>
         <!-- Meta Pixel Code (Safely Pixel) -->
         <script>
             !function(f,b,e,v,n,t,s)
@@ -118,8 +93,11 @@
             n.callMethod.apply(n,arguments):n.queue.push(arguments)};
             if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
             n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
+            t.src=v;
+            // Load the pixel only after the page has loaded, so it never
+            // slows the dashboard. Events wait in fbq's queue, none lost.
+            var go=function(){s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)};
+            if(b.readyState==='complete'){setTimeout(go,1500)}else{f.addEventListener('load',function(){setTimeout(go,1500)})}}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
             fbq('init', '2388396301944921');
             fbq('track', 'PageView');
@@ -259,7 +237,7 @@
                         ></span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M16 11l2 2 4-4" /></svg>
                         <span data-i18n="dash.nav.vendors">Vendors</span>
-                    </label>
+                    <span class="nav-badge" data-nav-badge="vendor" hidden></span></label>
                     <label
                         for="view-merchants"
                         class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
@@ -269,7 +247,7 @@
                         ></span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></svg>
                         <span data-i18n="dash.nav.merchants">Merchants</span>
-                    </label>
+                    <span class="nav-badge" data-nav-badge="merchant" hidden></span></label>
                     <label
                         for="view-watch"
                         class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
@@ -443,6 +421,7 @@
                         <div class="hm-hello">
                             <img src="/images/mascot.svg" alt="" width="64" height="64" class="hm-mascot" decoding="async" />
                             <div>
+                                <div id="hm-greet" class="hm-greet"></div>
                                 <h1 class="hm-title"><span id="hm-title-a" data-i18n="dash.home.title_a">Who are you paying</span> <em id="hm-title-b" data-i18n="dash.home.title_b">today?</em></h1>
                                 <p id="hm-sub" class="hm-sub" data-i18n="dash.home.sub">Open a supplier's page with the extension and the check starts by itself.</p>
                             </div>
@@ -454,20 +433,23 @@
                     </div>
 
                     <div class="hm-stats">
-                        <div class="hm-card hm-stat">
-                            <span class="hm-pill is-low"><b class="hm-sym">✓</b> <span data-i18n="dash.home.low">Low risk</span></span>
-                            <b id="hm-n-low" class="hm-num">–</b>
-                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        <div class="hm-card hm-stat has-ico">
+                            <span class="stat-ico is-low"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.home.low">Low risk</span>
+                            <b id="hm-n-low" class="hm-num"><span class="skel skel-num"></span></b>
+                            <span id="hm-c-low" class="stat-ctx"></span>
                         </div>
-                        <div class="hm-card hm-stat">
-                            <span class="hm-pill is-caution"><b class="hm-sym">!</b> <span data-i18n="dash.home.caution">Caution</span></span>
-                            <b id="hm-n-caution" class="hm-num">–</b>
-                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        <div class="hm-card hm-stat has-ico">
+                            <span class="stat-ico is-caution"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.home.caution">Caution</span>
+                            <b id="hm-n-caution" class="hm-num"><span class="skel skel-num"></span></b>
+                            <span id="hm-c-caution" class="stat-ctx"></span>
                         </div>
-                        <div class="hm-card hm-stat">
-                            <span class="hm-pill is-high"><b class="hm-sym">×</b> <span data-i18n="dash.home.high">High risk</span></span>
-                            <b id="hm-n-high" class="hm-num">–</b>
-                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        <div class="hm-card hm-stat has-ico">
+                            <span class="stat-ico is-high"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.home.high">High risk</span>
+                            <b id="hm-n-high" class="hm-num"><span class="skel skel-num"></span></b>
+                            <span id="hm-c-high" class="stat-ctx"></span>
                         </div>
                         <div class="hm-hey">
                             <div>
@@ -488,7 +470,7 @@
                                     <span><i class="is-high"></i><span data-i18n="dash.home.high">High risk</span></span>
                                 </span>
                             </div>
-                            <div id="hm-weeks" class="hm-weeks"></div>
+                            <div id="hm-weeks" class="hm-weeks"><span class="skel" style="grid-column:1/-1;height:150px"></span></div>
                         </section>
                         <section class="hm-card hm-box">
                             <h2 data-i18n="dash.home.where_title">Where Safely checks</h2>
@@ -500,7 +482,7 @@
                         </section>
                     </div>
 
-                    <div id="hm-cols" class="hm-cols"></div>
+                    <div id="hm-cols" class="hm-cols"><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section></div>
                 </div>
             </main>
 
@@ -520,25 +502,35 @@
                     </div>
 
                     <div class="ck-stats">
-                        <div class="ck-stat">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+                            <span id="stat-checked-label" class="stat-label" data-i18n="dash.stat.checked">listings checked</span>
                             <span id="stat-checked-num" class="ck-num">0</span>
-                            <span id="stat-checked-label" data-i18n="dash.stat.checked">listings checked</span>
+                            <span id="stat-checked-ctx" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat is-low">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico is-low"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.stat.low">low risk</span>
                             <span id="stat-low-num" class="ck-num">0</span>
-                            <span data-i18n="dash.stat.low">low risk</span>
+                            <span id="stat-low-ctx" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat is-caution">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico is-caution"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.stat.caution">caution</span>
                             <span id="stat-caution-num" class="ck-num">0</span>
-                            <span data-i18n="dash.stat.caution">caution</span>
+                            <span id="stat-caution-ctx" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat is-high">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico is-high"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.stat.high">high risk</span>
                             <span id="stat-high-num" class="ck-num">0</span>
-                            <span data-i18n="dash.stat.high">high risk</span>
+                            <span id="stat-high-ctx" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4h11l-1 4h6v8H9l1-4H4"/></svg></span>
+                            <span id="stat-reported-label" class="stat-label" data-i18n="dash.stat.reported">reported by you</span>
                             <span id="stat-reported-num" class="ck-num">0</span>
-                            <span id="stat-reported-label" data-i18n="dash.stat.reported">reported by you</span>
+                            <span id="stat-reported-ctx" class="stat-ctx"></span>
                         </div>
                     </div>
 
@@ -565,9 +557,9 @@
                         <table class="ck-table">
                             <colgroup id="history-cols">
                                 <col />
-                                <col class="hidden sm:table-column" style="width: 160px" />
+                                <col class="cq-b" style="width: 160px" />
                                 <col class="ck-col-risk" style="width: 130px" />
-                                <col class="hidden sm:table-column" style="width: 120px" />
+                                <col class="cq-a" style="width: 120px" />
                                 <col class="ck-col-rep" style="width: 100px" />
                             </colgroup>
                             <thead>
@@ -575,9 +567,9 @@
                                     <th data-i18n="dash.table.seller">Seller</th>
                                     <!-- Shown on "All team scans" (team_history.ts) -->
                                     <th id="th-who" class="hidden" data-i18n="dash.table.scanned_by">Scanned by</th>
-                                    <th class="hidden sm:table-cell" data-i18n="dash.table.platform">Platform</th>
+                                    <th class="cq-b" data-i18n="dash.table.platform">Platform</th>
                                     <th data-i18n="dash.table.risk">Risk</th>
-                                    <th class="hidden sm:table-cell" data-i18n="dash.table.checked">Checked</th>
+                                    <th class="cq-a" data-i18n="dash.table.checked">Checked</th>
                                     <th class="ck-right" data-i18n="dash.table.reported">Reported</th>
                                 </tr>
                             </thead>
@@ -586,8 +578,7 @@
                                 hx-get="/api/v1/history/html"
                                 hx-trigger="load"
                                 hx-swap="innerHTML"
-                            >
-                            </tbody>
+                            ><tr><td colspan="6" class="ck-empty-cell"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -607,21 +598,29 @@
                     </div>
 
                     <div class="ck-stats rp-stats">
-                        <div class="ck-stat is-high">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico is-high"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4h11l-1 4h6v8H9l1-4H4"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.reports.stat_all">reports filed</span>
                             <span id="rep-n-all" class="ck-num">0</span>
-                            <span data-i18n="dash.reports.stat_all">reports filed</span>
+                            <span id="rep-c-all" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.reports.stat_marketplace">marketplace sellers</span>
                             <span id="rep-n-marketplace" class="ck-num">0</span>
-                            <span data-i18n="dash.reports.stat_marketplace">marketplace sellers</span>
+                            <span id="rep-c-marketplace" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.reports.stat_website">websites</span>
                             <span id="rep-n-website" class="ck-num">0</span>
-                            <span data-i18n="dash.reports.stat_website">websites</span>
+                            <span id="rep-c-website" class="stat-ctx"></span>
                         </div>
-                        <div class="ck-stat">
+                        <div class="ck-stat has-ico">
+                            <span class="stat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+                            <span class="stat-label" data-i18n="dash.reports.stat_vendor">vendors and merchants</span>
                             <span id="rep-n-vendor" class="ck-num">0</span>
-                            <span data-i18n="dash.reports.stat_vendor">vendors and merchants</span>
+                            <span id="rep-c-vendor" class="stat-ctx"></span>
                         </div>
                     </div>
 
@@ -630,18 +629,18 @@
                             <colgroup>
                                 <col />
                                 <col class="rp-col-reason" style="width: 30%" />
-                                <col class="hidden sm:table-column" style="width: 140px" />
-                                <col class="hidden sm:table-column" style="width: 120px" />
-                                <col class="hidden sm:table-column" style="width: 180px" />
+                                <col class="cq-a" style="width: 140px" />
+                                <col class="cq-b" style="width: 120px" />
+                                <col class="cq-a" style="width: 180px" />
                             </colgroup>
                             <thead>
                                 <tr>
                                     <th data-i18n="dash.reports.seller">Seller</th>
                                     <th data-i18n="dash.reports.reason">Reason</th>
-                                    <th class="hidden sm:table-cell" data-i18n="dash.reports.platform">Platform</th>
-                                    <th class="hidden sm:table-cell" data-i18n="dash.reports.reported_on">Reported on</th>
+                                    <th class="cq-a" data-i18n="dash.reports.platform">Platform</th>
+                                    <th class="cq-b" data-i18n="dash.reports.reported_on">Reported on</th>
                                     <!-- The page outside Safely: the listing, the shop or the vendor's website -->
-                                    <th class="hidden sm:table-cell ck-right" data-i18n="dash.reports.original">Original page</th>
+                                    <th class="cq-a ck-right" data-i18n="dash.reports.original">Original page</th>
                                 </tr>
                             </thead>
                             <tbody
@@ -649,8 +648,7 @@
                                 hx-get="/api/v1/reports/html"
                                 hx-trigger="load"
                                 hx-swap="innerHTML"
-                            >
-                            </tbody>
+                            ><tr><td colspan="5" class="ck-empty-cell"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -669,7 +667,7 @@
                         </div>
                     </div>
                     <div id="watch-body" class="vd-body">
-                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
+                        <div class="ck-card" aria-label="Loading"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></div>
                     </div>
                 </div>
             </main>
@@ -687,7 +685,7 @@
                         </div>
                     </div>
                     <div id="watch-merchants-body" class="vd-body">
-                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
+                        <div class="ck-card" aria-label="Loading"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></div>
                     </div>
                 </div>
             </main>
@@ -705,7 +703,7 @@
                         </div>
                     </div>
                     <div id="vendors-body" class="vd-body">
-                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
+                        <div class="ck-card" aria-label="Loading"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></div>
                     </div>
                 </div>
             </main>
@@ -725,7 +723,7 @@
                     <!-- Filled by vendors.ts, the same code as the Vendors page
                          (onboarding checks with kind "merchant"). -->
                     <div id="merchants-body" class="vd-body">
-                        <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
+                        <div class="ck-card" aria-label="Loading"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></div>
                     </div>
                 </div>
             </main>
@@ -743,13 +741,7 @@
                         </div>
                     </div>
 
-                    <div
-                        id="settings-loading"
-                        class="text-center text-muted text-sm py-16"
-                        data-i18n="dash.common.loading"
-                    >
-                        Loading...
-                    </div>
+                    <div id="settings-loading" class="st-card" aria-label="Loading"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></div>
 
                     <div id="settings-body" class="hidden">
                         <div class="st-title-row">
@@ -1425,22 +1417,22 @@
             </div>
         </div>
 
-        <script src="/dashboard/js/i18n.js"></script>
-        <script src="/dashboard/js/auth.js"></script>
-        <script src="/dashboard/js/shared.js"></script>
-        <script src="/dashboard/js/install_welcome.js"></script>
-        <script src="/dashboard/js/history.js"></script>
-        <script src="/dashboard/js/profile.js"></script>
-        <script src="/dashboard/js/team.js"></script>
-        <script src="/dashboard/js/settings.js"></script>
-        <script src="/dashboard/js/detail_view.js"></script>
-        <script src="/dashboard/js/team_history.js"></script>
-        <script src="/dashboard/js/watch.js"></script>
-        <script src="/dashboard/js/vendors.js"></script>
-        <script src="/dashboard/js/reviews.js"></script>
-        <script src="/dashboard/js/init.js"></script>
-        <script src="/dashboard/js/nav_fold.js"></script>
-        <script src="/dashboard/js/home.js"></script>
-        <script src="/dashboard/js/nice_select.js"></script>
+        <script defer src="/dashboard/js/i18n.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/auth.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/shared.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/install_welcome.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/history.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/profile.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/team.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/settings.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/detail_view.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/team_history.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/watch.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/vendors.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/reviews.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/init.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/nav_fold.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/home.js?v=20261217e"></script>
+        <script defer src="/dashboard/js/nice_select.js?v=20261217e"></script>
     </body>
 </html>
