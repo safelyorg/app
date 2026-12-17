@@ -79,6 +79,9 @@ use crate::services::niches::banking::driver_license::{
 use crate::services::niches::banking::merchant_checks::{
     ein_card, merchant_record_wording, merchant_wording, owner_sanctions_card, to_merchant,
 };
+use crate::services::niches::banking::merchant_statements::{
+    MerchantStatement, STATEMENT_QUESTION, is_statement_kind, merchant_statements_card,
+};
 use crate::services::niches::banking::proof_of_address::{
     ADDRESS_QUESTION, AddressProof, address_proof_card,
 };
@@ -3242,7 +3245,27 @@ async fn document_check(
     // A merchant's proof of address (a recent bill or statement).
     let mut address_uploaded = false;
     let mut address_proof: Option<AddressProof> = None;
+    // A merchant's past card processor statements (up to 3 files).
+    let mut statements_uploaded = 0;
+    let mut statements: Vec<MerchantStatement> = Vec::new();
     for (doc_id, kind, content_type, data, saved) in docs {
+        if is_statement_kind(&kind) {
+            statements_uploaded += 1;
+            let reading: Option<MerchantStatement> =
+                match saved.and_then(|v| serde_json::from_value(v).ok()) {
+                    Some(r) => Some(r),
+                    None => {
+                        let read: Option<MerchantStatement> =
+                            read_file_json(&data, &content_type, STATEMENT_QUESTION)
+                                .await
+                                .and_then(|v| serde_json::from_value(v).ok());
+                        save_reading(pool, doc_id, read.as_ref()).await;
+                        read
+                    }
+                };
+            statements.extend(reading);
+            continue;
+        }
         if kind == ADDRESS_PROOF_KIND {
             address_uploaded = true;
             address_proof = match saved.and_then(|v| serde_json::from_value(v).ok()) {
@@ -3329,6 +3352,12 @@ async fn document_check(
             answers.get("owner_name").map(String::as_str),
             answers.get("address").map(String::as_str),
             license_address(front.as_ref(), back.as_ref()).as_deref(),
+            chrono::Utc::now().date_naive(),
+        ));
+        cards.push(merchant_statements_card(
+            statements_uploaded,
+            &statements,
+            company,
             chrono::Utc::now().date_naive(),
         ));
     }

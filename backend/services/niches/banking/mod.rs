@@ -11,8 +11,12 @@
 //! - `proof_of_address`: a recent utility bill or bank statement (read
 //!   by Claude), compared with the business and the owner.
 //!
-//! Next: past merchant statements (documents).
+//! - `merchant_statements`: the last months' statements from the
+//!   merchant's card processor (read by Claude): name, how recent,
+//!   chargebacks and how much sales move.
+//!
 //! Standards: backend/standards/banking/.
 pub mod driver_license;
 pub mod merchant_checks;
+pub mod merchant_statements;
 pub mod proof_of_address;

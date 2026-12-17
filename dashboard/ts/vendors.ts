@@ -170,6 +170,7 @@ const VENDOR_CARD_TITLES: Record<string, [string, string]> = {
   license_owner: ["dash.vendors.card.license_owner", "License name vs owner"],
   license_address: ["dash.vendors.card.license_address", "License address"],
   address_proof: ["dash.vendors.card.address_proof", "Proof of address"],
+  merchant_statements: ["dash.vendors.card.merchant_statements", "Merchant statements"],
   doc_ein: ["dash.vendors.card.doc_ein", "IRS EIN letter"],
 };
 
@@ -181,6 +182,9 @@ const VENDOR_DOC_KINDS: Record<string, [string, string]> = {
   license_front: ["dash.vendors.doc.license_front", "Driver's license (front)"],
   license_back: ["dash.vendors.doc.license_back", "Driver's license (back)"],
   address_proof: ["dash.vendors.doc.address_proof", "Proof of address"],
+  merchant_statement_1: ["dash.vendors.doc.merchant_statement_1", "Merchant statements (last 3 months)"],
+  merchant_statement_2: ["dash.vendors.doc.merchant_statement_2", "Merchant statement (month before)"],
+  merchant_statement_3: ["dash.vendors.doc.merchant_statement_3", "Merchant statement (2 months before)"],
 };
 
 // Report reasons, the same as the extension's (detail_view.ts
@@ -690,6 +694,7 @@ function buildVendorsPage(list: VendorList): string {
     '<div class="vd-tools-left"><h2 class="vd-list-title">' +
     vEsc(vt("dash.vendors.list_title", "Vendor checks")) +
     "</h2>" +
+    vendorRefreshButton() +
     (list.team ? '<div id="vendor-who" class="relative">' + buildVendorWho(list) + "</div>" : "") +
     '</div><div class="vd-tools-right"><label class="ck-search">' +
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>' +
@@ -1807,9 +1812,11 @@ function buildReportBox(): string {
 function buildVendorDetail(d: VendorDetail): string {
   const initial = (d.vendor_name.trim()[0] || "?").toUpperCase();
   let html =
-    '<button type="button" data-vendor-back class="rs-back mb-5">← ' +
+    '<div class="flex flex-wrap items-center gap-2 mb-5"><button type="button" data-vendor-back class="rs-back">← ' +
     vEsc(vt("dash.vendors.back", "All vendors")) +
     "</button>" +
+    vendorRefreshButton() +
+    "</div>" +
     '<div class="flex flex-wrap items-start gap-x-3.5 gap-y-3">' +
     '<span class="rs-avatar">' +
     vEsc(initial) +
@@ -2189,27 +2196,28 @@ function showVendorList(): void {
   loadVendors();
 }
 
-// While a check is running, the page asks the server again every few
-// seconds and shows the result by itself (no refresh needed). It stops
-// when nothing is checking any more, or after 15 minutes.
-const VENDOR_POLL_MS = 5000;
-const VENDOR_POLL_MAX_MS = 15 * 60 * 1000;
-let vendorPollTimer: number | null = null;
-let vendorPollStarted = 0;
-
-function vendorIsChecking(status: string): boolean {
-  return status === "checking";
+// The Refresh button on the list and on one vendor's page: asks the
+// server again and shows the newest status, score and message.
+function vendorRefreshButton(): string {
+  return (
+    '<button type="button" data-vendor-refresh class="rs-back vd-refresh">' +
+    '<svg class="vd-refresh-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>' +
+    vEsc(vt("dash.vendors.refresh", "Refresh")) +
+    "</button>"
+  );
 }
 
-function startVendorPoll(): void {
-  if (vendorPollTimer !== null) return;
-  vendorPollStarted = Date.now();
-  vendorPollTimer = window.setTimeout(vendorPollTick, VENDOR_POLL_MS);
+// The vendor or merchant still has the form, or the check is running:
+// not finished yet. Used by the Refresh button to say "checked".
+function vendorNotDone(status: string): boolean {
+  return (
+    status === "invited" || status === "opened" || status === "more_info" || status === "checking"
+  );
 }
 
-function nextVendorPoll(): void {
-  if (Date.now() - vendorPollStarted > VENDOR_POLL_MAX_MS) return;
-  vendorPollTimer = window.setTimeout(vendorPollTick, VENDOR_POLL_MS);
+// Finished since the last look (not canceled or expired).
+function vendorJustDone(was: string, now: string): boolean {
+  return vendorNotDone(was) && !vendorNotDone(now) && now !== "canceled" && now !== "expired";
 }
 
 // A message at the bottom with an "Open" button: "<name> has been checked."
@@ -2240,43 +2248,36 @@ function vendorCheckedToast(id: string, name: string): void {
   }, 10000);
 }
 
-async function vendorPollTick(): Promise<void> {
-  vendorPollTimer = null;
-  const body = vendorsBody();
-  const auth = (window as any).safelyAuth;
-  if (!body || !auth || !auth.getToken()) return;
-  // Tab in the background: wait, ask again later.
-  if (document.hidden) return nextVendorPoll();
-  const address = vendorsAddressShown;
-  const kind = vendorKind;
+// The Refresh button: the list or the open vendor again, from the
+// server. A check that finished since the last look gets its message.
+async function refreshVendors(btn: HTMLButtonElement): Promise<void> {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.classList.add("is-busy");
   try {
     if (vendorOpenId) {
-      // One vendor's page is open.
       const id = vendorOpenId;
-      if (!vendorOpenDetail || vendorOpenDetail.id !== id || !vendorIsChecking(vendorOpenDetail.status)) return;
-      const d = (await vendorApi("/" + encodeURIComponent(id))) as VendorDetail;
-      if (vendorsAddressShown !== address || vendorKind !== kind) return;
-      if (vendorIsChecking(d.status)) return nextVendorPoll();
-      showToast(vt("dash.vendors.checked_open", "The check is done. The score is ready."), 5000);
+      const before = vendorOpenDetail && vendorOpenDetail.id === id ? vendorOpenDetail.status : "";
       await openVendor(id, false);
+      const now = vendorOpenDetail && vendorOpenDetail.id === id ? vendorOpenDetail.status : "";
+      if (now && now === before) {
+        showToast(vt("dash.vendors.up_to_date", "Nothing new yet."), 2500);
+      } else if (before && now && vendorJustDone(before, now)) {
+        showToast(vt("dash.vendors.checked_open", "The check is done. The score is ready."), 5000);
+      }
       return;
     }
+    const before = new Map((vendorList ? vendorList.items : []).map((i) => [i.id, i.status]));
+    await loadVendors();
     if (!vendorList) return;
-    // Someone is typing in the list (search...): try again next time.
-    const active = document.activeElement as HTMLElement | null;
-    if (active && body.contains(active) && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return nextVendorPoll();
-    const fresh = (await vendorApi(vendorListQuery())) as VendorList;
-    if (vendorsAddressShown !== address || vendorKind !== kind || vendorOpenId) return;
-    const before = new Map(vendorList.items.map((i) => [i.id, i.status]));
-    const done = fresh.items.filter((i) => vendorIsChecking(before.get(i.id) || "") && !vendorIsChecking(i.status));
-    vendorList = fresh;
-    if (fresh.who) vendorWho = fresh.who;
-    redrawVendorList();
+    const done = vendorList.items.filter((i) => vendorJustDone(before.get(i.id) || "", i.status));
     done.forEach((i) => vendorCheckedToast(i.id, i.vendor_name));
-    if (fresh.items.some((i) => vendorIsChecking(i.status))) nextVendorPoll();
-  } catch (e) {
-    // The internet dropped for a moment: try again later.
-    nextVendorPoll();
+    const changed = vendorList.items.some((i) => before.get(i.id) !== i.status) || vendorList.items.length !== before.size;
+    if (!changed) showToast(vt("dash.vendors.up_to_date", "Nothing new yet."), 2500);
+  } finally {
+    // The page was drawn again (a new button); this one only if it stayed.
+    btn.disabled = false;
+    btn.classList.remove("is-busy");
   }
 }
 
@@ -2295,7 +2296,6 @@ async function loadVendors(): Promise<void> {
     filterVendorRows();
     // The count next to Vendors / Merchants in the menu (nav_fold.ts).
     setNavBadge(vendorKind, (vendorList.counts && vendorList.counts.to_review) || 0);
-    if (vendorList.items.some((i) => vendorIsChecking(i.status))) startVendorPoll();
   } catch (e) {
     console.error("Safely: failed to load the vendors", e);
     body.innerHTML =
@@ -2337,7 +2337,6 @@ async function openVendor(id: string, push = true): Promise<void> {
     vendorOpenDetail = d;
     body.innerHTML = buildVendorDetail(d);
     window.scrollTo(0, 0);
-    if (vendorIsChecking(d.status)) startVendorPoll();
   } catch (e) {
     console.error("Safely: failed to open the vendor", e);
     showToast(t("dash.watch.failed", "Could not change this right now. Please try again."));
@@ -2777,6 +2776,8 @@ document.addEventListener("DOMContentLoaded", () => {
         openVendor((on("data-vendor-open") as HTMLElement).dataset.vendorOpen as string);
       } else if (on("data-vendor-back")) {
         showVendorList();
+      } else if (on("data-vendor-refresh")) {
+        refreshVendors(on("data-vendor-refresh") as HTMLButtonElement);
       } else if (on("data-vendor-decide")) {
         const decision = (on("data-vendor-decide") as HTMLElement).dataset.vendorDecide as string;
         const box = document.getElementById("vendor-decide");

@@ -815,6 +815,8 @@ pub const AI_READ: &str = " AI-read: Safely read the file, it did not check it w
 /// "license_front" / "license_back": the merchant owner's US driver's
 /// license (banking/driver_license.rs). "address_proof": a recent
 /// utility bill or bank statement (banking/proof_of_address.rs).
+/// "merchant_statement_1" to "_3": the merchant's past card processor
+/// statements (banking/merchant_statements.rs).
 pub const DOCUMENT_KINDS: &[&str] = &[
     "registration",
     "bank_letter",
@@ -822,6 +824,9 @@ pub const DOCUMENT_KINDS: &[&str] = &[
     "license_front",
     "license_back",
     "address_proof",
+    "merchant_statement_1",
+    "merchant_statement_2",
+    "merchant_statement_3",
 ];
 
 /// The driver's license photos: read by banking/driver_license.rs, not

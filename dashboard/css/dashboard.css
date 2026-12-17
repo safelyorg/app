@@ -3305,3 +3305,23 @@ body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants
         display: none;
     }
 }
+
+/* Vendors / Merchants: the Refresh button (17 Dec). Turns while it asks. */
+.vd-refresh {
+    padding: 0 14px 0 12px;
+}
+.vd-refresh .vd-refresh-ico {
+    flex-shrink: 0;
+}
+.vd-refresh.is-busy {
+    opacity: 0.7;
+    cursor: default;
+}
+.vd-refresh.is-busy .vd-refresh-ico {
+    animation: vd-spin 0.8s linear infinite;
+}
+@keyframes vd-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

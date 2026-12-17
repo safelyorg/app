@@ -47,7 +47,12 @@
 
     /* the white card over the purple */
     .wrap { max-width: 760px; margin: -92px auto 0; padding: 0 16px 48px; position: relative; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 32px; padding: 38px 38px 32px; box-shadow: var(--shadow-lg); }
+    /* the mascot peeks over the card's top-right corner (the card covers its feet) */
+    .mascot { position: absolute; right: 18px; top: -116px; width: 128px; height: 128px; z-index: 0; pointer-events: none; rotate: 8deg; animation: bob 7s ease-in-out infinite; }
+    @media (min-width: 601px) { .who { padding-right: 150px; } }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    @media (prefers-reduced-motion: reduce) { .mascot { animation: none; } }
+    .card { position: relative; z-index: 1; background: var(--card); border: 1px solid var(--line); border-radius: 32px; padding: 38px 38px 32px; box-shadow: var(--shadow-lg); }
     h1 { margin: 0; font-family: var(--head); font-size: 32px; font-weight: 800; letter-spacing: -0.9px; line-height: 1.1; }
     .intro { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
 
@@ -117,6 +122,7 @@
     @media (max-width: 600px) {
       .band { padding-bottom: 110px; border-radius: 0 0 32px 32px; }
       .card { padding: 26px 20px 24px; border-radius: 26px; }
+      .mascot { right: 22px; top: -86px; width: 92px; height: 92px; }
       .grid { grid-template-columns: 1fr; }
       h1 { font-size: 26px; }
       .row { flex-direction: column; }
@@ -138,6 +144,7 @@
   </div>
 
   <div class="wrap">
+    <img class="mascot" src="/images/mascot-up.svg" alt="" width="128" height="128" decoding="async">
 
     <div class="card" id="card">
       <div class="center" id="loading"><p class="intro" data-t="loading">Loading…</p></div>
@@ -264,6 +271,11 @@
               <label class="btn small"><input type="file" data-doc="address_proof" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
               <span class="doc-done" data-doc-done="address_proof"></span>
             </div>
+            <div class="doc-row m-only">
+              <span data-t="doc_statement_1">Merchant statements from your card processor: the last 3 months (one file)</span>
+              <label class="btn small"><input type="file" data-doc="merchant_statement_1" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
+              <span class="doc-done" data-doc-done="merchant_statement_1"></span>
+            </div>
             <div class="doc-row">
               <span data-t="doc_bank">Bank letter or statement header (with the account name)</span>
               <label class="btn small"><input type="file" data-doc="bank_letter" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden><span data-t="upload">Upload</span></label>
@@ -359,6 +371,7 @@
       doc_license_front: "Owner's driver's license: front (photo)",
       doc_license_back: "Owner's driver's license: back, with the barcode (photo)",
       doc_address_proof: "Proof of address: a utility bill or bank statement from the last 3 months",
+      doc_statement_1: "Merchant statements from your card processor: the last 3 months (one file)",
       // A merchant's form (a bank or payment company onboarding a US
       // merchant): "m_" texts replace the vendor ones.
       m_requested_by: "Merchant check requested by",
@@ -423,6 +436,7 @@
       doc_license_front: "Carteira de motorista do dono: frente (foto)",
       doc_license_back: "Carteira de motorista do dono: verso, com o código de barras (foto)",
       doc_address_proof: "Comprovante de endereço: conta de luz, água ou extrato bancário dos últimos 3 meses",
+      doc_statement_1: "Extratos de vendas da sua maquininha ou processadora de cartão: últimos 3 meses (um arquivo)",
       m_requested_by: "Verificação de comerciante pedida por",
       m_title: "Verificação rápida de comerciante",
       m_intro: "{buyer} pede a todos os novos comerciantes que confirmem alguns dados antes de começar. Leva cerca de 3 minutos.",
