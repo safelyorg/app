@@ -18,6 +18,7 @@ use crate::{
             unlink_google_account,
         },
         features::history::{get_history_detail, get_user_history, get_user_reports},
+        features::reviews::{detect_image_type, save_review_photo},
         features::signals::platform_display_name,
         features::templates::get_tera,
     },
@@ -732,6 +733,14 @@ pub async fn upload_avatar(
         .execute(&pool)
         .await
         .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+
+    // The review shows the account photo: a new photo goes on the review
+    // too, which waits for approval again (nothing happens without one).
+    if let Some(kind) = detect_image_type(&bytes) {
+        save_review_photo(&pool, user_id, &bytes, kind)
+            .await
+            .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+    }
 
     Ok(Json(json!({ "success": true })))
 }

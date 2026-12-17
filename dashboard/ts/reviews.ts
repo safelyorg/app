@@ -1,11 +1,12 @@
-// "Your review" card in Settings: the signed-in user writes one review
-// with a photo. It shows "Going live soon" until it is approved
-// (scripts/reviews.sh), then "Live on safely.sh".
+// "Your review" card in Settings: the signed-in user writes one review.
+// The form has no photo: the account photo is used, so a review can
+// only be sent once the account has a photo (checked here and on the
+// server, which copies the account photo onto the review).
+// It shows "Going live soon" until it is approved (scripts/reviews.sh),
+// then "Live on safely.sh".
 
 const REVIEW_MIN_CHARS = 20;
 const REVIEW_MAX_CHARS = 600;
-const REVIEW_PHOTO_SIZE = 400; // photos are cropped to a 400x400 square
-const REVIEW_MAX_RAW_PHOTO_BYTES = 15 * 1024 * 1024; // before shrinking
 
 type MyReviewData = {
   id: number;
@@ -22,9 +23,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!card) return;
 
   const statusEl = document.getElementById("review-status") as HTMLElement;
-  const photoInput = document.getElementById("review-photo-input") as HTMLInputElement;
-  const photoPreview = document.getElementById("review-photo-preview") as HTMLImageElement;
-  const photoPlaceholder = document.getElementById("review-photo-placeholder") as HTMLElement;
   const starButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".review-star"));
   const nameInput = document.getElementById("review-name") as HTMLInputElement;
   const roleInput = document.getElementById("review-role") as HTMLInputElement;
@@ -36,9 +34,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const submitBtn = document.getElementById("review-submit") as HTMLButtonElement;
 
   let rating = 0;
-  let hasSavedPhoto = false;
-  let newPhoto: Blob | null = null;
-  let previewUrl: string | null = null;
   let loaded = false;
 
   function authHeader(): Record<string, string> {
@@ -56,19 +51,6 @@ document.addEventListener("DOMContentLoaded", () => {
     successEl.classList.add("hidden");
   }
 
-  function setPreview(url: string | null): void {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = url;
-    if (url) {
-      photoPreview.src = url;
-      photoPreview.classList.remove("hidden");
-      photoPlaceholder.classList.add("hidden");
-    } else {
-      photoPreview.removeAttribute("src");
-      photoPreview.classList.add("hidden");
-      photoPlaceholder.classList.remove("hidden");
-    }
-  }
 
   function renderStars(): void {
     starButtons.forEach((btn) => {
@@ -106,73 +88,13 @@ document.addEventListener("DOMContentLoaded", () => {
       : t("dash.review.submit", "Submit review");
   }
 
-  // Crops the photo to a centered square and saves it as a 400x400 JPEG.
-  // Redrawing the image also drops hidden photo data (location, camera).
-  function shrinkPhoto(file: File): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        if (side < 1) {
-          reject(new Error("empty image"));
-          return;
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = REVIEW_PHOTO_SIZE;
-        canvas.height = REVIEW_PHOTO_SIZE;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("no canvas"));
-          return;
-        }
-        ctx.fillStyle = "#ffffff"; // transparent PNGs get a white background
-        ctx.fillRect(0, 0, REVIEW_PHOTO_SIZE, REVIEW_PHOTO_SIZE);
-        ctx.drawImage(
-          img,
-          (img.naturalWidth - side) / 2,
-          (img.naturalHeight - side) / 2,
-          side,
-          side,
-          0,
-          0,
-          REVIEW_PHOTO_SIZE,
-          REVIEW_PHOTO_SIZE,
-        );
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("could not save image"))),
-          "image/jpeg",
-          0.85,
-        );
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("not an image"));
-      };
-      img.src = url;
-    });
-  }
-
-  async function loadMyPhoto(): Promise<void> {
-    try {
-      const res = await fetch(API_BASE + "/reviews/mine/photo", { headers: authHeader() });
-      if (!res.ok) return;
-      setPreview(URL.createObjectURL(await res.blob()));
-    } catch (e) {
-      console.error("Safely: failed to load review photo", e);
-    }
-  }
-
   function fill(review: MyReviewData | null): void {
     if (review) {
       nameInput.value = review.display_name;
       roleInput.value = review.role || "";
       bodyInput.value = review.body;
       rating = review.rating;
-      hasSavedPhoto = review.has_photo;
       consentInput.checked = true;
-      if (review.has_photo && !newPhoto) loadMyPhoto();
     } else if (!nameInput.value) {
       const accountName = document.getElementById("settings-name");
       nameInput.value = accountName ? (accountName.textContent || "").trim() : "";
@@ -222,32 +144,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   bodyInput.addEventListener("input", renderCounter);
 
-  photoInput.addEventListener("change", async () => {
-    clearMessages();
-    const file = photoInput.files && photoInput.files[0];
-    photoInput.value = ""; // lets the same file be picked again
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      showError(t("dash.review.err_photo_type", "Please use a JPG, PNG or WebP photo."));
-      return;
-    }
-    if (file.size > REVIEW_MAX_RAW_PHOTO_BYTES) {
-      showError(t("dash.review.err_photo_big", "This photo is too large. Please choose one under 15 MB."));
-      return;
-    }
-    try {
-      newPhoto = await shrinkPhoto(file);
-      setPreview(URL.createObjectURL(newPhoto));
-    } catch (e) {
-      showError(t("dash.review.err_photo_read", "Could not read this photo. Please try another one."));
-    }
-  });
-
   submitBtn.addEventListener("click", async () => {
     clearMessages();
     const body = bodyInput.value.trim();
-    if (!newPhoto && !hasSavedPhoto) {
-      showError(t("dash.review.err_photo_needed", "Please add a photo of yourself."));
+    if (!accountHasAvatar) {
+      showError(
+        t(
+          "dash.review.err_account_photo",
+          "Please add your account photo first (Account, at the top of Settings). It is shown with your review.",
+        ),
+      );
       return;
     }
     if (rating < 1) {
@@ -296,26 +202,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      if (newPhoto) {
-        const photoRes = await fetch(API_BASE + "/reviews/mine/photo", {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "image/jpeg" }, authHeader()),
-          body: newPhoto,
-        });
-        if (!photoRes.ok) {
-          const photoData = await photoRes.json().catch(() => ({}));
-          showError(
-            photoData.error ||
-              t("dash.review.err_photo_save", "Your review was saved, but the photo wasn't. Please try the photo again."),
-          );
-          fill(data as MyReviewData);
-          return;
-        }
-        newPhoto = null;
-        hasSavedPhoto = true;
-      }
-
-      fill(Object.assign({}, data, { has_photo: hasSavedPhoto }) as MyReviewData);
+      fill(data as MyReviewData);
       successEl.textContent = t(
         "dash.review.saved",
         "Thank you! Your review will be live on safely.sh soon.",

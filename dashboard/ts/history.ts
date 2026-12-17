@@ -18,6 +18,16 @@ function renderStats(): void {
   const high = document.getElementById("stat-high-num");
   const reported = document.getElementById("stat-reported-num");
 
+  // Low and caution (Checks page cards).
+  ["low", "caution"].forEach((level) => {
+    const el = document.getElementById("stat-" + level + "-num");
+    if (el) {
+      el.textContent = document
+        .querySelectorAll('#history-rows tr[data-id][data-risk="' + level + '"]')
+        .length.toString();
+    }
+  });
+
   if (high) {
     high.textContent = document
       .querySelectorAll('#history-rows tr[data-id][data-risk="high"]')
@@ -29,6 +39,17 @@ function renderStats(): void {
       .querySelectorAll("#history-rows tr[data-id]")
       .length.toString();
   }
+  // Scam reports page: all your reports, and by kind.
+  const reportRows = document.querySelectorAll("#report-rows tr[data-report]");
+  const setNum = (id: string, n: number) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(n);
+  };
+  setNum("rep-n-all", reportRows.length);
+  ["marketplace", "website", "vendor"].forEach((kind) => {
+    setNum("rep-n-" + kind, document.querySelectorAll('#report-rows [data-report-kind="' + kind + '"]').length);
+  });
+
   if (reported) {
     // A team list (team_history.ts) counts its own rows marked reported;
     // "My scans" counts your reports.

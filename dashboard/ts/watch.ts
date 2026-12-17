@@ -80,7 +80,7 @@ function watchEscape(text: unknown): string {
 // The status pill and the line under it, for one supplier.
 function watchStatus(item: WatchItem): { pill: string; note: string } {
   const pill = (cls: string, text: string) =>
-    '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold ' +
+    '<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold ' +
     cls +
     '">' +
     watchEscape(text) +
@@ -89,7 +89,7 @@ function watchStatus(item: WatchItem): { pill: string; note: string } {
     const first = item.changes[0];
     const more = item.changes.length > 1 ? " +" + (item.changes.length - 1) : "";
     return {
-      pill: pill("bg-coral/10 text-coral", "● " + first.title + more),
+      pill: pill("v-bad", "● " + first.title + more),
       note: first.detail,
     };
   }
@@ -112,7 +112,7 @@ function watchStatus(item: WatchItem): { pill: string; note: string } {
     };
   }
   return {
-    pill: pill("bg-mint/10 text-mint", "✓ " + t("dash.watch.status_no_change", "No change")),
+    pill: pill("v-good", "✓ " + t("dash.watch.status_no_change", "No change")),
     note: "",
   };
 }
@@ -134,26 +134,35 @@ function watchPlatformName(item: WatchItem): string {
   return item.platform_name || item.platform;
 }
 
-function watchCard(big: string, label: string, hot = false): string {
+// One number card, like the Checks page. `tone`: "" (white), "peri",
+// "low" (green) or "high" (red).
+function watchCard(big: string, label: string, tone = ""): string {
   return (
-    '<div class="' +
-    (hot ? "stat-hot " : "") +
-    'bg-surface border border-line rounded-2xl px-4 py-3.5">' +
-    '<span class="block font-display text-[24px] leading-tight">' +
+    '<div class="ck-stat' +
+    (tone ? " is-" + tone : "") +
+    '"><span class="ck-num">' +
     watchEscape(big) +
-    "</span>" +
-    '<span class="text-[12px] text-muted">' +
+    "</span><span>" +
     watchEscape(label) +
     "</span></div>"
   );
+}
+
+// The circle before a name: initials, red when something changed.
+function watchRing(item: WatchItem): string {
+  const name = (item.name || item.website || "?").trim();
+  const words = name.split(/\s+/);
+  const letters = ((words[0] || "?")[0] + (words[1] ? words[1][0] : "")).toUpperCase();
+  const changed = item.status === "changed" && item.changes && item.changes.length;
+  return '<span class="ck-ring ' + (changed ? "is-high" : "is-none") + '">' + watchEscape(letters) + "</span>";
 }
 
 // The whole page body for a list.
 function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
   if (!list.paid) {
     return (
-      '<div class="rounded-2xl border border-dashed border-line p-8 text-center bg-surface">' +
-      '<div class="text-[15px] font-bold">' +
+      '<div class="rounded-[24px] border border-dashed border-line p-10 text-center bg-surface">' +
+      '<div class="text-[16px] font-bold">' +
       watchEscape(wt(page, "dash.watch.locked_title", "Watching suppliers is on the Team and Enterprise plans")) +
       "</div>" +
       '<div class="text-[13px] text-muted mt-1.5 max-w-md mx-auto leading-relaxed">' +
@@ -169,7 +178,7 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
             ),
       ) +
       "</div>" +
-      '<button type="button" data-watch-plans class="mt-4 px-4 py-2 rounded-lg bg-ink text-bg text-[12.5px] font-bold hover:opacity-90 transition">' +
+      '<button type="button" data-watch-plans class="mt-5 px-5 py-2.5 rounded-full bg-ink text-bg text-[13.5px] font-bold hover:opacity-90 transition">' +
       watchEscape(t("dash.detail.see_plans", "See plans")) +
       "</button></div>"
     );
@@ -178,17 +187,17 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
   // With a limit, it counts both watch pages (the plan's one limit).
   const used = list.limit === null ? String(list.count ?? list.used) : list.used + " / " + list.limit;
   let html =
-    '<div class="grid grid-cols-3 gap-3 mb-6">' +
+    '<div class="ck-stats wt-stats">' +
     watchCard(used, wt(page, "dash.watch.stat_watched", "suppliers watched")) +
-    watchCard(String(changed), t("dash.watch.stat_changed", "changed at the last check"), true) +
-    watchCard(list.next_check || "—", t("dash.watch.stat_next", "next check")) +
+    watchCard(String(changed), t("dash.watch.stat_changed", "changed at the last check"), changed ? "high" : "low") +
+    watchCard(list.next_check || "—", t("dash.watch.stat_next", "next check"), "peri") +
     "</div>";
 
   if (!list.items.length) {
     return (
       html +
-      '<div class="rounded-2xl border border-line bg-surface p-8 text-center">' +
-      '<div class="text-[14px] font-bold">' +
+      '<div class="ck-card p-10 text-center">' +
+      '<div class="text-[15px] font-bold">' +
       watchEscape(wt(page, "dash.watch.empty_title", "No suppliers watched yet")) +
       "</div>" +
       '<div class="text-[13px] text-muted mt-1.5">' +
@@ -202,22 +211,22 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
   }
 
   html +=
-    '<div class="bg-surface border border-line rounded-2xl overflow-hidden"><table class="w-full table-fixed">' +
-    '<colgroup><col /><col class="hidden sm:table-column" style="width:150px" /><col class="hidden sm:table-column" style="width:130px" /><col class="hidden sm:table-column" style="width:120px" /><col style="width:32%" /><col style="width:150px" /></colgroup>' +
-    '<thead><tr class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line">' +
-    '<th class="px-4 py-3">' +
+    '<div class="ck-card"><table class="ck-table wt-table">' +
+    '<colgroup><col /><col class="hidden sm:table-column" style="width:110px" /><col class="hidden sm:table-column" style="width:140px" /><col class="hidden sm:table-column" style="width:110px" /><col class="wt-col-status" style="width:25%" /><col class="wt-col-act" style="width:180px" /></colgroup>' +
+    "<thead><tr>" +
+    "<th>" +
     watchEscape(wt(page, "dash.watch.col_supplier", "Supplier")) +
     "</th>" +
-    '<th class="hidden sm:table-cell px-4 py-3">' +
+    '<th class="hidden sm:table-cell">' +
     watchEscape(t("dash.watch.col_added_by", "Added by")) +
     "</th>" +
-    '<th class="hidden sm:table-cell px-4 py-3">' +
+    '<th class="hidden sm:table-cell">' +
     watchEscape(t("dash.table.platform", "Platform")) +
     "</th>" +
-    '<th class="hidden sm:table-cell px-4 py-3">' +
+    '<th class="hidden sm:table-cell">' +
     watchEscape(t("dash.watch.col_checked", "Last checked")) +
     "</th>" +
-    '<th class="px-4 py-3">' +
+    "<th>" +
     watchEscape(t("dash.watch.col_status", "Status")) +
     "</th><th></th></tr></thead><tbody>";
 
@@ -225,45 +234,46 @@ function buildWatchPage(list: WatchList, page: WatchPage = "supplier"): string {
     const status = watchStatus(item);
     const since = t("dash.watch.since", "Watched since {date}").replace("{date}", item.watched_since);
     html +=
-      '<tr class="border-b border-line last:border-0">' +
-      '<td class="px-4 py-3.5"><div class="text-[13.5px] font-semibold truncate">' +
+      '<tr class="wt-row">' +
+      '<td><div class="ck-seller">' +
+      watchRing(item) +
+      '<span class="ck-seller-text"><b>' +
       watchEscape(item.name || t("dash.detail.untitled_listing", "Untitled listing")) +
-      '</div><div class="text-[11.5px] text-muted mt-0.5 truncate">' +
+      "</b><small><span>" +
       watchEscape(item.website ? since + " · " + item.website : since) +
-
-      "</div></td>" +
-      '<td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] truncate">' +
+      "</span></small></span></div></td>" +
+      '<td class="hidden sm:table-cell text-[13px] truncate">' +
       watchAddedBy(item) +
       "</td>" +
-      '<td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] text-muted truncate">' +
+      '<td class="hidden sm:table-cell"><span class="ck-tag">' +
       watchEscape(watchPlatformName(item)) +
-      "</td>" +
-      '<td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] text-muted num">' +
+      "</span></td>" +
+      '<td class="hidden sm:table-cell ck-date">' +
       watchEscape(item.last_checked || "—") +
       "</td>" +
-      '<td class="px-4 py-3.5">' +
+      "<td>" +
       status.pill +
       (status.note
-        ? '<div class="text-[11.5px] text-muted mt-1 leading-snug">' + watchEscape(status.note) + "</div>"
+        ? '<div class="text-[12px] text-muted mt-1.5 leading-snug">' + watchEscape(status.note) + "</div>"
         : "") +
       "</td>" +
-      '<td class="px-4 py-3.5 text-right whitespace-nowrap">' +
+      '<td class="ck-right whitespace-nowrap">' +
       (item.check_id
         ? '<button type="button" data-watch-open-check="' +
           watchEscape((item.check_kind === "merchant" ? "/merchants/" : "/vendors/") + item.check_id) +
-          '" class="px-2.5 py-1 rounded-lg bg-surface2 border border-line text-[11.5px] font-bold hover:bg-surface3 transition">' +
+          '" class="vd-open">' +
           watchEscape(t("dash.watch.open", "Open")) +
           "</button> "
         : item.analysis_id
         ? '<button type="button" data-watch-open="' +
           watchEscape(item.analysis_id) +
-          '" class="px-2.5 py-1 rounded-lg bg-surface2 border border-line text-[11.5px] font-bold hover:bg-surface3 transition">' +
+          '" class="vd-open">' +
           watchEscape(t("dash.watch.open", "Open")) +
           "</button> "
         : "") +
       '<button type="button" data-watch-stop="' +
       watchEscape(item.seller_id) +
-      '" class="px-2.5 py-1 rounded-lg text-coral text-[11.5px] font-bold hover:bg-coral/10 transition">' +
+      '" class="wt-stop">' +
       watchEscape(t("dash.watch.stop", "Stop")) +
       "</button></td></tr>";
   });

@@ -10,11 +10,17 @@ interface AvatarTarget {
   placeholder: string;
 }
 
+// Whether the account has a photo. A review needs one (the website
+// shows it with the review), so the review form checks it before
+// sending (reviews.ts); the server checks it too.
+let accountHasAvatar = false;
+
 async function updateAvatar(hasAvatar: boolean): Promise<void> {
   const targets: AvatarTarget[] = [
     { img: "sidebar-avatar-img", placeholder: "sidebar-avatar-placeholder" },
     { img: "settings-avatar-img", placeholder: "settings-avatar-placeholder" },
   ];
+  accountHasAvatar = hasAvatar;
 
   if (!hasAvatar) {
     targets.forEach((t) => {

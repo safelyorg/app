@@ -4,8 +4,9 @@ use crate::{
     services::{
         features::auth::extract_user_id,
         features::reviews::{
-            MAX_PHOTO_BYTES, detect_image_type, find_approved_photo, find_my_photo, find_my_review,
-            list_approved_reviews, save_review, save_review_photo, validate_review,
+            MAX_PHOTO_BYTES, REVIEW_OWN_PHOTO_UPLOAD, detect_image_type, find_account_photo,
+            find_approved_photo, find_my_photo, find_my_review, list_approved_reviews, save_review,
+            save_review_photo, validate_review,
         },
     },
 };
@@ -31,7 +32,8 @@ async fn signed_in_user(headers: &HeaderMap, pool: &Pool<Postgres>) -> Result<Uu
 /// POST /api/v1/reviews
 ///
 /// Saves the signed-in user's review (one per user). It always goes to
-/// "pending" and only shows on the website after it is approved.
+/// "pending" and only shows on the website after it is approved. The
+/// photo is the account photo: without one, the review is refused.
 pub async fn submit_review(
     State(pool): State<Pool<Postgres>>,
     headers: HeaderMap,
@@ -39,7 +41,16 @@ pub async fn submit_review(
 ) -> Result<Json<MyReview>, ReviewError> {
     let user_id = signed_in_user(&headers, &pool).await?;
     let review = validate_review(&req).map_err(ReviewError::BadRequest)?;
-    let saved = save_review(&pool, user_id, &review)
+    let (photo, photo_content_type) = find_account_photo(&pool, user_id)
+        .await
+        .map_err(|e| ReviewError::InternalError(format!("find account photo: {}", e)))?
+        .ok_or_else(|| {
+            ReviewError::BadRequest(
+                "Please add your account photo first (Settings, Account). It is shown with your review."
+                    .to_string(),
+            )
+        })?;
+    let saved = save_review(&pool, user_id, &review, &photo, photo_content_type)
         .await
         .map_err(|e| ReviewError::InternalError(format!("save review: {}", e)))?;
     Ok(Json(saved))
@@ -57,6 +68,12 @@ pub async fn upload_review_photo(
 ) -> Result<Json<Value>, ReviewError> {
     let user_id = signed_in_user(&headers, &pool).await?;
 
+    // The review uses the account photo (REVIEW_OWN_PHOTO_UPLOAD).
+    if !REVIEW_OWN_PHOTO_UPLOAD {
+        return Err(ReviewError::BadRequest(
+            "Your review uses your account photo. Change it in Settings, Account.".to_string(),
+        ));
+    }
     if body.is_empty() {
         return Err(ReviewError::BadRequest(
             "Please choose a photo.".to_string(),

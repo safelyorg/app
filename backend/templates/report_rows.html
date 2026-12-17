@@ -1,19 +1,24 @@
 {% if items | length == 0 %}
-<tr><td colspan="5" class="px-4 py-14 text-center text-muted text-[13px]">You have not filed any reports yet.</td></tr>
+<tr><td colspan="5" class="ck-empty">You have not filed any reports yet.</td></tr>
 {% else %}
 {% for item in items %}
-<tr data-report="true" class="border-b border-line last:border-b-0">
-    <td class="hidden sm:table-cell px-4 py-3.5 text-muted num text-[12px]">{{ item.reported_at_formatted }}</td>
-    <td class="px-4 py-3.5 font-semibold" data-report-reason="{{ item.report_type }}">{{ item.report_label }}</td>
-    <td class="hidden sm:table-cell px-4 py-3.5 text-muted capitalize">{% if item.platform == "vendor" %}Vendor form{% else %}{{ item.platform }}{% endif %}</td>
-    <td class="px-4 py-3.5 truncate">
-        {% if item.platform == "vendor" %}<span data-report-kind="vendor" class="inline-block mr-2 px-2 py-0.5 rounded-full bg-[#ffd86a] text-[#17171a] text-[10.5px] font-bold align-middle">Vendor</span>{% elif item.platform == "website" %}<span data-report-kind="website" class="inline-block mr-2 px-2 py-0.5 rounded-full bg-surface2 text-muted text-[10.5px] font-bold align-middle">Website</span>{% else %}<span data-report-kind="marketplace" class="inline-block mr-2 px-2 py-0.5 rounded-full bg-surface2 text-muted text-[10.5px] font-bold align-middle">Marketplace</span>{% endif %}
-        {#- The name opens the seller inside Safely: the vendor page, or the saved scan in History. -#}
-        {% if item.platform == "vendor" and item.listing_url %}<a href="{{ item.listing_url }}" data-report-open="vendor" class="hover:underline hover:text-brand">{{ item.seller_name | default(value="Unknown seller") }} &rarr;</a>{% elif item.history_url %}<a href="{{ item.history_url }}" data-report-open="history" class="hover:underline hover:text-brand">{{ item.seller_name | default(value="Unknown seller") }} &rarr;</a>{% else %}{{ item.seller_name | default(value="Unknown seller") }}{% endif %}
+<tr data-report="true" class="rp-row">
+    <td>
+        <div class="ck-seller">
+            <span class="ck-ring rp-ring" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4h11l-1 4h6v8H9l1-4H4" /></svg></span>
+            <span class="ck-seller-text">
+                {#- The name opens the seller inside Safely: the vendor page, or the saved scan in Checks. -#}
+                <b>{% if item.platform == "vendor" and item.listing_url %}<a href="{{ item.listing_url }}" data-report-open="vendor">{{ item.seller_name | default(value="Unknown seller") }} <span class="rp-arrow">&#8599;</span></a>{% elif item.history_url %}<a href="{{ item.history_url }}" data-report-open="history">{{ item.seller_name | default(value="Unknown seller") }} <span class="rp-arrow">&#8599;</span></a>{% else %}{{ item.seller_name | default(value="Unknown seller") }}{% endif %}</b>
+                <small>{% if item.platform == "vendor" %}<span data-report-kind="vendor" class="rp-kind is-vendor">Vendor</span>{% elif item.platform == "website" %}<span data-report-kind="website" class="rp-kind">Website</span>{% else %}<span data-report-kind="marketplace" class="rp-kind">Marketplace</span>{% endif %}</small>
+            </span>
+        </div>
     </td>
+    <td class="rp-reason" data-report-reason="{{ item.report_type }}">{{ item.report_label }}</td>
+    <td class="hidden sm:table-cell"><span class="ck-tag rp-platform"{% if item.platform != "vendor" %} data-report-platform="{{ item.platform }}"{% endif %}>{% if item.platform == "vendor" %}Vendor form{% else %}{{ item.platform }}{% endif %}</span></td>
+    <td class="hidden sm:table-cell ck-date">{{ item.reported_at_formatted }}</td>
     {#- Its own column: the page outside Safely - the vendor's website (if given), the marketplace listing, or the shop. -#}
-    <td class="hidden sm:table-cell px-4 py-3.5 whitespace-nowrap">
-        {% if item.platform == "vendor" %}{% if item.website %}<a href="{{ item.website }}" target="_blank" rel="noopener noreferrer" data-report-link="website" class="text-[12.5px] font-semibold text-muted hover:text-brand hover:underline">Website &#8599;</a>{% else %}<span class="text-muted">&mdash;</span>{% endif %}{% elif item.listing_url %}<a href="{{ item.listing_url }}" target="_blank" rel="noopener noreferrer" data-report-link="{% if item.platform == "website" %}website{% else %}listing{% endif %}" class="text-[12.5px] font-semibold text-muted hover:text-brand hover:underline">{% if item.platform == "website" %}Website{% else %}<span class="capitalize">{{ item.platform }}</span>{% endif %} &#8599;</a>{% else %}<span class="text-muted">&mdash;</span>{% endif %}
+    <td class="hidden sm:table-cell ck-right">
+        {% if item.platform == "vendor" %}{% if item.website %}<a href="{{ item.website }}" target="_blank" rel="noopener noreferrer" data-report-link="website" class="rp-link">Website &#8599;</a>{% else %}<span class="ck-no">&mdash;</span>{% endif %}{% elif item.listing_url %}<a href="{{ item.listing_url }}" target="_blank" rel="noopener noreferrer" data-report-link="{% if item.platform == "website" %}website{% else %}listing{% endif %}" class="rp-link">{% if item.platform == "website" %}Website{% else %}<span class="capitalize" data-report-platform="{{ item.platform }}">{{ item.platform }}</span>{% endif %} &#8599;</a>{% else %}<span class="ck-no">&mdash;</span>{% endif %}
     </td>
 </tr>
 {% endfor %}

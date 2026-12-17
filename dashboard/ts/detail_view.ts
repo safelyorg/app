@@ -629,6 +629,9 @@ function buildScoreCard(data: DetailResponse): string {
   const score = Math.max(0, Math.min(100, data.risk_score || 0));
   const r = 42;
   const c = 2 * Math.PI * r;
+  // The ring in the risk colour (the same as Home and Checks).
+  const shown = tooLittle ? "caution" : level;
+  const ringColor = shown === "high" ? "#ff6656" : shown === "caution" ? "#ffb937" : "#3ed9a6";
   return (
     '<div class="verdict-card vd-verdict"><div class="vd-verdict-top"><div class="verdict-ring"><svg viewBox="0 0 100 100">' +
     '<circle cx="50" cy="50" r="' +
@@ -636,14 +639,16 @@ function buildScoreCard(data: DetailResponse): string {
     '" fill="none" stroke="var(--card-track)" stroke-width="8"/>' +
     '<circle class="verdict-ring-arc" cx="50" cy="50" r="' +
     r +
-    '" fill="none" stroke="#ffb938" stroke-width="8" stroke-linecap="round" stroke-dasharray="' +
+    '" fill="none" stroke="' +
+    ringColor +
+    '" stroke-width="8" stroke-linecap="round" stroke-dasharray="' +
     ((c * score) / 100).toFixed(1) +
     " " +
     c.toFixed(1) +
     '"/></svg><div class="verdict-number">' +
     score +
     '</div></div><div><div class="verdict-level' +
-    (level === "low" && !tooLittle ? " is-calm" : "") +
+    (shown === "low" ? " is-calm" : shown === "high" ? " is-high" : "") +
     '">' +
     escapeHtml(label) +
     '</div><div class="verdict-say">' +
@@ -1858,14 +1863,16 @@ function parseChecklistSignal(sub: string | null): { realSub: string; checklist:
 function closeDetailPanel(): void {
   const panel = document.getElementById("detail-view");
   if (panel) panel.classList.add("hidden");
-  // Leaving a result goes back to History's address (not while
-  // following Back / Forward, which already set the address).
+  // Leaving a result goes back to the address of the page that is
+  // showing (Checks, or Home when opened from there), not while
+  // following Back / Forward, which already set the address.
   if (dashboardFollowingAddress) {
     currentAnalysisId = null;
     return;
   }
   currentAnalysisId = null;
   if (resultIdFromAddress(window.location.pathname)) {
-    history.pushState(null, "", dashboardAddressFor("view-history"));
+    const showing = document.querySelector<HTMLInputElement>('input[name="view"]:checked');
+    history.pushState(null, "", dashboardAddressFor(showing ? showing.id : "view-history"));
   }
 }

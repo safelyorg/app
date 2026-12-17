@@ -1,29 +1,28 @@
 {% if items | length == 0 %}
-<tr><td colspan="{% if show_who %}6{% else %}5{% endif %}" class="px-4 py-14 text-center text-muted text-[13px]">No scans yet. Open a supplier or listing page with the Safely extension to get started.</td></tr>
+<tr><td colspan="{% if show_who %}6{% else %}5{% endif %}" class="ck-empty">No scans yet. Open a supplier or listing page with the Safely extension to get started.</td></tr>
 {% else %}
 {% for item in items %}
-<tr data-risk="{{ item.risk_level }}" data-id="{{ item.id }}" data-search="{{ item.search_text }}" data-reported="{{ item.reported }}" class="history-row border-b border-line last:border-b-0 hover:bg-surface2 cursor-pointer transition">
-    <td class="hidden sm:table-cell px-4 py-3.5 text-muted num text-[12px]">{{ item.created_at_formatted }}</td>
-    <td class="px-4 py-3.5 overflow-hidden">
-        <div class="truncate">
-            <div class="flex items-center gap-1 min-w-0">
-                <span class="font-semibold truncate">{{ item.listing_title | default(value="Untitled listing") }}</span>
-                {% if item.listing_url %}<a href="{{ item.listing_url }}" target="_blank" rel="noopener noreferrer" class="flex-shrink-0 text-muted hover:text-brand text-[11px]" onclick="event.stopPropagation()" title="Open original listing">&#8599;</a>{% endif %}
-            </div>
-            <span class="block text-[11px] text-muted truncate">{{ item.seller_name | default(value="Unknown seller") }}</span>
+<tr data-risk="{{ item.risk_level }}" data-id="{{ item.id }}" data-search="{{ item.search_text }}" data-reported="{{ item.reported }}" class="history-row">
+    <td>
+        <div class="ck-seller">
+            <span class="ck-ring is-{{ item.risk_level }}">{{ item.risk_score }}</span>
+            <span class="ck-seller-text">
+                {#- The seller's name first; the listing under it (or the listing alone when no name was found). -#}
+                {% if item.seller_name %}
+                <b>{{ item.seller_name }}</b>
+                <small><span>{{ item.listing_title | default(value="Untitled listing") }}</span>{% if item.listing_url %}<a href="{{ item.listing_url }}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Open original listing">&#8599;</a>{% endif %}</small>
+                {% else %}
+                <b>{{ item.listing_title | default(value="Untitled listing") }}</b>
+                <small><span>Unknown seller</span>{% if item.listing_url %}<a href="{{ item.listing_url }}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Open original listing">&#8599;</a>{% endif %}</small>
+                {% endif %}
+            </span>
         </div>
     </td>
-    {% if show_who %}<td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] truncate"><span class="inline-flex items-center gap-1.5 min-w-0 max-w-full"><span class="w-5 h-5 rounded-full {% if item.scanned_by_you %}bg-ink text-bg{% else %}bg-amber/20 text-ink{% endif %} text-[10px] font-bold flex items-center justify-center flex-shrink-0">{{ item.scanned_by_initial }}</span><span class="truncate" title="{{ item.scanned_by }}">{% if item.scanned_by_you %}<span data-scanned-you>You</span>{% else %}{{ item.scanned_by }}{% endif %}</span></span></td>{% endif %}
-    <td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] text-muted truncate">{{ item.platform_name }}</td>
-    <td class="px-4 py-3.5">
-        <span class="inline-flex items-center gap-2">
-            <span class="font-display text-[17px] w-7">{{ item.risk_score }}</span>
-            {% if item.risk_level == "low" %}<span class="risk-pill risk-pill-low"><i></i>Low</span>{% elif item.risk_level == "caution" %}<span class="risk-pill risk-pill-caution"><i></i>Caution</span>{% else %}<span class="risk-pill risk-pill-high"><i></i>High</span>{% endif %}
-        </span>
-    </td>
-    <td class="px-4 py-3.5 text-[12.5px]">
-        {% if item.reported %}<span class="font-semibold text-ink">Reported</span>{% else %}<span class="text-muted">No</span>{% endif %}
-    </td>
+    {% if show_who %}<td class="hidden sm:table-cell"><span class="ck-who"><span class="ck-who-dot{% if item.scanned_by_you %} is-you{% endif %}">{{ item.scanned_by_initial }}</span><span class="truncate" title="{{ item.scanned_by }}">{% if item.scanned_by_you %}<span data-scanned-you>You</span>{% else %}{{ item.scanned_by }}{% endif %}</span></span></td>{% endif %}
+    <td class="hidden sm:table-cell"><span class="ck-tag">{{ item.platform_name }}</span></td>
+    <td>{% if item.risk_level == "low" %}<span class="ck-risk is-low">Low</span>{% elif item.risk_level == "caution" %}<span class="ck-risk is-caution">Caution</span>{% else %}<span class="ck-risk is-high">High</span>{% endif %}</td>
+    <td class="hidden sm:table-cell ck-date">{{ item.created_at_formatted }}</td>
+    <td class="ck-right">{% if item.reported %}<span class="ck-reported">Reported</span>{% else %}<span class="ck-no">No</span>{% endif %}</td>
 </tr>
 {% endfor %}
 {% endif %}

@@ -7,7 +7,7 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Inter:wght@400;500;600;700;800&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap"
             rel="stylesheet"
         />
         <link rel="icon" type="image/x-icon" href="/dashboard/images/favicon.ico" />
@@ -72,10 +72,14 @@
                 body[data-checks-for="none"] #app > main { padding-top: 9rem !important; }
             }
             .checks-option[aria-pressed="true"] {
-                border-color: rgb(var(--c-brand));
-                background: rgb(var(--c-surface2));
+                border-color: rgb(var(--c-peri-deep));
+                background: rgb(var(--c-peri-soft));
             }
-            .checks-option[aria-pressed="true"] .checks-dot { background: rgb(var(--c-brand)); }
+            .checks-option[aria-pressed="true"] .checks-dot {
+                border-color: rgb(var(--c-peri-deep));
+                background: rgb(var(--c-peri-deep));
+                box-shadow: inset 0 0 0 3px rgb(var(--c-peri-soft));
+            }
         </style>
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.js" integrity="sha384-Q+Dky3iHVJOr6wUjQ4ulh6uQ76an/t+ak1+PjMVaxRjbZamFLAG+u9InkfjbsEQf" crossorigin="anonymous"></script>
@@ -101,7 +105,7 @@
                         },
                         fontFamily: {
                             sans: ["Inter", "system-ui", "sans-serif"],
-                            display: ["Gasoek One", "Inter", "sans-serif"],
+                            display: ["Inter Tight", "Inter", "sans-serif"],
                         },
                     },
                 },
@@ -128,12 +132,12 @@
     <body
         class="bg-bg text-ink h-screen flex overflow-hidden text-sm font-sans"
     >
+        <input type="radio" name="view" id="view-home" class="hidden" checked />
         <input
             type="radio"
             name="view"
             id="view-history"
             class="hidden"
-            checked
         />
         <input type="radio" name="view" id="view-reports" class="hidden" />
         <input type="radio" name="view" id="view-watch" class="hidden" />
@@ -205,16 +209,24 @@
                 class="w-60 h-full bg-surface border-r border-line flex flex-col p-3 flex-shrink-0"
             >
                 <div
-                    class="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-line"
+                    id="sidebar-brand" class="flex items-center gap-2.5 px-2 pb-5 mb-4 border-b border-line"
                 >
                     <img src="/dashboard/images/logo-dark.png" alt="" class="logo-for-light w-7 h-7 flex-shrink-0" />
                     <img src="/dashboard/images/logo-light.png" alt="" class="logo-for-dark w-7 h-7 flex-shrink-0" />
-                    <span class="text-[15px] font-extrabold tracking-tight"
+                    <span class="nav-text text-[15px] font-extrabold tracking-tight"
                         >Safely</span
                     >
+                    <!-- Fold the menu to icons only (nav_fold.ts). Not on phones. -->
+                    <button type="button" id="nav-fold" class="ml-auto" aria-label="Fold the menu" aria-expanded="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>
+                    </button>
                 </div>
 
                 <nav class="flex flex-col gap-0.5 flex-1">
+                    <label for="view-home" class="flex">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+                        <span data-i18n="dash.nav.home">Home</span>
+                    </label>
                     <label
                         for="view-history"
                         class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
@@ -236,8 +248,48 @@
                             <path d="M3.05 13A9 9 0 106 5.3L3 8" />
                             <path d="M12 7v5l4 2" />
                             </svg>
-                            <span data-i18n="dash.nav.history">History</span>
+                            <span data-i18n="dash.nav.history">Checks</span>
                         </label>
+                    <label
+                        for="view-vendors"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M16 11l2 2 4-4" /></svg>
+                        <span data-i18n="dash.nav.vendors">Vendors</span>
+                    </label>
+                    <label
+                        for="view-merchants"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></svg>
+                        <span data-i18n="dash.nav.merchants">Merchants</span>
+                    </label>
+                    <label
+                        for="view-watch"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                        <span data-i18n="dash.nav.watch">Watching</span><span class="nav-long" data-i18n="dash.nav.watch_long">Watched suppliers</span>
+                    </label>
+                    <label
+                        for="view-watch-merchants"
+                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
+                    >
+                        <span
+                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
+                        ></span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+                        <span data-i18n="dash.nav.watch_merchants">Watching</span><span class="nav-long" data-i18n="dash.nav.watch_merchants_long">Watched merchants</span>
+                    </label>
                     <label
                         for="view-reports"
                         class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
@@ -260,47 +312,7 @@
                             />
                             <path d="M9 15l3 3 6-6" />
                         </svg>
-                        <span data-i18n="dash.nav.reports">My Reports</span>
-                    </label>
-                    <label
-                        for="view-watch"
-                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
-                    >
-                        <span
-                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
-                        ></span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-                        <span data-i18n="dash.nav.watch">Watched suppliers</span>
-                    </label>
-                    <label
-                        for="view-vendors"
-                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
-                    >
-                        <span
-                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
-                        ></span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M16 11l2 2 4-4" /></svg>
-                        <span data-i18n="dash.nav.vendors">Vendors</span>
-                    </label>
-                    <label
-                        for="view-merchants"
-                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
-                    >
-                        <span
-                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
-                        ></span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></svg>
-                        <span data-i18n="dash.nav.merchants">Merchants</span>
-                    </label>
-                    <label
-                        for="view-watch-merchants"
-                        class="relative flex items-center gap-3 pl-4 pr-3 py-2.5 rounded-lg text-[13px] font-semibold text-muted hover:text-ink hover:bg-surface2 cursor-pointer transition"
-                    >
-                        <span
-                            class="nav-accent absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand opacity-0 transition"
-                        ></span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-                        <span data-i18n="dash.nav.watch_merchants">Watched merchants</span>
+                        <span data-i18n="dash.nav.reports">Scam reports</span>
                     </label>
                     <!-- Shown only until the account chooses what it checks
                          (Settings). Opens Settings. -->
@@ -323,6 +335,7 @@
                     id="get-extension"
                     class="mx-1 mb-3 p-3.5 rounded-xl border border-line bg-surface2"
                 >
+                    <img class="ext-mascot" src="/images/mascot-up.svg" alt="" width="64" height="64" decoding="async" />
                     <div class="flex items-center gap-2.5 mb-2">
                         <span
                             class="w-8 h-8 rounded-lg bg-surface border border-line flex items-center justify-center flex-shrink-0 text-ink"
@@ -347,7 +360,6 @@
                         <span data-i18n="dash.ext.button">Add to Chrome — Free</span>
                     </a>
                 </div>
-
                 <details
                     id="account-menu"
                     class="mt-auto pt-3 border-t border-line relative"
@@ -378,7 +390,7 @@
                                 <circle cx="12" cy="7" r="4" />
                             </svg>
                         </span>
-                        <span class="flex flex-col text-left min-w-0">
+                        <span class="nav-text flex flex-col text-left min-w-0">
                             <span id="sidebar-user-name" class="text-xs font-bold text-ink truncate"
                                 >...</span
                             >
@@ -424,126 +436,149 @@
                 >Go to Settings</label>
             </div>
 
-            <!-- HISTORY PANEL -->
+            <!-- HOME PANEL (home.ts fills the numbers and lists) -->
+            <main id="panel-home" class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9">
+                <div class="hm">
+                    <div class="hm-head">
+                        <div class="hm-hello">
+                            <img src="/images/mascot.svg" alt="" width="64" height="64" class="hm-mascot" decoding="async" />
+                            <div>
+                                <h1 class="hm-title"><span id="hm-title-a" data-i18n="dash.home.title_a">Who are you paying</span> <em id="hm-title-b" data-i18n="dash.home.title_b">today?</em></h1>
+                                <p id="hm-sub" class="hm-sub" data-i18n="dash.home.sub">Open a supplier's page with the extension and the check starts by itself.</p>
+                            </div>
+                        </div>
+                        <div class="hm-actions">
+                            <button type="button" id="hm-form-btn" class="hm-btn"></button>
+                            <a id="hm-ext-btn" class="hm-btn hm-btn-dark" href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf?utm_source=dashboard&amp;utm_medium=button&amp;utm_campaign=home" target="_blank" rel="noopener"><span data-i18n="dash.home.add_chrome">Add to Chrome</span> →</a>
+                        </div>
+                    </div>
+
+                    <div class="hm-stats">
+                        <div class="hm-card hm-stat">
+                            <span class="hm-pill is-low"><b class="hm-sym">✓</b> <span data-i18n="dash.home.low">Low risk</span></span>
+                            <b id="hm-n-low" class="hm-num">–</b>
+                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        </div>
+                        <div class="hm-card hm-stat">
+                            <span class="hm-pill is-caution"><b class="hm-sym">!</b> <span data-i18n="dash.home.caution">Caution</span></span>
+                            <b id="hm-n-caution" class="hm-num">–</b>
+                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        </div>
+                        <div class="hm-card hm-stat">
+                            <span class="hm-pill is-high"><b class="hm-sym">×</b> <span data-i18n="dash.home.high">High risk</span></span>
+                            <b id="hm-n-high" class="hm-num">–</b>
+                            <span class="hm-small" data-i18n="dash.home.of_checks">of your checks</span>
+                        </div>
+                        <div class="hm-hey">
+                            <div>
+                                <div class="hm-hey-a" data-i18n="dash.home.hey">Hey, I'm Safely!</div>
+                                <div id="hm-hey-b" class="hm-hey-b" data-i18n="dash.home.hey_line">I check before you pay.</div>
+                            </div>
+                            <img src="/images/mascot-up.svg" alt="" width="110" height="110" decoding="async" />
+                        </div>
+                    </div>
+
+                    <div class="hm-two">
+                        <section class="hm-card hm-box">
+                            <div class="hm-box-head">
+                                <h2 data-i18n="dash.home.weeks_title">Your checks, last 4 weeks</h2>
+                                <span class="hm-legend">
+                                    <span><i class="is-low"></i><span data-i18n="dash.home.low">Low risk</span></span>
+                                    <span><i class="is-caution"></i><span data-i18n="dash.home.caution">Caution</span></span>
+                                    <span><i class="is-high"></i><span data-i18n="dash.home.high">High risk</span></span>
+                                </span>
+                            </div>
+                            <div id="hm-weeks" class="hm-weeks"></div>
+                        </section>
+                        <section class="hm-card hm-box">
+                            <h2 data-i18n="dash.home.where_title">Where Safely checks</h2>
+                            <p class="hm-small" data-i18n="dash.home.where_sub">Open a supplier page on one of these and the check starts by itself.</p>
+                            <div class="hm-chips">
+                                <span>Alibaba</span><span>Made-in-China</span><span>Global Sources</span><span>TradeWheel</span><span>ExportHub</span><span>B2Brazil</span><span>ThomasNet</span><span>B2BMap</span><span>Kompass</span><span>Wholesale Central</span>
+                            </div>
+                            <p class="hm-small hm-ink"><span data-i18n="dash.home.where_other">Any other website: press</span> <b data-i18n="dash.home.where_button">Check this website</b> <span data-i18n="dash.home.where_other_end">in the extension.</span></p>
+                        </section>
+                    </div>
+
+                    <div id="hm-cols" class="hm-cols"></div>
+                </div>
+            </main>
+
+            <!-- CHECKS PANEL (was History; ids kept for the scripts and tests) -->
             <main
                 id="panel-history"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.history.page_title">History</h1>
-                    <p id="history-desc" class="text-[13px] text-muted mt-1" data-i18n="dash.history.page_desc">Every listing you checked with the Safely extension.</p>
-                    <div class="grid grid-cols-3 gap-3 mt-5 mb-7">
-                        <div class="bg-surface border border-line rounded-2xl px-4 py-3.5">
-                            <span id="stat-checked-num" class="block font-display text-[26px] leading-tight">0</span>
-                            <span id="stat-checked-label" class="text-[12px] text-muted" data-i18n="dash.stat.checked">listings checked</span>
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.history.page_title">Checks</h1>
+                            <p id="history-desc" class="ck-sub" data-i18n="dash.history.page_desc">Every seller you checked with the Safely extension.</p>
                         </div>
-                        <div class="stat-hot bg-surface border border-line rounded-2xl px-4 py-3.5">
-                            <span id="stat-high-num" class="block font-display text-[26px] leading-tight">0</span>
-                            <span class="text-[12px] text-muted" data-i18n="dash.stat.high">high risk</span>
+                        <!-- Team only: My scans / All team scans / one person (team_history.ts) -->
+                        <div id="history-who" class="hidden relative"></div>
+                    </div>
+
+                    <div class="ck-stats">
+                        <div class="ck-stat">
+                            <span id="stat-checked-num" class="ck-num">0</span>
+                            <span id="stat-checked-label" data-i18n="dash.stat.checked">listings checked</span>
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl px-4 py-3.5">
-                            <span id="stat-reported-num" class="block font-display text-[26px] leading-tight">0</span>
-                            <span id="stat-reported-label" class="text-[12px] text-muted" data-i18n="dash.stat.reported">reported by you</span>
+                        <div class="ck-stat is-low">
+                            <span id="stat-low-num" class="ck-num">0</span>
+                            <span data-i18n="dash.stat.low">low risk</span>
+                        </div>
+                        <div class="ck-stat is-caution">
+                            <span id="stat-caution-num" class="ck-num">0</span>
+                            <span data-i18n="dash.stat.caution">caution</span>
+                        </div>
+                        <div class="ck-stat is-high">
+                            <span id="stat-high-num" class="ck-num">0</span>
+                            <span data-i18n="dash.stat.high">high risk</span>
+                        </div>
+                        <div class="ck-stat">
+                            <span id="stat-reported-num" class="ck-num">0</span>
+                            <span id="stat-reported-label" data-i18n="dash.stat.reported">reported by you</span>
                         </div>
                     </div>
 
-                    <div
-                        class="flex justify-between items-center mb-4 gap-3 flex-wrap"
-                    >
-                        <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                            <h2
-                                class="text-[15px] font-bold tracking-tight"
-                                data-i18n="dash.history.title"
-                            >
-                                Analysis History
-                            </h2>
-                            <!-- Team only: My scans / All team scans / one person (team_history.ts) -->
-                            <div id="history-who" class="hidden relative"></div>
-                        </div>
-                        <div class="flex gap-2 flex-nowrap items-center">
-                            <div class="relative">
-                                <svg
-                                    width="13"
-                                    height="13"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    class="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-                                >
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path d="M21 21l-4-4" />
-                                </svg>
-                                <input
-                                    id="search-box"
-                                    type="text"
-                                    placeholder="Search"
-                                    data-i18n="dash.history.search"
-                                    data-i18n-attr="placeholder"
-                                    class="pl-8 pr-3 py-2 bg-surface border border-line rounded-lg text-[12px] font-medium w-32 sm:w-52 outline-none focus:border-brand transition"
-                                />
-                            </div>
-                            <div
-                                class="flex gap-0.5 bg-surface border border-line rounded-lg p-1"
-                            >
-                                <label
-                                    for="risk-all"
-                                    class="px-2.5 py-1 rounded-md text-[11px] font-bold text-muted cursor-pointer transition"
-                                    data-i18n="dash.filter.all"
-                                    >All</label
-                                >
-                                <label
-                                    for="risk-low"
-                                    class="px-2.5 py-1 rounded-md text-[11px] font-bold text-muted cursor-pointer transition"
-                                    data-i18n="dash.filter.low"
-                                    >Low</label
-                                >
-                                <label
-                                    for="risk-caution"
-                                    class="px-2.5 py-1 rounded-md text-[11px] font-bold text-muted cursor-pointer transition"
-                                    data-i18n="dash.filter.caution"
-                                    >Caution</label
-                                >
-                                <label
-                                    for="risk-high"
-                                    class="px-2.5 py-1 rounded-md text-[11px] font-bold text-muted cursor-pointer transition"
-                                    data-i18n="dash.filter.high"
-                                    >High</label
-                                >
-                            </div>
+                    <div class="ck-tools">
+                        <label class="ck-search">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+                            <input
+                                id="search-box"
+                                type="text"
+                                placeholder="Search a seller or platform"
+                                data-i18n="dash.history.search"
+                                data-i18n-attr="placeholder"
+                            />
+                        </label>
+                        <div class="ck-filter">
+                            <label for="risk-all" data-i18n="dash.filter.all">All</label>
+                            <label for="risk-low" data-i18n="dash.filter.low">Low</label>
+                            <label for="risk-caution" data-i18n="dash.filter.caution">Caution</label>
+                            <label for="risk-high" data-i18n="dash.filter.high">High</label>
                         </div>
                     </div>
 
-                    <div
-                        class="bg-surface border border-line rounded-2xl overflow-hidden"
-                    >
-                        <table class="w-full table-fixed">
+                    <div class="ck-card">
+                        <table class="ck-table">
                             <colgroup id="history-cols">
-                                <col
-                                    class="hidden sm:table-column"
-                                    style="width: 110px"
-                                />
                                 <col />
-                                <col
-                                    class="hidden sm:table-column"
-                                    style="width: 140px"
-                                />
-                                <col style="width: 150px" />
-                                <col style="width: 100px" />
+                                <col class="hidden sm:table-column" style="width: 160px" />
+                                <col class="ck-col-risk" style="width: 130px" />
+                                <col class="hidden sm:table-column" style="width: 120px" />
+                                <col class="ck-col-rep" style="width: 100px" />
                             </colgroup>
                             <thead>
-                                <tr
-                                    class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line"
-                                >
-                                    <th class="hidden sm:table-cell px-4 py-3" data-i18n="dash.table.date">
-                                        Date
-                                    </th>
-                                    <th class="px-4 py-3" data-i18n="dash.table.listing">Listing</th>
+                                <tr>
+                                    <th data-i18n="dash.table.seller">Seller</th>
                                     <!-- Shown on "All team scans" (team_history.ts) -->
                                     <th id="th-who" class="hidden" data-i18n="dash.table.scanned_by">Scanned by</th>
-                                    <th class="hidden sm:table-cell px-4 py-3" data-i18n="dash.table.platform">Platform</th>
-                                    <th class="px-4 py-3" data-i18n="dash.table.risk">Risk</th>
-                                    <th class="px-4 py-3" data-i18n="dash.table.reported">Reported</th>
+                                    <th class="hidden sm:table-cell" data-i18n="dash.table.platform">Platform</th>
+                                    <th data-i18n="dash.table.risk">Risk</th>
+                                    <th class="hidden sm:table-cell" data-i18n="dash.table.checked">Checked</th>
+                                    <th class="ck-right" data-i18n="dash.table.reported">Reported</th>
                                 </tr>
                             </thead>
                             <tbody
@@ -558,35 +593,55 @@
                 </div>
             </main>
 
-            <!-- REPORTS PANEL -->
+            <!-- SCAM REPORTS PANEL (rows: backend templates/report_rows.html) -->
             <main
                 id="panel-reports"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h2 class="text-[22px] font-bold tracking-tight mb-5" data-i18n="dash.reports.title">
-                        Fraud Reports
-                    </h2>
-                    <div
-                        class="bg-surface border border-line rounded-2xl overflow-hidden"
-                    >
-                        <table class="w-full">
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.reports.title">Scam reports</h1>
+                            <p class="ck-sub" data-i18n="dash.reports.desc">Every seller you reported. Each report raises the seller's risk score for everyone who checks them.</p>
+                        </div>
+                    </div>
+
+                    <div class="ck-stats rp-stats">
+                        <div class="ck-stat is-high">
+                            <span id="rep-n-all" class="ck-num">0</span>
+                            <span data-i18n="dash.reports.stat_all">reports filed</span>
+                        </div>
+                        <div class="ck-stat">
+                            <span id="rep-n-marketplace" class="ck-num">0</span>
+                            <span data-i18n="dash.reports.stat_marketplace">marketplace sellers</span>
+                        </div>
+                        <div class="ck-stat">
+                            <span id="rep-n-website" class="ck-num">0</span>
+                            <span data-i18n="dash.reports.stat_website">websites</span>
+                        </div>
+                        <div class="ck-stat">
+                            <span id="rep-n-vendor" class="ck-num">0</span>
+                            <span data-i18n="dash.reports.stat_vendor">vendors and merchants</span>
+                        </div>
+                    </div>
+
+                    <div class="ck-card">
+                        <table class="ck-table rp-table">
+                            <colgroup>
+                                <col />
+                                <col class="rp-col-reason" style="width: 30%" />
+                                <col class="hidden sm:table-column" style="width: 140px" />
+                                <col class="hidden sm:table-column" style="width: 120px" />
+                                <col class="hidden sm:table-column" style="width: 180px" />
+                            </colgroup>
                             <thead>
-                                <tr
-                                    class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line"
-                                >
-                                    <th class="hidden sm:table-cell px-4 py-3" data-i18n="dash.table.date">
-                                        Date
-                                    </th>
-                                    <th class="px-4 py-3" data-i18n="dash.reports.reason">Reason</th>
-                                    <th class="hidden sm:table-cell px-4 py-3" data-i18n="dash.reports.platform">
-                                        Platform
-                                    </th>
-                                    <th class="px-4 py-3" data-i18n="dash.reports.seller">Seller</th>
+                                <tr>
+                                    <th data-i18n="dash.reports.seller">Seller</th>
+                                    <th data-i18n="dash.reports.reason">Reason</th>
+                                    <th class="hidden sm:table-cell" data-i18n="dash.reports.platform">Platform</th>
+                                    <th class="hidden sm:table-cell" data-i18n="dash.reports.reported_on">Reported on</th>
                                     <!-- The page outside Safely: the listing, the shop or the vendor's website -->
-                                    <th class="hidden sm:table-cell px-4 py-3" data-i18n="dash.reports.original">
-                                        Original page
-                                    </th>
+                                    <th class="hidden sm:table-cell ck-right" data-i18n="dash.reports.original">Original page</th>
                                 </tr>
                             </thead>
                             <tbody
@@ -606,10 +661,14 @@
                 id="panel-watch"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.watch.title">Watched suppliers</h1>
-                    <p id="watch-desc" class="text-[13px] text-muted mt-1"></p>
-                    <div id="watch-body" class="mt-5">
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.watch.title">Watched suppliers</h1>
+                            <p id="watch-desc" class="ck-sub"></p>
+                        </div>
+                    </div>
+                    <div id="watch-body" class="vd-body">
                         <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>
@@ -620,10 +679,14 @@
                 id="panel-watch-merchants"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.nav.watch_merchants">Watched merchants</h1>
-                    <p id="watch-merchants-desc" class="text-[13px] text-muted mt-1"></p>
-                    <div id="watch-merchants-body" class="mt-5">
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.nav.watch_merchants_long">Watched merchants</h1>
+                            <p id="watch-merchants-desc" class="ck-sub"></p>
+                        </div>
+                    </div>
+                    <div id="watch-merchants-body" class="vd-body">
                         <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>
@@ -634,10 +697,14 @@
                 id="panel-vendors"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.vendors.title">Vendors</h1>
-                    <p class="text-[13px] text-muted mt-1" data-i18n="dash.vendors.desc">Send new vendors a short form. Safely checks their answers, and only your team sees the result.</p>
-                    <div id="vendors-body" class="mt-5">
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.vendors.title">Vendors</h1>
+                            <p class="ck-sub" data-i18n="dash.vendors.desc">Send new vendors a short form. Safely checks their answers, and only your team sees the result.</p>
+                        </div>
+                    </div>
+                    <div id="vendors-body" class="vd-body">
                         <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>
@@ -648,12 +715,16 @@
                 id="panel-merchants"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-5xl mx-auto">
-                    <h1 class="text-[22px] font-bold tracking-tight" data-i18n="dash.merchants.title">Merchants</h1>
-                    <p class="text-[13px] text-muted mt-1" data-i18n="dash.merchants.desc">Send new merchants a short form. Safely checks the business, the owner and their documents.</p>
+                <div class="ck">
+                    <div class="ck-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.merchants.title">Merchants</h1>
+                            <p class="ck-sub" data-i18n="dash.merchants.desc">Send new merchants a short form. Safely checks the business, the owner and their documents.</p>
+                        </div>
+                    </div>
                     <!-- Filled by vendors.ts, the same code as the Vendors page
                          (onboarding checks with kind "merchant"). -->
-                    <div id="merchants-body" class="mt-5">
+                    <div id="merchants-body" class="vd-body">
                         <div class="text-center text-muted text-sm py-16" data-i18n="dash.common.loading">Loading...</div>
                     </div>
                 </div>
@@ -664,10 +735,13 @@
                 id="panel-settings"
                 class="flex-1 overflow-y-auto p-5 md:p-9 pt-20 md:pt-9"
             >
-                <div class="w-full max-w-2xl mx-auto">
-                    <h2 class="text-[22px] font-bold tracking-tight mb-5" data-i18n="dash.settings.title">
-                        Account Settings
-                    </h2>
+                <div class="st">
+                    <div class="ck-head st-head">
+                        <div>
+                            <h1 class="ck-title" data-i18n="dash.settings.title">Settings</h1>
+                            <p class="ck-sub" data-i18n="dash.settings.page_desc">Your account, what you check, your plan and your review.</p>
+                        </div>
+                    </div>
 
                     <div
                         id="settings-loading"
@@ -678,12 +752,12 @@
                     </div>
 
                     <div id="settings-body" class="hidden">
-                        <div class="flex items-center justify-between mb-2">
-                            <div class="text-[13px] font-bold text-ink" data-i18n="dash.settings.account">Account</div>
+                        <div class="st-title-row">
+                            <div class="st-h2" data-i18n="dash.settings.account">Account</div>
                             <button
                                 id="profile-edit-btn"
                                 type="button"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface2 border border-line text-brand text-[12px] font-bold hover:bg-surface3 hover:border-brand/40 transition"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface2 border border-line text-brand text-[12px] font-bold hover:bg-surface3 hover:border-brand/40 transition"
                             >
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M17 3a2.85 2.83 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
@@ -694,7 +768,7 @@
                                 <button
                                     id="profile-cancel-btn"
                                     type="button"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition"
                                     data-i18n="dash.common.cancel"
                                 >
                                     Cancel
@@ -702,7 +776,7 @@
                                 <button
                                     id="profile-save-btn"
                                     type="button"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition"
                                 >
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M20 6L9 17l-5-5" />
@@ -712,17 +786,17 @@
                             </div>
                         </div>
 
-                        <div class="bg-surface border border-line rounded-2xl p-5">
-                            <div class="flex items-center gap-4 pb-5 border-b border-line">
+                        <div class="st-card p-5">
+                            <div class="flex flex-wrap items-center gap-5 pb-6 border-b border-line">
                                 <div class="relative flex-shrink-0">
                                     <img
                                         id="settings-avatar-img"
                                         src=""
-                                        class="hidden w-16 h-16 rounded-full object-cover border border-line"
+                                        class="hidden w-24 h-24 rounded-full object-cover border border-line"
                                     />
                                     <div
                                         id="settings-avatar-placeholder"
-                                        class="w-16 h-16 rounded-full bg-surface2 border border-line flex items-center justify-center"
+                                        class="st-ph w-24 h-24 rounded-full flex items-center justify-center"
                                     >
                                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-muted">
                                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -742,6 +816,10 @@
                                             <circle cx="12" cy="13" r="3.2" />
                                         </svg>
                                     </label>
+                                    <!-- Change photo, any time (the review uses this photo too) -->
+                                    <label for="settings-avatar-input" class="st-cam" title="Change photo" data-i18n="dash.settings.change_photo" data-i18n-attr="title">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h1.2a2 2 0 0 0 1.66-.89l.28-.42A2 2 0 0 1 10.8 4h2.4a2 2 0 0 1 1.66.89l.28.42A2 2 0 0 0 16.8 6H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z" /><circle cx="12" cy="13" r="3.2" /></svg>
+                                    </label>
                                     <input
                                         type="file"
                                         id="settings-avatar-input"
@@ -750,16 +828,20 @@
                                     />
                                 </div>
                                 <div class="flex-1 min-w-0">
-                                    <div id="settings-name" class="text-[16px] font-bold truncate"></div>
+                                    <div id="settings-name" class="st-name truncate"></div>
                                     <input
                                         id="settings-name-input"
                                         type="text"
                                         maxlength="100"
-                                        class="hidden w-full mt-0.5 px-3 py-2 bg-surface2 border border-line rounded-lg text-[15px] font-bold outline-none focus:border-brand"
+                                        class="hidden w-full mt-0.5 px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[15px] font-bold outline-none focus:border-brand"
                                         placeholder="Your name"
                                         data-i18n="dash.settings.your_name"
                                         data-i18n-attr="placeholder"
                                     />
+                                    <span class="st-pill">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z" /></svg>
+                                        <span data-i18n="dash.settings.photo_review">This photo is shown with your review</span>
+                                    </span>
                                     <div id="settings-avatar-error" class="hidden text-coral text-[11px] mt-1.5"></div>
                                     <div id="settings-name-error" class="hidden text-coral text-[11px] mt-1.5"></div>
                                 </div>
@@ -779,16 +861,16 @@
 
                         <!-- What the account checks: the menu follows it
                              (settings.ts). -->
-                        <div class="text-[13px] font-bold text-ink mb-1 mt-7" data-i18n="dash.settings.checks_title">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.checks_title">
                             What do you check?
                         </div>
-                        <p class="text-[12px] text-muted mb-2.5" data-i18n="dash.settings.checks_desc">
+                        <p class="st-desc" data-i18n="dash.settings.checks_desc">
                             The menu shows the tools for your choice. You can change it any time.
                         </p>
-                        <div id="checks-for-options" class="grid gap-2.5 sm:grid-cols-2">
+                        <div id="checks-for-options" class="grid gap-3.5 sm:grid-cols-2">
                             <button
                                 type="button"
-                                class="checks-option flex items-start gap-3 text-left p-4 rounded-2xl border border-line bg-surface hover:border-brand/50 transition"
+                                class="checks-option st-choice"
                                 data-choice="suppliers"
                                 aria-pressed="false"
                             >
@@ -800,7 +882,7 @@
                             </button>
                             <button
                                 type="button"
-                                class="checks-option flex items-start gap-3 text-left p-4 rounded-2xl border border-line bg-surface hover:border-brand/50 transition"
+                                class="checks-option st-choice"
                                 data-choice="merchants"
                                 aria-pressed="false"
                             >
@@ -813,10 +895,10 @@
                         </div>
                         <div id="checks-for-note" class="hidden mt-2 text-[12px] text-muted"></div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.connected_accounts">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.connected_accounts">
                             Connected Accounts
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl p-4">
+                        <div class="st-card p-4">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3">
                                     <span class="w-8 h-8 rounded-lg bg-surface2 border border-line flex items-center justify-center flex-shrink-0">
@@ -832,7 +914,7 @@
                                 <button
                                     id="google-connect-btn"
                                     type="button"
-                                    class="px-3.5 py-1.5 rounded-lg bg-surface2 border border-line text-[12px] font-bold hover:bg-surface3 transition"
+                                    class="px-3.5 py-1.5 rounded-full bg-surface2 border border-line text-[12px] font-bold hover:bg-surface3 transition"
                                 >
                                     Connect
                                 </button>
@@ -843,10 +925,10 @@
                             ></div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.plan_billing">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.plan_billing">
                             Plan &amp; Billing
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+                        <div class="st-card overflow-hidden">
                             <button
                                 type="button"
                                 id="plan-billing-toggle"
@@ -876,14 +958,14 @@
                                         <div class="text-[12px] font-semibold text-muted" data-i18n="dash.settings.upgrade_label">Upgrade for more scans</div>
                                         <!-- Monthly / Yearly switch (init.ts) -->
                                         <div class="flex gap-0.5 bg-surface2 border border-line rounded-lg p-0.5 flex-shrink-0">
-                                            <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-muted transition" data-interval="month" data-i18n="dash.plan.monthly">Monthly</button>
-                                            <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-muted transition" data-interval="year">
+                                            <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted transition" data-interval="month" data-i18n="dash.plan.monthly">Monthly</button>
+                                            <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted transition" data-interval="year">
                                                 <span data-i18n="dash.plan.yearly">Yearly</span>
                                                 <span class="text-mint" data-i18n="dash.plan.save_40">-40%</span>
                                             </button>
                                         </div>
                                     </div>
-                                    <button type="button" class="plan-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left hover:bg-surface2 transition" data-plan="Team">
+                                    <button type="button" class="plan-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-left hover:bg-surface2 transition" data-plan="Team">
                                         <span>
                                             <span class="block text-[13px] font-semibold" data-i18n="dash.plan.team">Team</span>
                                             <span class="plan-desc block text-[11px] text-muted" data-i18n="dash.plan.team_desc" data-i18n-month="dash.plan.team_desc" data-i18n-year="dash.plan.team_desc_yearly" data-text-month="500 scans/month · $200/month" data-text-year="500 scans/month · $1,440/year ($120/mo)">500 scans/month · $200/month</span>
@@ -892,7 +974,7 @@
                                             <path d="M20 6L9 17l-5-5" />
                                         </svg>
                                     </button>
-                                    <button type="button" class="plan-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left hover:bg-surface2 transition" data-plan="Enterprise">
+                                    <button type="button" class="plan-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-left hover:bg-surface2 transition" data-plan="Enterprise">
                                         <span>
                                             <span class="block text-[13px] font-semibold" data-i18n="dash.plan.enterprise">Enterprise</span>
                                             <span class="plan-desc block text-[11px] text-muted" data-i18n="dash.plan.enterprise_desc" data-i18n-month="dash.plan.enterprise_desc" data-i18n-year="dash.plan.enterprise_desc_yearly" data-text-month="Unlimited scans · $500/month" data-text-year="Unlimited scans · $3,600/year ($300/mo)">Unlimited scans · $500/month</span>
@@ -908,7 +990,7 @@
                                             type="button"
                                             id="plan-continue-btn"
                                             disabled
-                                            class="w-full px-3 py-2 rounded-lg bg-ink text-bg text-[12px] font-bold transition disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+                                            class="w-full px-3 py-2 rounded-full bg-ink text-bg text-[12px] font-bold transition disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
                                             data-i18n="dash.common.continue"
                                         >
                                             Continue
@@ -927,7 +1009,7 @@
                                                 <div class="text-[12.5px] font-bold" data-i18n="dash.settings.payment_method">Payment method</div>
                                                 <div class="text-[11px] text-muted leading-snug mt-0.5" data-i18n="dash.settings.manage_card_note">Kept safe by Creem. One card pays for your plan and your extra seats.</div>
                                             </div>
-                                            <button type="button" id="manage-card-btn" class="h-8 px-3 rounded-lg bg-surface border border-line text-[11.5px] font-bold inline-flex items-center gap-1 hover:bg-surface3 transition flex-shrink-0 disabled:opacity-40">
+                                            <button type="button" id="manage-card-btn" class="h-8 px-3 rounded-full bg-surface border border-line text-[11.5px] font-bold inline-flex items-center gap-1 hover:bg-surface3 transition flex-shrink-0 disabled:opacity-40">
                                                 <span data-i18n="dash.settings.manage_card">Manage card</span>
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                                     <path d="M7 17L17 7M9 7h8v8" />
@@ -938,11 +1020,11 @@
                                     <!-- A canceled plan that has not ended yet (init.ts) -->
                                     <div id="resume-subscription-area" class="hidden mt-3 pt-3 border-t border-line text-center">
                                         <p id="resume-subscription-text" class="text-[12px] text-muted mb-2.5 leading-relaxed"></p>
-                                        <button type="button" id="resume-subscription-btn" class="px-4 py-2 rounded-lg bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition disabled:opacity-40" data-i18n="dash.settings.keep_plan">Keep my plan</button>
+                                        <button type="button" id="resume-subscription-btn" class="px-4 py-2 rounded-full bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition disabled:opacity-40" data-i18n="dash.settings.keep_plan">Keep my plan</button>
                                     </div>
                                     <!-- Only shown while on a paid plan (init.ts) -->
                                     <div id="cancel-subscription-area" class="hidden mt-3 pt-3 border-t border-line">
-                                        <button type="button" id="cancel-subscription-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-coral text-[11px] font-semibold hover:bg-coral/10 transition">
+                                        <button type="button" id="cancel-subscription-btn" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-coral text-[11px] font-semibold hover:bg-coral/10 transition">
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                                 <circle cx="12" cy="12" r="9" />
                                                 <path d="M9 9l6 6M15 9l-6 6" />
@@ -955,10 +1037,10 @@
                                                     Are you sure? You won't be charged again. Your plan (and your team's) stays active until the end of the period you paid for, then your account moves to the Free plan (5 scans a month).
                                                 </p>
                                                 <div class="flex items-center justify-center gap-2">
-                                                    <button type="button" id="cancel-sub-confirm-yes" class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition" data-i18n="dash.settings.yes_cancel">
+                                                    <button type="button" id="cancel-sub-confirm-yes" class="px-3.5 py-2 rounded-full bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition" data-i18n="dash.settings.yes_cancel">
                                                         Yes, cancel
                                                     </button>
-                                                    <button type="button" id="cancel-sub-confirm-no" class="px-3.5 py-2 rounded-lg bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition" data-i18n="dash.settings.keep_subscription">
+                                                    <button type="button" id="cancel-sub-confirm-no" class="px-3.5 py-2 rounded-full bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition" data-i18n="dash.settings.keep_subscription">
                                                         Keep subscription
                                                     </button>
                                                 </div>
@@ -969,33 +1051,33 @@
                             </div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.team.title">
+                        <div class="st-h2 st-gap" data-i18n="dash.team.title">
                             Team
                         </div>
                         <!-- Who can use this plan: invite people, extra seats (team.ts) -->
-                        <div id="team-card" class="bg-surface border border-line rounded-2xl p-4">
+                        <div id="team-card" class="st-card p-4">
                             <div id="team-body" class="text-[12px] text-muted"><span data-i18n="dash.common.loading">Loading...</span></div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.appearance">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.appearance">
                             Appearance
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl p-4 flex items-center justify-between gap-4">
+                        <div class="st-card p-4 flex items-center justify-between gap-4">
                             <div>
                                 <div class="text-[13px] font-semibold" data-i18n="dash.settings.theme">Theme</div>
                                 <div class="text-[12px] text-muted mt-0.5" data-i18n="dash.settings.theme_desc">Light is the default. Your choice is saved on this browser.</div>
                             </div>
                             <div class="flex gap-0.5 bg-surface2 rounded-lg p-0.5 flex-shrink-0" role="group" aria-label="Theme">
-                                <button type="button" class="theme-btn px-3 py-1.5 rounded-md text-[12px] font-semibold text-muted transition" data-theme-choice="light" data-i18n="dash.settings.light">Light</button>
-                                <button type="button" class="theme-btn px-3 py-1.5 rounded-md text-[12px] font-semibold text-muted transition" data-theme-choice="dark" data-i18n="dash.settings.dark">Dark</button>
+                                <button type="button" class="theme-btn px-3 py-1.5 rounded-full text-[12px] font-semibold text-muted transition" data-theme-choice="light" data-i18n="dash.settings.light">Light</button>
+                                <button type="button" class="theme-btn px-3 py-1.5 rounded-full text-[12px] font-semibold text-muted transition" data-theme-choice="dark" data-i18n="dash.settings.dark">Dark</button>
                             </div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.review.section">
+                        <div class="st-h2 st-gap" data-i18n="dash.review.section">
                             Your review
                         </div>
                         <!-- Review form (reviews.ts). Goes live on safely.sh after you approve it (scripts/reviews.sh). -->
-                        <div id="review-card" class="bg-surface border border-line rounded-2xl p-5">
+                        <div id="review-card" class="st-card p-5">
                             <div class="flex items-start justify-between gap-3 mb-5">
                                 <div>
                                     <div class="text-[14px] font-bold" data-i18n="dash.review.title">Share your experience</div>
@@ -1004,30 +1086,6 @@
                                     </div>
                                 </div>
                                 <span id="review-status" class="hidden"></span>
-                            </div>
-
-                            <div class="flex items-center gap-4 mb-5">
-                                <div class="relative w-16 h-16 flex-shrink-0">
-                                    <img id="review-photo-preview" alt="" class="hidden w-16 h-16 rounded-full object-cover border border-line" />
-                                    <div id="review-photo-placeholder" class="w-16 h-16 rounded-full bg-surface2 border border-dashed border-line flex items-center justify-center text-muted">
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M4 8a2 2 0 0 1 2-2h1.2a2 2 0 0 0 1.66-.89l.28-.42A2 2 0 0 1 10.8 4h2.4a2 2 0 0 1 1.66.89l.28.42A2 2 0 0 0 16.8 6H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8z" />
-                                            <circle cx="12" cy="13" r="3.2" />
-                                        </svg>
-                                    </div>
-                                </div>
-                                <div class="min-w-0">
-                                    <label
-                                        for="review-photo-input"
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface2 border border-line text-[12px] font-bold hover:bg-surface3 transition cursor-pointer"
-                                        data-i18n="dash.review.choose_photo"
-                                        >Choose photo</label
-                                    >
-                                    <input type="file" id="review-photo-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
-                                    <div class="text-[11px] text-muted mt-1.5" data-i18n="dash.review.photo_hint">
-                                        Required. A clear photo of you (JPG, PNG or WebP).
-                                    </div>
-                                </div>
                             </div>
 
                             <div class="text-[12px] font-semibold text-muted mb-1.5" data-i18n="dash.review.rating">Your rating</div>
@@ -1046,7 +1104,7 @@
                                         id="review-name"
                                         type="text"
                                         maxlength="60"
-                                        class="w-full px-3 py-2 bg-surface2 border border-line rounded-lg text-[13px] outline-none focus:border-brand"
+                                        class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] outline-none focus:border-brand"
                                     />
                                 </div>
                                 <div>
@@ -1056,7 +1114,7 @@
                                         type="text"
                                         maxlength="80"
                                         placeholder="e.g. Buyer · São Paulo"
-                                        class="w-full px-3 py-2 bg-surface2 border border-line rounded-lg text-[13px] outline-none focus:border-brand"
+                                        class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] outline-none focus:border-brand"
                                         data-i18n="dash.review.role_placeholder"
                                         data-i18n-attr="placeholder"
                                     />
@@ -1072,7 +1130,7 @@
                                 rows="4"
                                 maxlength="600"
                                 placeholder="How did Safely help you check a supplier?"
-                                class="w-full px-3 py-2 bg-surface2 border border-line rounded-lg text-[13px] leading-relaxed outline-none focus:border-brand resize-y mb-4"
+                                class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] leading-relaxed outline-none focus:border-brand resize-y mb-4"
                                 data-i18n="dash.review.body_placeholder"
                                 data-i18n-attr="placeholder"
                             ></textarea>
@@ -1088,17 +1146,17 @@
                             <button
                                 id="review-submit"
                                 type="button"
-                                class="w-full sm:w-auto px-4 py-2 rounded-lg bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                class="w-full sm:w-auto px-4 py-2 rounded-full bg-ink text-bg text-[12px] font-bold hover:opacity-90 transition disabled:opacity-40 disabled:cursor-not-allowed"
                                 data-i18n="dash.review.submit"
                             >
                                 Submit review
                             </button>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.account_history">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.account_history">
                             Account history
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl p-4 divide-y divide-line">
+                        <div class="st-card p-4 divide-y divide-line">
                             <div class="flex justify-between py-2.5 text-[13px]">
                                 <span class="text-muted" data-i18n="dash.settings.member_since">Member since</span>
                                 <span id="settings-created" class="font-semibold num"></span>
@@ -1109,10 +1167,10 @@
                             </div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-ink mb-2.5 mt-7" data-i18n="dash.settings.about_safely">
+                        <div class="st-h2 st-gap" data-i18n="dash.settings.about_safely">
                             About Safely
                         </div>
-                        <div class="bg-surface border border-line rounded-2xl p-4 divide-y divide-line">
+                        <div class="st-card p-4 divide-y divide-line">
                             <div class="flex justify-between py-2.5 text-[13px]">
                                 <span class="text-muted" data-i18n="dash.settings.terms_privacy">Terms &amp; Privacy</span>
                                 <button id="terms-privacy-btn" type="button" class="font-semibold text-brand hover:underline" data-i18n="dash.common.view">View</button>
@@ -1123,10 +1181,10 @@
                             </div>
                         </div>
 
-                        <div class="text-[13px] font-bold text-coral mb-2.5 mt-7" data-i18n="dash.settings.danger_zone">
+                        <div class="st-h2 st-gap st-danger-title" data-i18n="dash.settings.danger_zone">
                             Danger Zone
                         </div>
-                        <div class="bg-coral/5 border border-coral/25 rounded-2xl p-4">
+                        <div class="st-card st-danger p-4">
                             <div class="flex items-center justify-between gap-4">
                                 <div>
                                     <div class="text-[13px] font-bold" data-i18n="dash.settings.delete_account">Delete account</div>
@@ -1137,7 +1195,7 @@
                                 <button
                                     id="delete-account-btn"
                                     type="button"
-                                    class="flex-shrink-0 px-3.5 py-2 rounded-lg bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition"
+                                    class="flex-shrink-0 px-3.5 py-2 rounded-full bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition"
                                     data-i18n="dash.settings.delete_account_btn"
                                 >
                                     Delete Account
@@ -1155,7 +1213,7 @@
                                     id="delete-confirm-input"
                                     autocomplete="off"
                                     placeholder="Type your email to confirm"
-                                    class="w-full px-3 py-2 bg-surface2 border border-line rounded-lg text-[13px] outline-none focus:border-coral mb-3"
+                                    class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] outline-none focus:border-coral mb-3"
                                     data-i18n="dash.settings.delete_input_placeholder"
                                     data-i18n-attr="placeholder"
                                 />
@@ -1165,7 +1223,7 @@
                                         id="delete-confirm-btn"
                                         type="button"
                                         disabled
-                                        class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                        class="px-3.5 py-2 rounded-full bg-coral text-white text-[12px] font-bold hover:bg-coral/90 transition disabled:opacity-40 disabled:cursor-not-allowed"
                                         data-i18n="dash.settings.delete_confirm_btn"
                                     >
                                         Permanently delete my account
@@ -1173,7 +1231,7 @@
                                     <button
                                         id="delete-cancel-btn"
                                         type="button"
-                                        class="px-3.5 py-2 rounded-lg bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition"
+                                        class="px-3.5 py-2 rounded-full bg-surface2 border border-line text-muted text-[12px] font-semibold hover:bg-surface3 hover:text-ink transition"
                                         data-i18n="dash.common.cancel"
                                     >
                                         Cancel
@@ -1191,12 +1249,12 @@
                 class="detail-overlay hidden fixed inset-y-0 left-0 md:left-60 right-0 bg-bg z-40 overflow-y-auto"
             >
                 <div
-                    class="w-full max-w-5xl mx-auto px-5 md:px-9 py-6 md:py-9 pt-20 md:pt-9"
+                    class="w-full max-w-[1180px] mx-auto px-5 md:px-9 py-6 md:py-9 pt-20 md:pt-9"
                 >
-                    <div class="flex items-center gap-3 mb-6">
+                    <div class="rs-top">
                         <button
                             id="detail-close"
-                            class="flex items-center gap-1.5 text-muted text-[13px] font-semibold hover:text-ink cursor-pointer transition flex-shrink-0"
+                            class="rs-back flex-shrink-0"
                         >
                             <svg
                                 width="14"
@@ -1214,7 +1272,7 @@
                         </button>
                         <div
                             id="detail-title"
-                            class="text-[18px] font-bold tracking-tight truncate flex-1"
+                            class="rs-title truncate flex-1"
                         ></div>
                         <!-- The original listing, in a new tab (detail_view.ts sets
                              the address and "Open on Alibaba"). Hidden when the
@@ -1304,8 +1362,8 @@
                                 <div id="detail-findings"></div>
                             </div>
                             <div>
-                                <div class="text-[13px] font-bold mb-2.5" data-i18n="dash.detail.supplier">Supplier</div>
-                                <div class="bg-surface border border-line rounded-2xl p-5">
+                                <div class="d-heading rs-first" data-i18n="dash.detail.supplier">Supplier</div>
+                                <div class="st-card p-5">
                                     <div id="detail-seller-name" class="text-[16px] font-bold leading-snug"></div>
                                     <div id="detail-seller-location" class="text-[13px] text-muted mt-0.5"></div>
                                     <div id="detail-facts" class="grid grid-cols-2 gap-x-3 gap-y-3.5 mt-4 pt-4 border-t border-line"></div>
@@ -1381,5 +1439,8 @@
         <script src="/dashboard/js/vendors.js"></script>
         <script src="/dashboard/js/reviews.js"></script>
         <script src="/dashboard/js/init.js"></script>
+        <script src="/dashboard/js/nav_fold.js"></script>
+        <script src="/dashboard/js/home.js"></script>
+        <script src="/dashboard/js/nice_select.js"></script>
     </body>
 </html>

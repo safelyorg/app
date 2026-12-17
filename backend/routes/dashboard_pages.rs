@@ -2,8 +2,9 @@
 //! which opens the page in the address (dashboard/ts/shared.ts), so a
 //! refresh stays on the page and a link opens it:
 //!
-//! - /dashboard/                          History
-//! - /reports                             My Reports
+//! - /dashboard/                          Home
+//! - /checks                              Checks (every check)
+//! - /reports                             Scam reports
 //! - /settings                            Settings
 //! - /watch                               Watched suppliers
 //! - /vendors                             Vendor checks
@@ -42,6 +43,8 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
             get(|| async { Redirect::permanent("/dashboard/") }),
         )
         .route_service("/dashboard/", ServeFile::new(DASHBOARD_PAGE))
+        // Checks (the list of every check; Home is /dashboard/).
+        .route_service("/checks", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/reports", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/settings", ServeFile::new(DASHBOARD_PAGE))
         .route_service("/watch", ServeFile::new(DASHBOARD_PAGE))
@@ -50,6 +53,7 @@ pub fn dashboard_pages_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route_service("/watched-merchants", ServeFile::new(DASHBOARD_PAGE))
         // With a "/" at the end, the page's files would be looked for
         // under /settings/, so those go to the address without it.
+        .route("/checks/", get(|| async { Redirect::permanent("/checks") }))
         .route(
             "/reports/",
             get(|| async { Redirect::permanent("/reports") }),

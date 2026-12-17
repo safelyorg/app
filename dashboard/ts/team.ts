@@ -143,7 +143,8 @@ function renderOwnerView(box: HTMLElement, data: any): void {
           .replace("{used}", String(used))
           .replace("{limit}", String(limit));
   head.append(teamEl("div", "text-[13px] font-bold", seatsText));
-  head.append(teamEl("span", "text-[11px] text-muted", planName(data.plan)));
+  // The plan, as a small pill a little in from the edge (dashboard.css).
+  head.append(teamEl("span", "team-plan-pill", planName(data.plan)));
   box.append(head);
 
   if (!canInvite) {

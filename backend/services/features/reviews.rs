@@ -13,6 +13,11 @@ pub const MAX_BODY_CHARS: usize = 600;
 pub const MAX_PHOTO_BYTES: usize = 1_000_000;
 /// How many approved reviews the website shows.
 pub const MAX_PUBLIC_REVIEWS: i64 = 30;
+/// The review's photo is the account photo (users.avatar_data), copied
+/// onto the review when it is sent and again when the account photo
+/// changes. Uploading a separate review photo is switched off; set this
+/// to true to allow it again (POST /api/v1/reviews/mine/photo).
+pub const REVIEW_OWN_PHOTO_UPLOAD: bool = false;
 
 /// Trims the review and checks every field. The error text is shown
 /// to the user as it is.
@@ -90,21 +95,42 @@ pub fn detect_image_type(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-/// Saves the user's review. Writing again replaces the old one and sends
-/// it back to "pending", so every change is approved before it shows.
+/// The account photo (users.avatar_data) with its image type read from
+/// the file's bytes. None when the account has no photo, or the saved
+/// bytes are not a JPEG, PNG or WebP image.
+pub async fn find_account_photo(
+    pool: &Pool<Postgres>,
+    user_id: Uuid,
+) -> Result<Option<(Vec<u8>, &'static str)>, Error> {
+    let data: Option<Vec<u8>> =
+        query_scalar("SELECT avatar_data FROM users WHERE id = $1 AND avatar_data IS NOT NULL")
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(data.and_then(|bytes| detect_image_type(&bytes).map(|kind| (bytes, kind))))
+}
+
+/// Saves the user's review with their account photo. Writing again
+/// replaces the old one and sends it back to "pending", so every change
+/// is approved before it shows.
 pub async fn save_review(
     pool: &Pool<Postgres>,
     user_id: Uuid,
     review: &CleanReview,
+    photo: &[u8],
+    photo_content_type: &str,
 ) -> Result<MyReview, Error> {
     query_as::<_, MyReview>(
-        "INSERT INTO reviews (user_id, display_name, role, rating, body, consent_at)
-         VALUES ($1, $2, $3, $4, $5, NOW())
+        "INSERT INTO reviews (user_id, display_name, role, rating, body, consent_at,
+                              photo_data, photo_content_type)
+         VALUES ($1, $2, $3, $4, $5, NOW(), $6, $7)
          ON CONFLICT (user_id) DO UPDATE SET
              display_name = EXCLUDED.display_name,
              role = EXCLUDED.role,
              rating = EXCLUDED.rating,
              body = EXCLUDED.body,
+             photo_data = EXCLUDED.photo_data,
+             photo_content_type = EXCLUDED.photo_content_type,
              consent_at = NOW(),
              status = 'pending',
              approved_at = NULL,
@@ -117,12 +143,16 @@ pub async fn save_review(
     .bind(&review.role)
     .bind(review.rating)
     .bind(&review.body)
+    .bind(photo)
+    .bind(photo_content_type)
     .fetch_one(pool)
     .await
 }
 
 /// Saves the photo on the user's review and sends the review back to
-/// "pending". Returns false when the user has no review yet.
+/// "pending". Returns false when the user has no review yet. Used when
+/// the account photo changes (handlers/dashboard.rs upload_avatar), so
+/// the review always shows the account photo, approved again.
 pub async fn save_review_photo(
     pool: &Pool<Postgres>,
     user_id: Uuid,

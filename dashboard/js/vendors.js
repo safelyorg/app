@@ -246,16 +246,17 @@ function vendorFieldName(field) {
     return found ? vt(found[1], found[2]) : field;
 }
 function vPill(cls, text) {
-    return ('<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap ' +
+    return ('<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-bold whitespace-nowrap ' +
         cls +
         '">' +
         vEsc(text) +
         "</span>");
 }
+// Colours from dashboard.css (the same as Home and Checks, light and dark).
 const V_GREY = "bg-surface2 text-muted";
-const V_GOOD = "bg-mint/10 text-mint";
-const V_BAD = "bg-coral/10 text-coral";
-const V_WARN = "bg-[#fef3c7] text-[#92400e]";
+const V_GOOD = "v-good";
+const V_BAD = "v-bad";
+const V_WARN = "v-warn";
 function vendorStatusPill(status) {
     switch (status) {
         case "invited":
@@ -267,7 +268,7 @@ function vendorStatusPill(status) {
         case "no_scans":
             return vPill(V_WARN, vt("dash.vendors.status.no_scans", "Waiting for scans"));
         case "ready":
-            return vPill("bg-ink text-bg", vt("dash.vendors.status.ready", "Ready to review"));
+            return vPill("v-ready", vt("dash.vendors.status.ready", "Ready to review"));
         case "more_info":
             return vPill(V_WARN, vt("dash.vendors.status.more_info", "Asked for changes"));
         case "approved":
@@ -292,22 +293,32 @@ function vendorRiskPill(level, score) {
         return vPill(V_WARN, t("dash.filter.caution", "Caution") + n);
     return vPill(V_GOOD, t("dash.filter.low", "Low") + n);
 }
-function vendorStat(big, label, hot = false) {
-    return ('<div class="' +
-        (hot ? "stat-hot " : "") +
-        'bg-surface border border-line rounded-2xl px-4 py-3.5">' +
-        '<span class="block font-display text-[24px] leading-tight">' +
+// One number card, like the Checks page. `tone`: "" (white), "peri",
+// "low" (green) or "high" (red).
+// The circle before a vendor's name: its score in the risk colour once
+// checked, else its initials.
+function vendorRing(item) {
+    if (item.risk_level && typeof item.risk_score === "number") {
+        return '<span class="ck-ring is-' + vEsc(item.risk_level) + '">' + item.risk_score + "</span>";
+    }
+    const words = (item.vendor_name || item.vendor_email || "?").trim().split(/\s+/);
+    const letters = ((words[0] || "?")[0] + (words[1] ? words[1][0] : "")).toUpperCase();
+    return '<span class="ck-ring is-none">' + vEsc(letters) + "</span>";
+}
+function vendorStat(big, label, tone = "") {
+    return ('<div class="ck-stat' +
+        (tone ? " is-" + tone : "") +
+        '"><span class="ck-num">' +
         vEsc(big) +
-        "</span>" +
-        '<span class="text-[12px] text-muted">' +
+        "</span><span>" +
         vEsc(label) +
         "</span></div>");
 }
-const V_BTN = "px-3.5 py-2 rounded-lg bg-surface2 border border-line text-[12.5px] font-bold hover:bg-surface3 transition";
-const V_BTN_DARK = "px-3.5 py-2 rounded-lg bg-ink text-bg text-[12.5px] font-bold hover:opacity-90 transition";
-const V_INPUT = "w-full h-10 px-3 rounded-lg border border-line bg-surface text-[13px] outline-none focus:border-ink";
+const V_BTN = "px-4 py-2 rounded-full bg-surface border border-line text-[13px] font-bold hover:border-ink/40 transition";
+const V_BTN_DARK = "px-4 py-2 rounded-full bg-ink text-bg text-[13px] font-bold hover:opacity-90 transition";
+const V_INPUT = "w-full h-12 px-4 rounded-[14px] border border-line bg-surface2 text-[14px] outline-none focus:border-ink/50 focus:bg-surface transition";
 function vField(id, label, value = "", placeholder = "") {
-    return ('<label class="block"><span class="block text-[12px] font-semibold text-muted mb-1.5">' +
+    return ('<label class="block"><span class="vd-label">' +
         vEsc(label) +
         '</span><input id="' +
         id +
@@ -322,26 +333,26 @@ function vField(id, label, value = "", placeholder = "") {
 // The invite box: one vendor, or a list (CSV).
 function buildInviteBox(buyer) {
     const optional = vt("dash.vendors.optional", "optional");
-    return ('<div id="vendor-invite" class="hidden bg-surface border border-line rounded-2xl p-5 mb-6">' +
-        '<div class="flex items-center justify-between gap-3 mb-4">' +
-        '<div class="text-[15px] font-bold">' +
+    return ('<div id="vendor-invite" class="hidden vd-invite">' +
+        '<div class="vd-invite-head">' +
+        '<h2 class="vd-invite-title">' +
         vEsc(vt("dash.vendors.invite_title", "Invite vendors")) +
-        "</div>" +
-        '<div class="flex gap-1 bg-surface2 rounded-lg p-1 text-[12px] font-bold">' +
-        '<button type="button" data-vendor-mode="one" class="px-3 py-1.5 rounded-md bg-surface">' +
+        "</h2>" +
+        '<div class="ck-filter vd-mode">' +
+        '<button type="button" data-vendor-mode="one" class="is-on">' +
         vEsc(vt("dash.vendors.one_vendor", "One vendor")) +
-        '</button><button type="button" data-vendor-mode="list" class="px-3 py-1.5 rounded-md text-muted">' +
+        '</button><button type="button" data-vendor-mode="list">' +
         vEsc(vt("dash.vendors.upload_list", "Upload a list")) +
         "</button></div></div>" +
-        '<div class="grid sm:grid-cols-2 gap-3">' +
+        '<div class="vd-invite-you grid sm:grid-cols-2 gap-4">' +
         vField("vi-buyer", vt("dash.vendors.your_company", "Your company name (the vendor sees it)"), buyer) +
-        '<label class="block"><span class="block text-[12px] font-semibold text-muted mb-1.5">' +
+        '<label class="block"><span class="vd-label">' +
         vEsc(vt("dash.vendors.form_language", "Form language")) +
-        '</span><select id="vi-language" class="' +
+        '</span><select id="vi-language" class="vd-select ' +
         V_INPUT +
         '"><option value="en">English</option><option value="pt">Português</option></select></label>' +
         "</div>" +
-        '<div data-vendor-panel="one" class="grid sm:grid-cols-2 gap-3 mt-3">' +
+        '<div data-vendor-panel="one" class="grid sm:grid-cols-2 gap-4 mt-5">' +
         vField("vi-name", vt("dash.vendors.vendor_company", "Vendor's company name")) +
         vField("vi-email", vt("dash.vendors.vendor_email", "Vendor's email")) +
         (vendorKind === "merchant"
@@ -349,32 +360,32 @@ function buildInviteBox(buyer) {
             : vField("vi-country", vt("dash.vendors.field.country", "Country") + " (" + optional + ")")) +
         vField("vi-phone", vt("dash.vendors.field.phone", "Phone") + " (" + optional + ")") +
         vField("vi-website", vt("dash.vendors.field.website", "Website") + " (" + optional + ")") +
-        '<p class="text-[11.5px] text-muted self-end pb-1">' +
+        '<p class="text-[12.5px] text-muted self-end pb-3 leading-snug">' +
         vEsc(vt("dash.vendors.known_hint", "What you already know is compared with the vendor's answers.")) +
         "</p></div>" +
-        '<div data-vendor-panel="list" class="hidden mt-3">' +
-        '<p class="text-[12.5px] text-muted mb-2">' +
+        '<div data-vendor-panel="list" class="hidden mt-5">' +
+        '<p class="text-[13px] text-muted mb-3">' +
         vEsc(vt("dash.vendors.csv_help", "A CSV file with the columns name, email, country, phone, website (only name and email are needed). Up to 200 vendors.")) +
-        '</p><input type="file" id="vi-file" accept=".csv,text/csv" class="text-[12.5px]" />' +
-        '<textarea id="vi-csv" rows="5" class="mt-2 w-full p-3 rounded-lg border border-line bg-surface text-[12.5px] font-mono outline-none focus:border-ink" placeholder="name,email,country\nNorthfield Metals,sales@northfield.com,United States"></textarea>' +
+        '</p><input type="file" id="vi-file" accept=".csv,text/csv" class="vd-file" />' +
+        '<textarea id="vi-csv" rows="5" class="mt-3 w-full p-4 rounded-[14px] border border-line bg-surface2 text-[13px] font-mono outline-none focus:border-ink/50 focus:bg-surface transition" placeholder="name,email,country\nNorthfield Metals,sales@northfield.com,United States"></textarea>' +
         '<p id="vi-csv-count" class="text-[12px] text-muted mt-1"></p></div>' +
-        '<label class="flex items-center gap-2 mt-4 text-[13px]"><input type="checkbox" id="vi-send" checked /> ' +
+        '<label class="vd-check"><input type="checkbox" id="vi-send" checked /> ' +
         vEsc(vt("dash.vendors.send_email", "Safely emails the link to the vendor")) +
         "</label>" +
-        '<div class="flex flex-wrap items-center gap-2 mt-4">' +
-        '<button type="button" data-vendor-send class="' +
+        '<div class="vd-invite-foot">' +
+        '<button type="button" data-vendor-send class="h-11 px-6 ' +
         V_BTN_DARK +
         '">' +
         vEsc(vt("dash.vendors.send_invite", "Send invite")) +
-        '</button><button type="button" data-vendor-close-invite class="' +
+        '</button><button type="button" data-vendor-close-invite class="h-11 px-5 ' +
         V_BTN +
         '">' +
         vEsc(t("dash.common.cancel", "Cancel")) +
         "</button>" +
-        '<span class="text-[12px] text-muted">' +
+        '<span class="text-[12.5px] text-muted">' +
         vEsc(vt("dash.vendors.scan_note", "Each vendor uses 1 scan, when they send the form.")) +
         "</span></div>" +
-        '<div id="vi-result" class="mt-4"></div></div>');
+        '<div id="vi-result" class="vd-invite-result"></div></div>');
 }
 // What the invite did: new links (Copy link), vendors already
 // invited (Open), and emails Safely did not send because the address
@@ -398,7 +409,7 @@ function buildInviteResult(invited, _vendors) {
     }
     if (limited.length) {
         html +=
-            '<div class="mt-3 rounded-xl bg-[#fef3c7] text-[#92400e] p-3 text-[12.5px]">' +
+            '<div class="mt-3 rounded-[16px] v-warn p-4 text-[13px]">' +
                 vEsc(vt("dash.vendors.email_limited", "Not emailed to {list}: this address already got the most Safely emails for today. Copy the link and send it yourself.").replace("{list}", limited.map((i) => i.email).join(", "))) +
                 "</div>";
     }
@@ -427,10 +438,10 @@ function buildInviteResult(invited, _vendors) {
 }
 // A new link and a button to copy it.
 function vendorLinkBox(name, link) {
-    return ('<div class="flex flex-wrap items-center gap-2 py-2 border-b border-line last:border-0">' +
-        '<span class="text-[12.5px] font-semibold min-w-[140px]">' +
+    return ('<div class="flex flex-wrap items-center gap-2.5 py-2.5 border-b border-line last:border-0">' +
+        '<span class="text-[13px] font-semibold min-w-[140px]">' +
         vEsc(name) +
-        '</span><code class="flex-1 min-w-0 truncate text-[11.5px] text-muted bg-surface2 px-2 py-1.5 rounded">' +
+        '</span><code class="flex-1 min-w-0 truncate text-[12px] text-muted bg-surface2 px-3 py-2 rounded-full">' +
         vEsc(link) +
         '</code><button type="button" data-vendor-copy="' +
         vEsc(link) +
@@ -446,7 +457,7 @@ function buildVendorsPage(list) {
     // Free with no vendors: the locked card. Free with vendors from a
     // paid plan: they stay listed, without inviting.
     if (!list.paid && !list.items.length) {
-        return ('<div class="rounded-2xl border border-dashed border-line p-8 text-center bg-surface">' +
+        return ('<div class="rounded-[24px] border border-dashed border-line p-8 text-center bg-surface">' +
             '<div class="text-[15px] font-bold">' +
             vEsc(vt("dash.vendors.locked_title", "Vendor checks are on the Team and Enterprise plans")) +
             "</div>" +
@@ -462,49 +473,47 @@ function buildVendorsPage(list) {
     const c = list.counts || {};
     const allTeam = vendorWho === "team";
     let html = (list.paid
-        ? '<div class="flex flex-wrap gap-2 mb-5"><button type="button" data-vendor-invite class="' +
+        ? '<div class="flex flex-wrap gap-2 mb-5"><button type="button" data-vendor-invite class="h-11 ' +
             V_BTN_DARK +
-            '">+ ' +
+            ' px-5 text-[14px]">+ ' +
             vEsc(vt("dash.vendors.invite", "Invite vendor")) +
             "</button></div>" +
             buildInviteBox(list.buyer_company || "")
-        : '<div data-vendor-free class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-surface px-4 py-3.5"><div class="text-[12.5px] text-muted max-w-xl">' +
+        : '<div data-vendor-free class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-dashed border-line bg-surface px-5 py-4"><div class="text-[13px] text-muted max-w-xl">' +
             vEsc(vt("dash.vendors.free_note", "You're on the Free plan: your vendors show their score and top 3 reasons. Inviting vendors and the full checks are on the Team and Enterprise plans.")) +
             '</div><button type="button" data-vendor-plans class="' +
             V_BTN_DARK +
             '">' +
             vEsc(t("dash.detail.see_plans", "See plans")) +
             "</button></div>") +
-        '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">' +
+        '<div class="ck-stats vd-stats">' +
         vendorStat(String(c.waiting || 0), vt("dash.vendors.stat_waiting", "waiting for the vendor")) +
-        vendorStat(String(c.to_review || 0), vt("dash.vendors.stat_review", "ready to review"), true) +
-        vendorStat(String(c.approved || 0), vt("dash.vendors.stat_approved", "approved")) +
-        vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk")) +
+        vendorStat(String(c.to_review || 0), vt("dash.vendors.stat_review", "ready to review"), "peri") +
+        vendorStat(String(c.approved || 0), vt("dash.vendors.stat_approved", "approved"), "low") +
+        vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk"), "high") +
         "</div>";
     // The same bar as History: the title, whose vendors, search, risk.
     const pill = (risk, label) => '<button type="button" data-vendor-risk="' +
         risk +
-        '" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition ' +
-        (vendorRisk === risk
-            ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgb(var(--c-line))]"
-            : "text-muted") +
-        '">' +
+        '"' +
+        (vendorRisk === risk ? ' class="is-on"' : "") +
+        ">" +
         vEsc(label) +
         "</button>";
     html +=
-        '<div class="flex justify-between items-center mb-4 gap-3 flex-wrap">' +
-            '<div class="flex items-center gap-2.5 w-full sm:w-auto"><h2 class="text-[15px] font-bold tracking-tight">' +
+        '<div class="ck-tools vd-tools">' +
+            '<div class="vd-tools-left"><h2 class="vd-list-title">' +
             vEsc(vt("dash.vendors.list_title", "Vendor checks")) +
             "</h2>" +
             (list.team ? '<div id="vendor-who" class="relative">' + buildVendorWho(list) + "</div>" : "") +
-            '</div><div class="flex gap-2 flex-nowrap items-center"><div class="relative">' +
-            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4-4" /></svg>' +
+            '</div><div class="vd-tools-right"><label class="ck-search">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>' +
             '<input id="vendor-search" type="text" value="' +
             vEsc(vendorSearch) +
             '" placeholder="' +
-            vEsc(t("dash.history.search", "Search")) +
-            '" class="pl-8 pr-3 py-2 bg-surface border border-line rounded-lg text-[12px] font-medium w-32 sm:w-52 outline-none focus:border-brand transition" /></div>' +
-            '<div class="flex gap-0.5 bg-surface border border-line rounded-lg p-1">' +
+            vEsc(t("dash.vendors.search", "Search a name or email")) +
+            '" /></label>' +
+            '<div class="ck-filter">' +
             pill("all", t("dash.filter.all", "All")) +
             pill("low", t("dash.filter.low", "Low")) +
             pill("caution", t("dash.filter.caution", "Caution")) +
@@ -512,8 +521,8 @@ function buildVendorsPage(list) {
             "</div></div></div>";
     if (!list.items.length) {
         return (html +
-            '<div class="rounded-2xl border border-line bg-surface p-8 text-center">' +
-            '<div class="text-[14px] font-bold">' +
+            '<div class="ck-card p-10 text-center">' +
+            '<div class="text-[15px] font-bold">' +
             vEsc(vendorWho === "me"
                 ? vt("dash.vendors.empty_title", "No vendors yet")
                 : vt("dash.vendors.empty_other", "No vendors here yet")) +
@@ -526,15 +535,15 @@ function buildVendorsPage(list) {
     const tabCount = (id) => list.items.filter((i) => inVendorTab(vendorGroup(i.status), !!i.archived, id)).length;
     const tab = (id, label) => '<button type="button" data-vendor-tab="' +
         id +
-        '" class="px-2.5 py-1.5 rounded-lg text-[12px] font-bold transition whitespace-nowrap ' +
-        (vendorTab === id ? "bg-ink text-bg" : "text-muted hover:text-ink hover:bg-surface2") +
+        '" class="vd-tab' +
+        (vendorTab === id ? " is-on" : "") +
         '">' +
         vEsc(label) +
         ' <span class="opacity-70 num">' +
         tabCount(id) +
         "</span></button>";
     html +=
-        '<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="flex flex-wrap gap-1">' +
+        '<div class="vd-tabs-row"><div class="vd-tabs">' +
             tab("open", t("dash.filter.all", "All")) +
             tab("to_review", vt("dash.vendors.tab_review", "To review")) +
             tab("waiting", vt("dash.vendors.tab_waiting", "Waiting")) +
@@ -542,9 +551,9 @@ function buildVendorsPage(list) {
             tab("rejected", vt("dash.vendors.tab_rejected", "Rejected")) +
             tab("closed", vt("dash.vendors.tab_closed", "Closed")) +
             tab("archived", vt("dash.vendors.tab_archived", "Archived")) +
-            '</div><label class="flex items-center gap-2 text-[12px] font-semibold text-muted">' +
+            '</div><label class="vd-sort">' +
             vEsc(vt("dash.vendors.sort", "Sort")) +
-            ' <select data-vendor-sort class="bg-surface border border-line rounded-lg px-2 py-1.5 text-[12px] font-semibold text-ink outline-none focus:border-brand">' +
+            ' <select data-vendor-sort class="vd-select">' +
             '<option value="newest"' +
             (vendorSort === "newest" ? " selected" : "") +
             ">" +
@@ -556,17 +565,17 @@ function buildVendorsPage(list) {
             "</option></select></label></div>";
     if (owner) {
         html +=
-            '<div id="vendor-bulk" class="hidden mb-3 rounded-xl border border-line bg-surface2 px-4 py-3">' +
+            '<div id="vendor-bulk" class="hidden mb-3 rounded-[20px] border border-line bg-surface px-5 py-3.5">' +
                 '<div class="flex flex-wrap items-center gap-2"><span id="vendor-bulk-count" class="text-[12.5px] font-bold mr-1"></span>' +
                 '<button type="button" data-vendor-archive class="' +
                 V_BTN +
                 '"></button>' +
-                '<button type="button" data-vendor-delete class="px-3.5 py-2 rounded-lg border border-coral/40 text-coral text-[12.5px] font-bold hover:bg-coral/10 transition">' +
+                '<button type="button" data-vendor-delete class="px-4 py-2 rounded-full border border-coral/40 text-coral text-[13px] font-bold hover:bg-coral/10 transition">' +
                 vEsc(vt("dash.vendors.delete", "Delete")) +
                 '</button></div>' +
                 '<div id="vendor-delete-confirm" class="hidden mt-3 pt-3 border-t border-line">' +
                 '<div id="vendor-delete-text" class="text-[12.5px] text-ink leading-relaxed"></div>' +
-                '<div class="flex gap-2 mt-2.5"><button type="button" data-vendor-delete-yes class="px-3.5 py-2 rounded-lg bg-coral text-white text-[12.5px] font-bold hover:opacity-90 transition">' +
+                '<div class="flex gap-2 mt-2.5"><button type="button" data-vendor-delete-yes class="px-4 py-2 rounded-full bg-coral text-white text-[13px] font-bold hover:opacity-90 transition">' +
                 vEsc(vt("dash.vendors.delete_yes", "Delete for good")) +
                 '</button><button type="button" data-vendor-delete-no class="' +
                 V_BTN +
@@ -579,27 +588,27 @@ function buildVendorsPage(list) {
         rows.sort((a, b) => (b.risk_score ?? -1) - (a.risk_score ?? -1));
     }
     html +=
-        '<div class="bg-surface border border-line rounded-2xl overflow-hidden"><table class="w-full table-fixed">' +
+        '<div class="ck-card"><table class="ck-table vd-table">' +
             "<colgroup>" +
             (owner ? '<col style="width:44px" />' : "") +
             "<col />" +
             (allTeam ? '<col class="hidden sm:table-column" style="width:170px" />' : "") +
-            '<col style="width:170px" /><col class="hidden sm:table-column" style="width:120px" /><col style="width:90px" /></colgroup>' +
-            '<thead><tr class="text-left text-[12px] font-semibold text-muted bg-surface2 border-b border-line">' +
+            '<col class="vd-col-status" style="width:170px" /><col class="hidden sm:table-column" style="width:130px" /><col class="vd-col-open" style="width:96px" /></colgroup>' +
+            "<thead><tr>" +
             (owner
-                ? '<th class="pl-4 py-3"><input type="checkbox" data-vendor-pick-all aria-label="' +
+                ? '<th class="vd-pick"><input type="checkbox" data-vendor-pick-all aria-label="' +
                     vEsc(vt("dash.vendors.pick_all", "Select all shown")) +
                     '" /></th>'
                 : "") +
-            '<th class="px-4 py-3">' +
+            "<th>" +
             vEsc(vt("dash.vendors.col_vendor", "Vendor")) +
             "</th>" +
             (allTeam
-                ? '<th class="hidden sm:table-cell px-4 py-3">' + vEsc(vt("dash.vendors.col_invited_by", "Invited by")) + "</th>"
+                ? '<th class="hidden sm:table-cell">' + vEsc(vt("dash.vendors.col_invited_by", "Invited by")) + "</th>"
                 : "") +
-            '<th class="px-4 py-3">' +
+            "<th>" +
             vEsc(t("dash.watch.col_status", "Status")) +
-            '</th><th class="hidden sm:table-cell px-4 py-3">' +
+            '</th><th class="hidden sm:table-cell">' +
             vEsc(t("dash.table.risk", "Risk")) +
             "</th><th></th></tr></thead><tbody>";
     rows.forEach((item) => {
@@ -607,7 +616,7 @@ function buildVendorsPage(list) {
             ? t("dash.watch.added_by_you", "You")
             : item.invited_by_name || item.invited_by || "—";
         html +=
-            '<tr class="border-b border-line last:border-0" data-vendor-row data-vendor-id="' +
+            '<tr class="vd-row" data-vendor-row data-vendor-id="' +
                 vEsc(item.id) +
                 '" data-vendor-group="' +
                 vendorGroup(item.status) +
@@ -623,32 +632,34 @@ function buildVendorsPage(list) {
                 vEsc((item.vendor_name + " " + item.vendor_email + " " + (item.invited_by || "")).toLowerCase()) +
                 '">' +
                 (owner
-                    ? '<td class="pl-4 py-3.5"><input type="checkbox" data-vendor-pick="' +
+                    ? '<td class="vd-pick"><input type="checkbox" data-vendor-pick="' +
                         vEsc(item.id) +
                         '"' +
                         (vendorPicked.has(item.id) ? " checked" : "") +
                         " /></td>"
                     : "") +
-                '<td class="px-4 py-3.5"><div class="text-[13.5px] font-semibold truncate">' +
+                '<td><div class="ck-seller">' +
+                vendorRing(item) +
+                '<span class="ck-seller-text"><b>' +
                 vEsc(item.vendor_name) +
-                '</div><div class="text-[11.5px] text-muted mt-0.5 truncate">' +
+                "</b><small><span>" +
                 vEsc(item.vendor_email) +
                 " · " +
                 vEsc(item.sent_on || item.invited_on) +
-                "</div></td>" +
-                (allTeam ? '<td class="hidden sm:table-cell px-4 py-3.5 text-[12.5px] truncate">' + vEsc(who) + "</td>" : "") +
-                '<td class="px-4 py-3.5">' +
+                "</span></small></span></div></td>" +
+                (allTeam ? '<td class="hidden sm:table-cell text-[13px] truncate">' + vEsc(who) + "</td>" : "") +
+                "<td>" +
                 vendorStatusPill(item.status) +
-                '</td><td class="hidden sm:table-cell px-4 py-3.5">' +
+                '</td><td class="hidden sm:table-cell">' +
                 vendorRiskPill(item.risk_level, item.risk_score) +
-                '</td><td class="px-4 py-3.5 text-right"><button type="button" data-vendor-open="' +
+                '</td><td class="ck-right"><button type="button" data-vendor-open="' +
                 vEsc(item.id) +
-                '" class="px-2.5 py-1 rounded-lg bg-surface2 border border-line text-[11.5px] font-bold hover:bg-surface3 transition">' +
+                '" class="vd-open">' +
                 vEsc(t("dash.watch.open", "Open")) +
                 "</button></td></tr>";
     });
     html +=
-        '</tbody></table><div id="vendor-no-match" class="hidden text-center text-muted text-[13px] py-10">' +
+        '</tbody></table><div id="vendor-no-match" class="hidden text-center text-muted text-[13.5px] py-12">' +
             vEsc(vt("dash.vendors.no_match", "No vendors match your search.")) +
             '</div></div><div class="text-center mt-4"><button type="button" id="vendor-more" data-vendor-more class="hidden ' +
             V_BTN +
@@ -938,7 +949,7 @@ function vendorScoreCard(d) {
     const score = Math.max(0, Math.min(100, d.risk_score));
     const r = 42;
     const c = 2 * Math.PI * r;
-    const ringColor = level === "high" ? "#ff6b5b" : level === "caution" ? "#ffb938" : "#d4d4d8";
+    const ringColor = level === "high" ? "#ff6656" : level === "caution" ? "#ffb937" : "#3ed9a6";
     // Low 0-19, Caution 20-49, High 50-100, with a dot at the score.
     const zone = (cls, text, on) => '<span class="vd-zone vd-zone-' + cls + (on ? " is-on" : "") + '">' + vEsc(text) + "</span>";
     const scale = '<div class="vd-scale"><div class="vd-scale-track"><i class="vd-z-low"></i><i class="vd-z-caution"></i><i class="vd-z-high"></i>' +
@@ -1388,9 +1399,9 @@ function vendorFacts(d) {
         facts.push(fact(vt("dash.vendors.checked", "Checked"), d.checked_on));
     const country = answer("country");
     const address = answer("address");
-    return ('<div class="text-[13px] font-bold mb-2.5">' +
+    return ('<div class="d-heading rs-first">' +
         vEsc(vt("dash.vendors.vendor", "Vendor")) +
-        '</div><div class="bg-surface border border-line rounded-2xl p-5"><div class="text-[16px] font-bold leading-snug break-words">' +
+        '</div><div class="st-card p-5"><div class="text-[16px] font-bold leading-snug break-words">' +
         vEsc(d.vendor_name) +
         "</div>" +
         (country || address
@@ -1487,14 +1498,14 @@ function vRows(title, rows) {
 // answers.
 function buildVendorDetail(d) {
     const initial = (d.vendor_name.trim()[0] || "?").toUpperCase();
-    let html = '<button type="button" data-vendor-back class="text-[12.5px] font-bold text-muted hover:text-ink mb-4">← ' +
+    let html = '<button type="button" data-vendor-back class="rs-back mb-5">← ' +
         vEsc(vt("dash.vendors.back", "All vendors")) +
         "</button>" +
         '<div class="flex flex-wrap items-start gap-x-3.5 gap-y-3">' +
-        '<span class="w-11 h-11 rounded-xl bg-[#ffd86a] text-[#17171a] flex-shrink-0 flex items-center justify-center text-[17px] font-extrabold">' +
+        '<span class="rs-avatar">' +
         vEsc(initial) +
         '</span><div class="min-w-0 flex-1 basis-52"><div class="flex flex-wrap items-center gap-2">' +
-        '<span data-vendor-title class="text-[20px] font-bold tracking-tight break-words">' +
+        '<span data-vendor-title class="rs-title break-words">' +
         vEsc(d.vendor_name) +
         "</span>" +
         vendorStatusPill(d.status) +
@@ -2090,8 +2101,7 @@ function setInviteMode(mode) {
     });
     document.querySelectorAll("[data-vendor-mode]").forEach((el) => {
         const on = el.dataset.vendorMode === mode;
-        el.classList.toggle("bg-surface", on);
-        el.classList.toggle("text-muted", !on);
+        el.classList.toggle("is-on", on);
     });
 }
 // My Reports reloads its rows, so a new vendor report shows there.
@@ -2122,6 +2132,26 @@ function translateReportKinds() {
     });
     document.querySelectorAll('#report-rows [data-report-link="website"]').forEach((el) => {
         el.textContent = t("dash.reports.kind_website", "Website") + " \u2197";
+    });
+    // Platform names as buyers know them ("madeinchina" -> "Made-in-China").
+    const platformNames = {
+        b2brazil: "B2Brazil",
+        alibaba: "Alibaba",
+        tradewheel: "TradeWheel",
+        exporthub: "ExportHub",
+        b2bmap: "B2BMap",
+        thomasnet: "ThomasNet",
+        kompass: "Kompass",
+        wholesalecentral: "Wholesale Central",
+        madeinchina: "Made-in-China",
+        globalsources: "Global Sources",
+        website: "Website",
+        olx: "OLX",
+    };
+    document.querySelectorAll("#report-rows [data-report-platform]").forEach((el) => {
+        const id = el.dataset.reportPlatform || "";
+        if (platformNames[id])
+            el.textContent = id === "website" ? t("dash.reports.kind_website", "Website") : platformNames[id];
     });
 }
 // Downloads the vendor's PDF report (backend vendor_pdf.rs).
@@ -2224,6 +2254,29 @@ document.addEventListener("DOMContentLoaded", () => {
     document.body.addEventListener("htmx:afterSwap", (event) => {
         if (event.target && event.target.id === "report-rows")
             translateReportKinds();
+    });
+    // Scam reports: the seller's name opens that exact check inside the
+    // dashboard (the saved scan, or the vendor / merchant), not the
+    // whole page. The link stays a real link, so a new tab still works.
+    document.getElementById("report-rows")?.addEventListener("click", (e) => {
+        const link = e.target.closest("a[data-report-open]");
+        if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0)
+            return;
+        const href = link.getAttribute("href") || "";
+        const id = (href.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/) || [])[0];
+        if (!id)
+            return; // no check id in the link: the link works as before
+        e.preventDefault();
+        if (link.dataset.reportOpen === "history") {
+            openDetail(id);
+            return;
+        }
+        // A vendor or a merchant: its own page. The address says which; an
+        // older link (/vendors/<id> or ?open=<id>) follows the account's setup.
+        const merchant = /merchant/i.test(href) || document.body.dataset.checksFor === "merchants";
+        history.pushState(null, "", (merchant ? "/merchants/" : "/vendors/") + id);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+        window.scrollTo(0, 0);
     });
     // A click outside the "whose vendors" menu closes it.
     document.addEventListener("click", (e) => {

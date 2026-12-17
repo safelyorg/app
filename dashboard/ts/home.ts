@@ -1,0 +1,581 @@
+/**
+ * Home: the first page after signing in (/dashboard).
+ *
+ * Only real data, from addresses the dashboard already uses:
+ *   GET /api/v1/history                 your checks (counts, last 4 weeks, "Needs a look")
+ *   GET /api/v1/watch?page=supplier|merchant   the first watched ones
+ *   GET /api/v1/vendors?kind=vendor|merchant   the first vendor / merchant forms
+ * What shows follows the account's setup (body[data-checks-for]):
+ * suppliers, merchants, both (admin) or none (not chosen yet).
+ *
+ * Updates by itself while Home is open and the tab is in front:
+ * every 5 seconds while a vendor / merchant check is still running
+ * (up to 15 minutes, like the Vendors page), otherwise every 60
+ * seconds. AUTO_REFRESH switches this off.
+ */
+(function () {
+  "use strict";
+
+  interface HomeCheck {
+    id: string;
+    created_at: string;
+    risk_level: string;
+    risk_score: number;
+    listing_title: string | null;
+    platform: string;
+    seller_name: string | null;
+  }
+
+  // Same names as platform_display_name on the server.
+  const PLATFORM_NAMES: Record<string, string> = {
+    b2brazil: "B2Brazil",
+    alibaba: "Alibaba",
+    tradewheel: "TradeWheel",
+    exporthub: "ExportHub",
+    b2bmap: "B2BMap",
+    thomasnet: "ThomasNet",
+    kompass: "Kompass",
+    wholesalecentral: "Wholesale Central",
+    madeinchina: "Made-in-China",
+    globalsources: "Global Sources",
+    website: "Website",
+  };
+
+  const RISKS = ["low", "caution", "high"];
+  // How many rows each list on Home shows.
+  const ROWS = 3;
+
+  // On / off switch for the updates by themselves.
+  const AUTO_REFRESH = true;
+  const FAST_MS = 5000; // while a check is running
+  const SLOW_MS = 60000; // otherwise
+  const FAST_MAX_MS = 15 * 60 * 1000;
+
+  let checks: HomeCheck[] | null = null;
+  let loading = false;
+  let refreshTimer: number | null = null;
+  // A vendor / merchant check is running, and since when.
+  let checkingNow = false;
+  let checkingSince = 0;
+
+  function esc(text: unknown): string {
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function mode(): string {
+    return document.body.dataset.checksFor || "none";
+  }
+
+  function isMerchants(): boolean {
+    return mode() === "merchants";
+  }
+
+  function authHeader(): Record<string, string> | null {
+    const auth = (window as any).safelyAuth;
+    if (!auth || !auth.getToken()) return null;
+    return auth.authHeader();
+  }
+
+  async function getJson(path: string): Promise<any> {
+    const headers = authHeader();
+    if (!headers) throw new Error("signed out");
+    const res = await fetch(API_BASE + path, { headers });
+    if (res.status === 401) {
+      (window as any).safelyAuth.logout();
+      throw new Error("signed out");
+    }
+    if (!res.ok) throw new Error("failed " + res.status);
+    return res.json();
+  }
+
+  function riskWord(level: string): string {
+    if (level === "high") return t("dash.home.high", "High risk");
+    if (level === "caution") return t("dash.home.caution", "Caution");
+    return t("dash.home.low", "Low risk");
+  }
+
+  // Opens another page of the dashboard, as a click in the menu would.
+  function openPage(viewId: string): void {
+    const radio = document.getElementById(viewId) as HTMLInputElement | null;
+    if (!radio) return;
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+    window.scrollTo(0, 0);
+  }
+
+  // Opens an address inside the dashboard (/vendors/<id>), the way
+  // Back / Forward would (shared.ts and vendors.ts follow it).
+  function openAddress(address: string): void {
+    history.pushState(null, "", address);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
+
+  /* ---------- top: title, buttons, numbers ---------- */
+
+  function renderHead(): void {
+    const merchants = isMerchants();
+    const set = (id: string, key: string, fallback: string) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.setAttribute("data-i18n", key);
+      el.textContent = t(key, fallback);
+    };
+    if (merchants) {
+      set("hm-title-a", "dash.home.title_a_merchant", "Who are you onboarding");
+      set("hm-sub", "dash.home.sub_merchant", "Send a merchant form and Safely checks the business before you approve.");
+      set("hm-hey-b", "dash.home.hey_line_merchant", "I check before you approve.");
+    } else {
+      set("hm-title-a", "dash.home.title_a", "Who are you paying");
+      set("hm-sub", "dash.home.sub", "Open a supplier's page with the extension and the check starts by itself.");
+      set("hm-hey-b", "dash.home.hey_line", "I check before you pay.");
+    }
+    const btn = document.getElementById("hm-form-btn");
+    if (btn) {
+      const m = mode();
+      btn.textContent =
+        m === "none"
+          ? t("dash.nav.choose_setup", "Choose your setup")
+          : merchants
+            ? t("dash.home.send_merchant", "Send a merchant form")
+            : t("dash.home.send_vendor", "Send a vendor form");
+    }
+  }
+
+  function renderNumbers(): void {
+    RISKS.forEach((level) => {
+      const el = document.getElementById("hm-n-" + level);
+      if (el) el.textContent = checks ? String(checks.filter((c) => c.risk_level === level).length) : "–";
+    });
+  }
+
+  /* ---------- last 4 weeks ---------- */
+
+  function dayStart(d: Date): Date {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  function renderWeeks(): void {
+    const box = document.getElementById("hm-weeks");
+    if (!box || !checks) return;
+    const lang = (localStorage.getItem("safely_lang") || "en") === "pt-br" ? "pt-BR" : "en";
+    const short = (d: Date) => d.toLocaleDateString(lang, { month: "short", day: "numeric" });
+    const today = dayStart(new Date());
+    // Four weeks of 7 days, the last one ending today.
+    const weeks = [3, 2, 1, 0].map((back) => {
+      const end = new Date(today);
+      end.setDate(end.getDate() - back * 7);
+      const start = new Date(end);
+      start.setDate(start.getDate() - 6);
+      const stop = new Date(end);
+      stop.setDate(stop.getDate() + 1);
+      const counts: Record<string, number> = { low: 0, caution: 0, high: 0 };
+      checks!.forEach((c) => {
+        const when = new Date(c.created_at);
+        if (when >= start && when < stop && c.risk_level in counts) counts[c.risk_level] += 1;
+      });
+      return { label: short(start) + " – " + short(end), counts, total: counts.low + counts.caution + counts.high };
+    });
+    const top = Math.max(1, ...weeks.map((w) => w.total));
+    if (weeks.every((w) => w.total === 0)) {
+      box.innerHTML =
+        '<p class="hm-empty">' +
+        esc(t("dash.home.weeks_empty", "No checks in the last 4 weeks. Open a supplier page with the extension to start.")) +
+        "</p>";
+      return;
+    }
+    box.innerHTML = weeks
+      .map((w) => {
+        const parts = RISKS.slice()
+          .reverse()
+          .map((level) =>
+            w.counts[level]
+              ? '<i class="is-' + level + '" style="height:' + ((w.counts[level] / top) * 100).toFixed(1) + '%"></i>'
+              : "",
+          )
+          .join("");
+        const title = RISKS.map((level) => riskWord(level) + ": " + w.counts[level]).join(" · ");
+        return (
+          '<div class="hm-week" title="' +
+          esc(title) +
+          '"><b>' +
+          w.total +
+          '</b><div class="hm-bar">' +
+          parts +
+          "</div><span>" +
+          esc(w.label) +
+          "</span></div>"
+        );
+      })
+      .join("");
+  }
+
+  /* ---------- the three lists ---------- */
+
+  interface Row {
+    ring: string; // score or initials
+    ringClass: string; // is-low / is-caution / is-high / is-none
+    name: string;
+    tags: { text: string; cls: string }[];
+    attrs: string; // data-* that says what a click opens
+  }
+
+  function initials(name: string): string {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    return ((words[0] || "?")[0] + (words[1] ? words[1][0] : "")).toUpperCase();
+  }
+
+  function column(opts: {
+    title: string;
+    count: number | null;
+    rows: Row[];
+    empty: string;
+    more: string;
+    moreAttrs: string;
+  }): string {
+    const rows = opts.rows.length
+      ? opts.rows
+          .map(
+            (r) =>
+              '<button type="button" class="hm-row" ' +
+              r.attrs +
+              '><span class="hm-ring ' +
+              r.ringClass +
+              '">' +
+              esc(r.ring) +
+              '</span><span class="hm-row-text"><b>' +
+              esc(r.name) +
+              '</b><span class="hm-tags">' +
+              r.tags.map((tg) => '<span class="hm-tag ' + tg.cls + '">' + esc(tg.text) + "</span>").join("") +
+              "</span></span></button>",
+          )
+          .join("")
+      : '<p class="hm-empty">' + esc(opts.empty) + "</p>";
+    return (
+      '<section class="hm-col"><div class="hm-col-head"><h2>' +
+      esc(opts.title) +
+      "</h2>" +
+      (opts.count === null ? "" : '<span class="hm-count">' + opts.count + "</span>") +
+      "</div>" +
+      rows +
+      '<button type="button" class="hm-more" ' +
+      opts.moreAttrs +
+      ">" +
+      esc(opts.more) +
+      " →</button></section>"
+    );
+  }
+
+  function reviewColumn(): string {
+    const risky = (checks || []).filter((c) => c.risk_level === "high" || c.risk_level === "caution");
+    risky.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const rows: Row[] = risky.slice(0, ROWS).map((c) => {
+      const platform = PLATFORM_NAMES[c.platform] || c.platform;
+      return {
+        ring: String(c.risk_score),
+        ringClass: "is-" + c.risk_level,
+        name: c.seller_name || c.listing_title || platform,
+        tags: [
+          { text: riskWord(c.risk_level), cls: "is-" + c.risk_level },
+          { text: platform, cls: "" },
+        ],
+        attrs: 'data-hm-check="' + esc(c.id) + '"',
+      };
+    });
+    return column({
+      title: t("dash.home.col_review", "Needs a look"),
+      count: risky.length,
+      rows,
+      empty: t("dash.home.col_review_empty", "No risky sellers in your checks."),
+      more: t("dash.home.all_checks", "All checks"),
+      moreAttrs: 'data-hm-page="view-history"',
+    });
+  }
+
+  function lockedColumn(title: string, text: string, view: string, more: string): string {
+    return (
+      '<section class="hm-col"><div class="hm-col-head"><h2>' +
+      esc(title) +
+      '</h2></div><p class="hm-empty">' +
+      esc(text) +
+      '</p><button type="button" class="hm-more" data-hm-page="' +
+      view +
+      '">' +
+      esc(more) +
+      " →</button></section>"
+    );
+  }
+
+  async function watchColumn(): Promise<string> {
+    const merchants = isMerchants();
+    const page = merchants ? "merchant" : "supplier";
+    const view = merchants ? "view-watch-merchants" : "view-watch";
+    const title = merchants ? t("dash.nav.watch_merchants_long", "Watched merchants") : t("dash.nav.watch_long", "Watched suppliers");
+    const more = merchants ? t("dash.home.all_watched_merchants", "All watched merchants") : t("dash.home.all_watched", "All watched suppliers");
+    let list: any;
+    try {
+      list = await getJson("/watch?page=" + page);
+    } catch (e) {
+      return lockedColumn(title, t("dash.watch.load_failed", "Could not load the list. Please refresh the page."), view, more);
+    }
+    if (!list.paid) {
+      return lockedColumn(
+        title,
+        t("dash.home.watch_locked", "On the Team plan, Safely checks them again by itself and emails you when something changes."),
+        view,
+        more,
+      );
+    }
+    const items: any[] = list.items || [];
+    const rows: Row[] = items.slice(0, ROWS).map((it) => {
+      const name = it.name || it.website || "—";
+      const changed = it.status === "changed" && it.changes && it.changes.length;
+      const status = changed
+        ? { text: it.changes[0].title + (it.changes.length > 1 ? " +" + (it.changes.length - 1) : ""), cls: "is-high" }
+        : it.status === "pending"
+          ? { text: t("dash.watch.status_pending", "First check soon"), cls: "" }
+          : it.status === "paused"
+            ? { text: t("dash.watch.status_paused", "Paused"), cls: "" }
+            : { text: t("dash.watch.status_no_change", "No change"), cls: "is-low" };
+      const tags = [status];
+      const platform = it.platform_name || PLATFORM_NAMES[it.platform] || "";
+      if (platform && !it.check_id) tags.push({ text: platform, cls: "" });
+      return {
+        ring: initials(name),
+        ringClass: changed ? "is-high" : "is-none",
+        name,
+        tags,
+        attrs: 'data-hm-page="' + view + '"',
+      };
+    });
+    return column({
+      title,
+      count: typeof list.count === "number" ? list.count : items.length,
+      rows,
+      empty: merchants
+        ? t("dash.home.watch_empty_merchant", "No merchants watched yet. Open a merchant and press Watch.")
+        : t("dash.home.watch_empty", "No suppliers watched yet. Open a check and press Watch."),
+      more,
+      moreAttrs: 'data-hm-page="' + view + '"',
+    });
+  }
+
+  function formStatus(status: string): { text: string; cls: string } {
+    if (status === "ready") return { text: t("dash.home.form_ready", "Ready to review"), cls: "is-peri" };
+    if (status === "checking") return { text: t("dash.home.form_checking", "Checking…"), cls: "" };
+    if (status === "approved") return { text: t("dash.home.form_approved", "Approved"), cls: "is-low" };
+    if (status === "rejected") return { text: t("dash.home.form_rejected", "Rejected"), cls: "is-high" };
+    return { text: t("dash.home.form_waiting", "Waiting for answers"), cls: "" };
+  }
+
+  async function formsColumn(): Promise<string> {
+    const merchants = isMerchants();
+    const kind = merchants ? "merchant" : "vendor";
+    const view = merchants ? "view-merchants" : "view-vendors";
+    const title = merchants ? t("dash.home.col_merchant_forms", "Merchant forms") : t("dash.home.col_vendor_forms", "Vendor forms");
+    const more = merchants ? t("dash.home.all_merchants", "All merchants") : t("dash.home.all_vendors", "All vendors");
+    let list: any;
+    try {
+      list = await getJson("/vendors?kind=" + kind);
+    } catch (e) {
+      return lockedColumn(title, t("dash.watch.load_failed", "Could not load the list. Please refresh the page."), view, more);
+    }
+    if (!list.paid) {
+      return lockedColumn(
+        title,
+        merchants
+          ? t("dash.home.merchants_locked", "On the Team plan, send a form and Safely checks the merchant before you approve.")
+          : t("dash.home.vendors_locked", "On the Team plan, send a form and Safely checks the vendor before you pay."),
+        view,
+        more,
+      );
+    }
+    // Open ones only (not closed or archived); ready to review first.
+    const items: any[] = (list.items || []).filter(
+      (it: any) => !it.archived && it.status !== "canceled" && it.status !== "expired",
+    );
+    items.sort((a, b) => {
+      const ra = a.status === "ready" ? 0 : 1;
+      const rb = b.status === "ready" ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      return String(a.sent_on || a.invited_on) < String(b.sent_on || b.invited_on) ? 1 : -1;
+    });
+    const rows: Row[] = items.slice(0, ROWS).map((it) => {
+      const name = it.vendor_name || it.vendor_email || "—";
+      const tags = [formStatus(it.status)];
+      if (it.risk_level) tags.unshift({ text: riskWord(it.risk_level), cls: "is-" + it.risk_level });
+      const scored = typeof it.risk_score === "number" && it.risk_level;
+      return {
+        ring: scored ? String(it.risk_score) : initials(name),
+        ringClass: scored ? "is-" + it.risk_level : "is-none",
+        name,
+        tags,
+        attrs: 'data-hm-address="/' + (merchants ? "merchants" : "vendors") + "/" + esc(it.id) + '"',
+      };
+    });
+    if ((list.items || []).some((it: any) => it.status === "checking")) checkingNow = true;
+    const counts = list.counts || {};
+    return column({
+      title,
+      count: typeof counts.to_review === "number" ? counts.to_review : null,
+      rows,
+      empty: merchants
+        ? t("dash.home.merchants_empty", "No merchant forms yet. Send one to a merchant to start.")
+        : t("dash.home.vendors_empty", "No vendor forms yet. Send one to a new supplier to start."),
+      more,
+      moreAttrs: 'data-hm-page="' + view + '"',
+    });
+  }
+
+  let colsRun = 0;
+  async function renderColumns(): Promise<void> {
+    const box = document.getElementById("hm-cols");
+    if (!box) return;
+    const run = ++colsRun;
+    const m = mode();
+    checkingNow = false;
+    const parts: Promise<string>[] = [Promise.resolve(reviewColumn())];
+    if (m !== "none") {
+      parts.push(watchColumn());
+      parts.push(formsColumn());
+    }
+    const html = (await Promise.all(parts)).join("");
+    // A newer render started while this one loaded.
+    if (run !== colsRun) return;
+    box.innerHTML = html;
+  }
+
+  /* ---------- loading ---------- */
+
+  async function renderAll(): Promise<void> {
+    renderHead();
+    renderNumbers();
+    renderWeeks();
+    await renderColumns();
+  }
+
+  function stopRefresh(): void {
+    if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+
+  // Asks the server again later, only while Home is open and seen.
+  function scheduleRefresh(): void {
+    stopRefresh();
+    if (!AUTO_REFRESH || !homeShown() || document.hidden) return;
+    if (checkingNow) {
+      if (!checkingSince) checkingSince = Date.now();
+    } else {
+      checkingSince = 0;
+    }
+    const fast = checkingNow && Date.now() - checkingSince < FAST_MAX_MS;
+    refreshTimer = window.setTimeout(load, fast ? FAST_MS : SLOW_MS);
+  }
+
+  async function load(): Promise<void> {
+    if (loading || !authHeader()) return;
+    loading = true;
+    try {
+      const data = await getJson("/history");
+      checks = (data && data.history) || [];
+    } catch (e) {
+      console.error("Safely: failed to load Home", e);
+      checks = checks || [];
+    } finally {
+      loading = false;
+    }
+    await renderAll();
+    scheduleRefresh();
+  }
+
+  function homeShown(): boolean {
+    const radio = document.getElementById("view-home") as HTMLInputElement | null;
+    return !!radio && radio.checked;
+  }
+
+  // Clicks on Home: a check, another page, a vendor's own page, the buttons.
+  function onClick(e: MouseEvent): void {
+    const target = e.target as HTMLElement;
+    const check = target.closest("[data-hm-check]") as HTMLElement | null;
+    if (check) {
+      openDetail(check.dataset.hmCheck as string);
+      return;
+    }
+    const address = target.closest("[data-hm-address]") as HTMLElement | null;
+    if (address) {
+      // shared.ts turns on the Vendors / Merchants page for the address,
+      // and vendors.ts opens the check itself.
+      openAddress(address.dataset.hmAddress as string);
+      window.scrollTo(0, 0);
+      return;
+    }
+    const page = target.closest("[data-hm-page]") as HTMLElement | null;
+    if (page) {
+      openPage(page.dataset.hmPage as string);
+      return;
+    }
+    if (target.closest("#hm-form-btn")) {
+      if (mode() === "none") {
+        openPage("view-settings");
+        return;
+      }
+      openPage(isMerchants() ? "view-merchants" : "view-vendors");
+      // Opens the form box once the list has loaded (paid plans only).
+      let tries = 0;
+      const timer = window.setInterval(() => {
+        const invite = document.querySelector<HTMLElement>("[data-vendor-invite]");
+        tries += 1;
+        if (invite || tries > 30) {
+          window.clearInterval(timer);
+          if (invite) invite.click();
+        }
+      }, 100);
+    }
+  }
+
+  function init(): void {
+    const panel = document.getElementById("panel-home");
+    if (!panel) return;
+    panel.addEventListener("click", onClick);
+    renderHead();
+
+    const radio = document.getElementById("view-home") as HTMLInputElement | null;
+    if (radio) {
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        closeDetailPanel();
+        load();
+      });
+    }
+    if (homeShown()) load();
+
+    // Leaving Home stops the updates; coming back to the tab updates at once.
+    document.addEventListener("change", (e) => {
+      const target = e.target as HTMLInputElement;
+      if (target && target.name === "view" && target.id !== "view-home") stopRefresh();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopRefresh();
+      else if (homeShown()) load();
+    });
+
+    // The setup (suppliers / merchants) arrives from /me after the page
+    // starts, and can change in Settings: draw Home again for it.
+    let lastMode = mode();
+    new MutationObserver(() => {
+      if (mode() === lastMode) return;
+      lastMode = mode();
+      renderHead();
+      if (checks) renderColumns();
+    }).observe(document.body, { attributes: true, attributeFilter: ["data-checks-for"] });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

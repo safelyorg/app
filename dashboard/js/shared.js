@@ -23,8 +23,9 @@ function t(key, fallback) {
     return typeof fn === "function" ? fn(key, fallback) : fallback;
 }
 // ── Each dashboard page has its own address ──
-// /dashboard is History, /reports is My Reports and /settings is
-// Settings; one scan's result is /dashboard/<platform>/<scan id>
+// /dashboard is Home, /checks is Checks (was History), /reports is
+// Scam reports and /settings is Settings; one scan's result is
+// /dashboard/<platform>/<scan id>
 // (/dashboard/alibaba/0193..., /dashboard/website/0193...). A refresh
 // or a shared link opens the same page, and the browser's Back button
 // goes back to the page before. The pages are switched by the hidden
@@ -32,7 +33,8 @@ function t(key, fallback) {
 // all these addresses (backend/src/main.rs). Runs here, before any
 // page's own start-up code, because those check which radio is on.
 const DASHBOARD_PAGES = [
-    ["view-history", "/dashboard/"],
+    ["view-home", "/dashboard/"],
+    ["view-history", "/checks"],
     ["view-reports", "/reports"],
     ["view-watch", "/watch"],
     ["view-vendors", "/vendors"],
@@ -67,9 +69,11 @@ function vendorIdFromAddress(path) {
     return match ? match[1] : null;
 }
 // The radio button of the page in the address ("view-settings"). A
-// result belongs to History, and so does any other address.
+// result belongs to Checks; /dashboard and any other address is Home.
 function dashboardViewFromAddress(path) {
     const clean = path.replace(/\/+$/, "").toLowerCase();
+    if (clean === "/checks" || resultIdFromAddress(path))
+        return "view-history";
     if (clean === "/reports")
         return "view-reports";
     if (clean === "/settings")
@@ -82,7 +86,7 @@ function dashboardViewFromAddress(path) {
         return "view-vendors";
     if (clean === "/merchants" || /^\/merchants\/[0-9a-f-]{36}$/.test(clean))
         return "view-merchants";
-    return "view-history";
+    return "view-home";
 }
 (function () {
     // Turns on the page in the address. `announce`: also tell the pages'

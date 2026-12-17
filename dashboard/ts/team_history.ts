@@ -153,7 +153,7 @@ function renderWhoTexts(): void {
 // The "Scanned by" column: only on "All team scans".
 function setScannedByColumn(on: boolean): void {
   const th = document.getElementById("th-who");
-  if (th) th.className = on ? "hidden sm:table-cell px-4 py-3" : "hidden";
+  if (th) th.className = on ? "hidden sm:table-cell" : "hidden";
   const cols = document.getElementById("history-cols");
   const existing = document.getElementById("col-who");
   if (on && cols && !existing) {
@@ -161,8 +161,8 @@ function setScannedByColumn(on: boolean): void {
     col.id = "col-who";
     col.className = "hidden sm:table-column";
     col.style.width = "190px";
-    // After Date and Listing, before Platform.
-    cols.insertBefore(col, cols.children[2] || null);
+    // After Seller, before Platform.
+    cols.insertBefore(col, cols.children[1] || null);
   } else if (!on && existing) {
     existing.remove();
   }

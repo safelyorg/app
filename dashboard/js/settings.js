@@ -315,16 +315,16 @@ function applyChecksFor(data) {
     const state = checksForState(data);
     document.body.dataset.checksFor = state;
     // A hidden page that is open (for example /vendors after choosing
-    // merchants) goes back to History.
+    // merchants) goes back to Home.
     const open = (HIDDEN_PAGES[state] || []).find((id) => {
         const radio = document.getElementById(id);
         return radio && radio.checked;
     });
     if (open) {
-        const history = document.getElementById("view-history");
-        if (history) {
-            history.checked = true;
-            history.dispatchEvent(new Event("change", { bubbles: true }));
+        const home = document.getElementById("view-home");
+        if (home) {
+            home.checked = true;
+            home.dispatchEvent(new Event("change", { bubbles: true }));
         }
     }
     const fromTeam = !!(data && data.checks_for_from_team);
