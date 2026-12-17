@@ -1,19 +1,18 @@
 "use strict";
 /**
- * Safely "Free Tools" pages: the /tools list, each /tools/<tool> and
- * each /blog/<blog>, in every language (/pt-br/tools, /pt-br/blog/...).
+ * Safely "Free Tools" and "Blog" pages: the /tools list, the /blog list,
+ * each /tools/<tool> and each /blog/<blog>, in every language
+ * (/pt-br/tools, /pt-br/blog, /pt-br/blog/...).
  *
- * 1. Language menu: each option is the address of this page in that
+ * 1. Old links: the blogs used to be behind a "Blogs" switch on the
+ *    tools page (/tools#blogs). They have their own page now, so
+ *    /tools#blogs opens /blog (and /pt-br/tools#blogs opens /pt-br/blog).
+ * 2. Language menu: each option is the address of this page in that
  *    language (the server writes it). Picking one saves the choice with
  *    the same key as i18n.ts, so the rest of the site follows, then
  *    opens that page.
- * 2. A visitor who already chose a language on another page is taken
+ * 3. A visitor who already chose a language on another page is taken
  *    to the same page in that language, when it exists.
- * 3. "Free Tools / Blogs" switch on the list page: "Free Tools" is
- *    shown first. /tools#blogs opens the "Blogs" side, so that side
- *    can be linked to and the back button keeps it. A yellow pill
- *    slides between the two buttons, and the side shown fades in
- *    (tools.css), so the switch feels smooth instead of jumping.
  * 4. "Show more": each list shows 6 cards, then 3 more (one row) per
  *    click. The button goes away when all are shown.
  *
@@ -24,7 +23,7 @@
     "use strict";
     const STORAGE_KEY = "safely_lang"; // same key as i18n.ts
     const STEP = 3;
-    const BLOGS_HASH = "#blogs";
+    const BLOGS_HASH = "#blogs"; // old address of the blogs, see openOldBlogsLink
     function readChoice() {
         const fromLink = new URLSearchParams(window.location.search)
             .get("lang")
@@ -46,11 +45,15 @@
             // private window: the menu still works, the choice is just not kept
         }
     }
-    /** The address to open, keeping the "Blogs" side when it is open. */
-    function withSide(address) {
-        if (address.includes("#") || window.location.hash !== BLOGS_HASH)
-            return address;
-        return address + BLOGS_HASH;
+    /** /tools#blogs (an old link) -> /blog. Returns true when it moves. */
+    function openOldBlogsLink() {
+        if (window.location.hash !== BLOGS_HASH)
+            return false;
+        const m = window.location.pathname.match(/^(\/[a-z-]+)?\/tools\/?$/);
+        if (!m)
+            return false;
+        window.location.replace((m[1] ?? "") + "/blog" + window.location.search);
+        return true;
     }
     function setupLanguage() {
         const pageLang = document.documentElement.dataset.toolsLang ?? "en";
@@ -65,7 +68,7 @@
                 if (!picked)
                     return;
                 saveChoice(picked.dataset.lang ?? "en");
-                window.location.href = withSide(picked.value);
+                window.location.href = picked.value;
             });
         });
         const choice = readChoice();
@@ -76,69 +79,8 @@
         const match = selects[0].querySelector(`option[data-lang="${choice}"][data-exact="true"]`);
         if (match) {
             saveChoice(choice);
-            window.location.replace(withSide(match.value));
+            window.location.replace(match.value);
         }
-    }
-    function setupTabs() {
-        const tabs = Array.from(document.querySelectorAll("[data-tab]"));
-        if (tabs.length === 0)
-            return;
-        const track = tabs[0]?.closest(".tool-tabs") ?? null;
-        const slider = track?.querySelector(".tool-tab-slider") ?? null;
-        /** Puts the sliding yellow pill under the chosen button. */
-        function moveSlider() {
-            const on = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
-            if (!slider || !on)
-                return;
-            slider.style.width = on.offsetWidth + "px";
-            slider.style.transform = "translateX(" + on.offsetLeft + "px)";
-        }
-        function show(name, focus) {
-            tabs.forEach((tab) => {
-                const on = tab.dataset.tab === name;
-                tab.setAttribute("aria-selected", String(on));
-                tab.tabIndex = on ? 0 : -1;
-                if (on && focus)
-                    tab.focus();
-            });
-            document.querySelectorAll("[data-panel]").forEach((panel) => {
-                panel.hidden = panel.dataset.panel !== name;
-            });
-            moveSlider();
-        }
-        function sideFromAddress() {
-            return window.location.hash === BLOGS_HASH ? "blogs" : "tools";
-        }
-        tabs.forEach((tab, i) => {
-            tab.addEventListener("click", () => {
-                const name = tab.dataset.tab ?? "tools";
-                show(name, false);
-                // Keep the side in the address without jumping down the page.
-                const address = window.location.pathname + window.location.search + (name === "blogs" ? BLOGS_HASH : "");
-                history.replaceState(null, "", address);
-            });
-            // Left and right arrow keys move between the two sides.
-            tab.addEventListener("keydown", (e) => {
-                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft")
-                    return;
-                e.preventDefault();
-                const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-                next?.click();
-                next?.focus();
-            });
-        });
-        // The pill starts under the chosen button without sliding there.
-        if (track && slider) {
-            track.classList.add("has-slider", "no-anim");
-        }
-        show(sideFromAddress(), false);
-        if (track && slider) {
-            requestAnimationFrame(() => requestAnimationFrame(() => track.classList.remove("no-anim")));
-            // Button widths change when the font loads or the window resizes.
-            window.addEventListener("resize", moveSlider);
-            document.fonts?.ready.then(moveSlider).catch(() => { });
-        }
-        window.addEventListener("hashchange", () => show(sideFromAddress(), false));
     }
     function setupShowMore() {
         document.querySelectorAll("[data-more]").forEach((btn) => {
@@ -159,8 +101,9 @@
         });
     }
     function init() {
+        if (openOldBlogsLink())
+            return;
         setupLanguage();
-        setupTabs();
         setupShowMore();
     }
     if (document.readyState === "loading") {

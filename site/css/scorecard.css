@@ -1,0 +1,540 @@
+/* ============================================================
+   SCORECARD (/subscribe) — the free PDF scorecard page.
+   Uses the colors and fonts from ui.css, and the purple top and
+   the dark box at the end from pages.css.
+   (The old subscribe.css is still used by other old pages.)
+   ============================================================ */
+
+/* ---------- purple top: the form on the left, the PDF on the right ---------- */
+.lead-hero {
+    position: relative;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 64px 0 110px;
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    align-items: center;
+    gap: 40px;
+    color: #fff;
+}
+.lead-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+}
+.lead-top h1 {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: clamp(42px, 5.6vw, 80px);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+}
+.lead-copy > p {
+    max-width: 560px;
+    font-size: clamp(17px, 1.6vw, 20px);
+    line-height: 1.55;
+    font-weight: 500;
+}
+/* the email box with the black button inside it */
+.nl-form {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    background: #fff;
+    border-radius: 999px;
+    box-shadow: var(--shadow-lg);
+}
+.nl-form input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 52px;
+    padding: 0 18px;
+    border: none;
+    background: transparent;
+    font: inherit;
+    font-size: 17px;
+    color: var(--ink);
+    outline: none;
+}
+.nl-form input::placeholder {
+    color: #9b9da6;
+}
+.nl-form:focus-within {
+    box-shadow: var(--shadow-lg), 0 0 0 4px rgba(255, 255, 255, 0.45);
+}
+.nl-form .btn {
+    flex: 0 0 auto;
+    min-height: 52px;
+}
+.nl-form .btn[disabled] {
+    opacity: 0.6;
+    cursor: progress;
+}
+/* "Almost there! Check your inbox..." or an error, under the form */
+.nl-message:empty {
+    display: none;
+}
+.nl-message {
+    max-width: 560px;
+    padding: 14px 18px;
+    border-radius: 18px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.nl-message.success {
+    background: var(--mint-soft);
+    color: #0b6b4d;
+}
+.nl-message.error {
+    background: #fff0ed;
+    color: #b3261e;
+}
+.lead-top .nl-note {
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+/* the three PDF pages, fanned out */
+.lead-stage {
+    position: relative;
+    height: 520px;
+}
+.lead-page {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 300px;
+    height: auto;
+    aspect-ratio: 360 / 510;
+    object-fit: cover;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+}
+.lead-page.front {
+    transform: translate(-50%, -50%) rotate(-2deg);
+    z-index: 3;
+}
+.lead-page.back-l {
+    transform: translate(-95%, -46%) rotate(-12deg);
+    z-index: 2;
+}
+.lead-page.back-r {
+    transform: translate(-5%, -46%) rotate(10deg);
+    z-index: 1;
+}
+.lead-sticker {
+    position: absolute;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: var(--shadow);
+}
+.lead-sticker i {
+    display: flex;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--mint);
+    color: #06382a;
+    align-items: center;
+    justify-content: center;
+}
+.lead-sticker i svg {
+    width: 13px;
+    height: 13px;
+}
+.lead-sticker.s1 {
+    left: 2%;
+    bottom: 14%;
+    background: #fff;
+    color: var(--ink);
+    rotate: -6deg;
+}
+.lead-sticker.s2 {
+    right: 4%;
+    top: 8%;
+    background: var(--yellow);
+    color: var(--ink);
+    rotate: 8deg;
+}
+.lead-mascot {
+    position: absolute;
+    z-index: 5;
+    right: 0;
+    bottom: 2%;
+    width: 120px;
+    height: 120px;
+    rotate: 10deg;
+    animation: bob 7s ease-in-out infinite;
+}
+
+/* ---------- sections ---------- */
+.lead-sec {
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 110px var(--pad-x) 0;
+}
+.lead-sec .sec-head {
+    margin-bottom: 48px;
+}
+
+/* the six categories */
+.lead-cats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+.lead-cat {
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.lead-cat h3 {
+    margin-top: 14px;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 21px;
+    letter-spacing: -0.02em;
+}
+.lead-cat p {
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--ink-2);
+}
+.lc-n {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 20px;
+    flex: none;
+}
+.lc-n.c1 {
+    background: var(--peri-soft);
+    color: var(--peri-deep);
+}
+.lc-n.c2 {
+    background: #fff4dc;
+    color: #8a5a00;
+}
+.lc-n.c3 {
+    background: var(--mint-soft);
+    color: #0b6b4d;
+}
+.lc-n.c4 {
+    background: var(--red-soft);
+    color: #b3261e;
+}
+.lc-n.c5 {
+    background: #f3e8ff;
+    color: #6b3fb3;
+}
+.lc-n.c6 {
+    background: #f3f3f1;
+    color: var(--ink);
+}
+
+/* a page of the scorecard: three questions, then the rest locked */
+.lead-sheet {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 10px 30px 0;
+    overflow: hidden;
+}
+.ls-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
+}
+.ls-top b {
+    font-family: var(--font-head);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+.ls-max {
+    margin-left: auto;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-2);
+    white-space: nowrap;
+}
+.ls-q {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    gap: 6px 14px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
+}
+.ls-num {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--muted);
+    padding-top: 2px;
+}
+.ls-q p {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--ink);
+}
+.ls-opts {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+}
+.ls-opts span {
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+}
+.ls-opts .ok {
+    background: #d7f7ec;
+    color: #0b6b4d;
+}
+.ls-opts .bad {
+    background: var(--red-soft);
+    color: #b3261e;
+}
+.ls-opts .mid {
+    background: var(--amber-soft);
+    color: #8a5a00;
+}
+.ls-locked {
+    position: relative;
+}
+.ls-blur {
+    filter: blur(5px);
+    opacity: 0.55;
+    user-select: none;
+    pointer-events: none;
+}
+.ls-lock {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.92) 55%);
+    padding: 20px;
+}
+.ls-lock-ic {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--yellow);
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow);
+}
+.ls-lock-ic svg {
+    width: 24px;
+    height: 24px;
+}
+.ls-lock b {
+    font-family: var(--font-head);
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+}
+
+/* the four verdicts */
+.lead-vt {
+    margin: 56px 0 20px;
+    text-align: center;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: clamp(22px, 2.6vw, 28px);
+    letter-spacing: -0.02em;
+}
+.lead-verdicts {
+    max-width: 860px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+.lv {
+    padding: 20px;
+    border-radius: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.lv b {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 28px;
+    letter-spacing: -0.03em;
+}
+.lv span {
+    font-size: 15px;
+    font-weight: 700;
+}
+.lv.low {
+    background: var(--mint);
+    color: #06382a;
+}
+.lv.mod {
+    background: var(--sun);
+    color: var(--ink);
+}
+.lv.high {
+    background: var(--coral);
+    color: #4a0f08;
+}
+.lv.stop {
+    background: var(--dark);
+    color: #fff;
+}
+.lv.stop b {
+    color: var(--red);
+}
+
+/* after the scorecard: three cards */
+.lead-after {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+.lead-card {
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.lead-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+.lead-card .pill {
+    background: var(--soft);
+    color: var(--ink-2);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    padding: 5px 12px;
+}
+.lead-ic {
+    width: 54px;
+    height: 54px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.lead-ic svg {
+    width: 24px;
+    height: 24px;
+}
+.lead-card h3 {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 23px;
+    letter-spacing: -0.02em;
+}
+.lead-card p {
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--ink-2);
+}
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 980px) {
+    .lead-hero {
+        grid-template-columns: 1fr;
+        padding-top: 48px;
+        text-align: center;
+    }
+    .lead-copy {
+        align-items: center;
+    }
+    .lead-cats,
+    .lead-after {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+@media (max-width: 700px) {
+    .lead-cats,
+    .lead-after {
+        grid-template-columns: 1fr;
+    }
+    .lead-verdicts {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .lead-sec {
+        padding-top: 84px;
+    }
+}
+@media (max-width: 560px) {
+    .nl-form {
+        flex-direction: column;
+        border-radius: 26px;
+    }
+    .nl-form input {
+        text-align: center;
+    }
+    .lead-hero {
+        padding-bottom: 50px;
+    }
+    .lead-stage {
+        height: 360px;
+    }
+    .lead-page {
+        width: 210px;
+    }
+    .lead-mascot {
+        width: 84px;
+        height: 84px;
+    }
+    .lead-sticker {
+        font-size: 13px;
+        padding: 8px 12px;
+    }
+    .lead-sheet {
+        padding: 6px 18px 0;
+    }
+    .ls-q {
+        grid-template-columns: 32px 1fr;
+    }
+    .ls-q p {
+        font-size: 16px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lead-mascot {
+        animation: none;
+    }
+}

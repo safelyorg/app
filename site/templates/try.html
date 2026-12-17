@@ -1,13 +1,36 @@
 <!doctype html>
 <html lang="en">
     <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP"></script>
+<!-- Google Analytics and Meta Pixel. On this ads page the Meta Pixel
+     loads straight away, because Meta judges the ads by its page views.
+     Google Analytics is downloaded only after the page has finished
+     loading; what it is sent before that waits in a queue.
+     The Pixel is not loaded when this page is shown inside another page,
+     so one visit counts once. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag("js", new Date());
   gtag("config", "G-74QFQ6XXCP");
+  if (window.self === window.top) {
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '2388396301944921');
+    fbq('track', 'PageView');
+  }
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      var s = document.createElement("script"); s.async = true;
+      s.src = "https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP";
+      document.head.appendChild(s);
+    }, 0);
+  });
 </script>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -23,156 +46,59 @@
         <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Archivo+Black&family=Gasoek+One&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Sora:wght@500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
-        <link rel="stylesheet" href="css/base.css?v=20261105a" />
-        <link rel="stylesheet" href="css/nav.css?v=20261009a" />
-        <link rel="stylesheet" href="css/hero.css?v=20261009a" />
-        <link rel="stylesheet" href="css/how_it_works.css?v=20261009a" />
-        <link rel="stylesheet" href="css/cta_footer.css?v=20261009a" />
-        <link rel="stylesheet" href="css/responsive.css?v=20261009a" />
-        <link rel="stylesheet" href="css/try.css?v=20261009a" />
-        <link rel="stylesheet" href="css/records.css?v=20261105a" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+        <link rel="stylesheet" href="/css/ui.css?v=20261217b" />
+        <link rel="stylesheet" href="/css/pages.css?v=20261217a" />
+        <link rel="stylesheet" href="/css/try.css?v=20261217b" />
         <noscript><style>.reveal { opacity: 1 !important; animation: none !important; }</style></noscript>
-        <!-- Meta Pixel Code (Safely Pixel). Not loaded when this page is
-             shown inside another page (the sign-in box on the home page),
-             so one visit counts as one PageView. -->
-        <script>
-            if (window.self === window.top) {
-                !function(f,b,e,v,n,t,s)
-                {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-                n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-                if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-                n.queue=[];t=b.createElement(e);t.async=!0;
-                t.src=v;s=b.getElementsByTagName(e)[0];
-                s.parentNode.insertBefore(t,s)}(window, document,'script',
-                'https://connect.facebook.net/en_US/fbevents.js');
-                fbq('init', '2388396301944921');
-                fbq('track', 'PageView');
-            }
-        </script>
         <noscript><img height="1" width="1" style="display:none" alt=""
             src="https://www.facebook.com/tr?id=2388396301944921&ev=PageView&noscript=1"
         /></noscript>
-        <!-- End Meta Pixel Code -->
     </head>
     <body class="try-page">
-        <!-- menu toggle for phones (pure CSS, same as the home page) -->
-        <input
-            type="checkbox"
-            id="nav-toggle"
-            class="sr-toggle"
-            aria-label="Toggle navigation menu"
-        />
+        <input type="checkbox" id="nav-toggle" class="sr-toggle" aria-label="Toggle navigation menu" />
 
-        <!-- ============ NAV (logo + one button, no links out) ============ -->
+        <!-- ============ TOP MENU: logo, language and one button (no links out; this page is for ads) ============ -->
         <div class="navwrap">
-            <div class="wrap">
-                <nav class="nav">
-                    <a href="/" class="brand" aria-label="Safely home">
-                        <span class="mk" aria-hidden="true">
-                            <img src="images/black_logo.png" alt="" />
-                        </span>
-                        Safely
-                    </a>
-                    <div class="nav-right">
-                        <select
-                            data-safely-lang-select
-                            class="lang-select try-lang"
-                            aria-label="Choose language"
-                        ></select>
-                        <a
-                            href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf"
-                            class="btn btn-sun try-nav-btn"
-                            target="_blank"
-                            rel="noopener"
-                            data-install
-                            ><span data-i18n="try.nav_btn">Add to Chrome</span>
-                            <svg viewBox="0 0 24 24" fill="none">
-                                <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
-                        </a>
-                        <label
-                            class="hamb"
-                            for="nav-toggle"
-                            aria-label="Open menu"
-                            ><span></span
-                        ></label>
-                    </div>
-                </nav>
-            </div>
+            <nav class="nav" aria-label="Main">
+                <a href="/" class="brand" aria-label="Safely home">
+                    <img src="/images/black_logo.png" alt="" width="34" height="34" />
+                    Safely
+                </a>
+                <div class="nav-right">
+                    <select data-safely-lang-select class="lang-select" aria-label="Choose language"></select>
+                    <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener" data-install><span data-i18n="try.nav_btn">Add to Chrome</span></a>
+                    <label class="hamb" for="nav-toggle" aria-label="Open menu"><span></span></label>
+                </div>
+            </nav>
         </div>
-
         <!-- phone menu: language + install button -->
         <div class="drawer" id="drawer">
-            <select
-                data-safely-lang-select
-                class="lang-select lang-select-drawer"
-                aria-label="Choose language"
-            ></select>
-            <a
-                href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf"
-                class="btn btn-sun"
-                target="_blank"
-                rel="noopener"
-                data-install
-                ><span data-i18n="try.nav_btn">Add to Chrome</span>
-                <svg viewBox="0 0 24 24" fill="none">
-                    <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-            </a>
+            <select data-safely-lang-select class="lang-select lang-select-drawer" aria-label="Choose language"></select>
+            <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener" data-install><span data-i18n="try.nav_btn">Add to Chrome</span></a>
         </div>
-        <label
-            class="drawer-backdrop"
-            for="nav-toggle"
-            aria-hidden="true"
-        ></label>
+        <label class="drawer-backdrop" for="nav-toggle" aria-hidden="true"></label>
 
-        <!-- ============ HERO ============ -->
-        <section class="hero">
-            <div class="wrap">
-                <span class="badge r"><span class="bd"></span><span data-i18n="try.badge">For buyers on Alibaba &amp; B2B marketplaces</span></span>
-                <div class="hero-title">
-                    <svg class="hero-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                        <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="44" cy="46" r="12" fill="#161616" />
-                        <circle cx="100" cy="46" r="12" fill="#161616" />
-                    </svg>
-                    <h1 class="disp" data-i18n="try.headline">
-                        SPOT<br />
+        <main>
+        <!-- ============ PAGE TOP ============ -->
+        <section class="page-hero dots try-top">
+            <img class="peek-l" src="/images/mascot.svg" alt="" width="170" height="170" decoding="async" fetchpriority="low" />
+            <img class="peek-r" src="/images/mascot-up.svg" alt="" width="170" height="170" decoding="async" fetchpriority="low" />
+            <div class="page-hero-in">
+                <span class="tag"><span class="spark">✦</span><span data-i18n="try.badge">For buyers on Alibaba &amp; B2B marketplaces</span></span>
+                <h1 data-i18n="try.headline">SPOT<br />
                         FAKE<br />
-                        SUPPLIERS
-                    </h1>
-                </div>
-                <p class="sub" data-i18n="try.sub">
-                    Open any supplier's page and Safely checks them in 10
-                    seconds, before you pay.
-                </p>
-                <div class="hero-cta">
-                    <a
-                        href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf"
-                        class="btn btn-lg btn-sun"
-                        target="_blank"
-                        rel="noopener"
-                        data-install
-                        ><span data-i18n="try.cta">Add to Chrome — It's Free</span>
-                        <svg viewBox="0 0 24 24" fill="none">
-                            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                    </a>
-                </div>
+                        SUPPLIERS</h1>
+                <p data-i18n="try.sub">Open any supplier's page and Safely checks them in 10 seconds, before you pay.</p>
+                <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg btn-white" target="_blank" rel="noopener" data-install><span data-i18n="try.cta">Add to Chrome — It's Free</span> →</a>
                 <p class="try-note" data-i18n="try.note">5 free scans every month · No credit card · Chrome on desktop</p>
-                <p class="try-mobile" data-i18n="try.mobile">
-                    On your phone? Safely runs in Chrome on a computer. Open
-                    <b>safely.sh/try</b> on your laptop to install it.
-                </p>
+                <p class="try-mobile" data-i18n="try.mobile">On your phone? Safely runs in Chrome on a computer. Open <b>safely.sh/try</b> on your laptop to install it.</p>
+            </div>
+        </section>
 
-                <!-- live scan preview -->
+        <!-- ============ A SUPPLIER PAGE BEING CHECKED ============ -->
+        <section class="try-stage-sec">
+<!-- live scan preview -->
                 <div class="hero-stage" aria-hidden="true">
                     <div class="hs-win">
                         <div class="hs-bar"><i></i><i></i><i></i><span class="hs-url">alibaba.com/product-detail/led-panel-light…</span></div>
@@ -187,31 +113,25 @@
                                 <div class="hs-btns"><span></span><span></span></div>
                             </div>
                             <div class="hs-panel">
-                                <div class="hs-ph"><span class="hs-shield"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="#191c22" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>Safely</div>
+                                <div class="hs-ph"><span class="hs-shield"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>Safely</div>
                                 <div class="hs-score"><b>82</b><span>/100</span></div>
                                 <div class="hs-verdict" data-i18n="try.hs_verdict">High risk</div>
                                 <div class="hs-bars"><i style="--w: 92%"></i><i style="--w: 70%"></i><i style="--w: 45%"></i></div>
                             </div>
                         </div>
                     </div>
-                    <span class="hs-flag fl1 bad"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="#191c22" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag1">Full prepayment requested</span></span>
-                    <span class="hs-flag fl2 good"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="#191c22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span data-i18n="try.flag2">Verified on platform</span></span>
-                    <span class="hs-flag fl3 warn"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="#191c22" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag3">Company founded this year</span></span>
-                    <span class="hs-flag fl4 bad"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="#191c22" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag4">Reported by 2 buyers</span></span>
+                    <span class="hs-flag fl1 bad"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag1">Full prepayment requested</span></span>
+                    <span class="hs-flag fl2 good"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span data-i18n="try.flag2">Verified on platform</span></span>
+                    <span class="hs-flag fl3 warn"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag3">Company founded this year</span></span>
+                    <span class="hs-flag fl4 bad"><span class="d"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5m0 4h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></span><span data-i18n="try.flag4">Reported by 2 buyers</span></span>
                 </div>
-            </div>
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#fbf7ed" />
-                </svg>
-            </div>
-        </section>
 
-        <!-- ============ PLATFORMS ============ -->
-        <section class="try-platforms">
+        </section>
+<!-- ============ PLATFORMS ============ -->
+        <section class="try-sec try-platforms">
             <div class="wrap">
                 <p class="lblabel" data-i18n="try.works_on">Works today on</p>
-                <div class="try-chips reveal" data-platforms="chips">
+                <div class="try-chips" data-platforms="chips">
                     <!-- Added by js/platforms.js (the one list of platforms). -->
                 </div>
             </div>
@@ -219,19 +139,14 @@
 
 
         <!-- ============ BEFORE / AFTER ============ -->
-        <section class="sec try-vs">
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#f1ebda" />
-                </svg>
-            </div>
+        <section class="try-sec try-vs">
             <div class="wrap">
-                <div class="head reveal">
-                    <span class="badge r"><span class="bd"></span><span data-i18n="try.vs_badge">The old way vs Safely</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.vs_title">Hours of checking. Or 10 seconds.</h2>
+                <div class="sec-head">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.vs_badge">The old way vs Safely</span></span>
+                    <h2 class="h2" data-i18n="try.vs_title">Hours of checking. Or 10 seconds.</h2>
                 </div>
                 <div class="vs-grid">
-                    <div class="vs-card vs-old reveal">
+                    <div class="vs-card vs-old">
                         <span class="vs-tag" data-i18n="try.vs_old_tag">Without Safely</span>
                         <ul>
                             <li><span class="x">✕</span><span data-i18n="try.vs_o1">Google the company name and hope something comes up</span></li>
@@ -242,9 +157,9 @@
                         <div class="vs-time" data-i18n="try.vs_old_time"><b>1–3 hours</b> per supplier</div>
                     </div>
                     <div class="vs-arrow" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="#191c22" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
                     </div>
-                    <div class="vs-card vs-new reveal d1">
+                    <div class="vs-card vs-new">
                         <span class="vs-tag" data-i18n="try.vs_new_tag">With Safely</span>
                         <ul>
                             <li><span class="ok">✓</span><span data-i18n="try.vs_n1">Open the supplier's page — the check starts by itself</span></li>
@@ -259,16 +174,11 @@
         </section>
 
         <!-- ============ SAMPLE REPORT ============ -->
-        <section class="sec try-report" style="background: var(--cream-2)">
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#fbf7ed" />
-                </svg>
-            </div>
+        <section class="try-sec try-report">
             <div class="wrap rep-grid">
-                <div class="rep-text reveal">
-                    <span class="badge p"><span class="bd"></span><span data-i18n="try.rep_badge">What you see</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.rep_title">A clear answer, with the reasons.</h2>
+                <div class="rep-text">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.rep_badge">What you see</span></span>
+                    <h2 class="h2" data-i18n="try.rep_title">A clear answer, with the reasons.</h2>
                     <p data-i18n="try.rep_sub">Safely opens beside the supplier's page with a 0–100 risk score. Every signal says what was found, so you know exactly why a supplier looks safe or risky.</p>
                     <ul class="rep-legend">
                         <li><i class="lg-bad"></i><span data-i18n="try.leg_red"><b>Red</b> — a serious warning</span></li>
@@ -280,11 +190,11 @@
                         <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
                     </a>
                 </div>
-                <div class="rep-shell reveal d1" aria-label="Example Safely risk report">
+                <div class="rep-shell" aria-label="Example Safely risk report">
                     <span class="rep-sticker" data-i18n="try.rep_sticker">Example report</span>
                     <div class="rep">
                         <div class="rep-head">
-                            <span class="brand"><span class="mk" aria-hidden="true"><img src="images/black_logo.png" alt="" /></span>Safely</span>
+                            <span class="brand"><span class="mk" aria-hidden="true"><img src="/images/black_logo.png" alt="" /></span>Safely</span>
                             <span class="rep-lab" data-i18n="try.rep_lab">Supplier check</span>
                         </div>
                         <div class="rep-score">
@@ -318,53 +228,48 @@
         </section>
 
         <!-- ============ WHAT IT CATCHES ============ -->
-        <section class="sec try-catch">
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#f1ebda" />
-                </svg>
-            </div>
+        <section class="try-sec try-catch">
             <div class="wrap">
-                <div class="head reveal">
-                    <span class="badge o"><span class="bd"></span><span data-i18n="try.c_badge">What Safely catches</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.c_title">The warning signs you'd miss.</h2>
+                <div class="sec-head">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.c_badge">What Safely catches</span></span>
+                    <h2 class="h2" data-i18n="try.c_title">The warning signs you'd miss.</h2>
                     <p data-i18n="try.c_sub">Each supplier is checked on 19 signals. These are the ones that matter most before you pay.</p>
                 </div>
-                <div class="catch-grid reveal d1">
+                <div class="catch-grid">
                     <article class="catch">
-                        <span class="catch-ic bad"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6" stroke="#191c22" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                        <span class="catch-ic bad"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
                         <h3 data-i18n="try.c1t">Risky payment terms</h3>
                         <p data-i18n="try.c1p">Full payment before shipping, or untraceable methods like Western Union.</p>
                     </article>
                     <article class="catch">
-                        <span class="catch-ic warn"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="3" stroke="#191c22" stroke-width="2.3" /><path d="M3 10h18M8 3v4M16 3v4" stroke="#191c22" stroke-width="2.3" stroke-linecap="round" /></svg></span>
+                        <span class="catch-ic warn"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2.3" /><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" /></svg></span>
                         <h3 data-i18n="try.c2t">Brand-new companies</h3>
                         <p data-i18n="try.c2p">Suppliers founded this year, with no track record to rely on.</p>
                     </article>
                     <article class="catch">
-                        <span class="catch-ic warn"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z" stroke="#191c22" stroke-width="2.3" stroke-linejoin="round" /><path d="M12 9v4m0 3h.01" stroke="#191c22" stroke-width="2.4" stroke-linecap="round" /></svg></span>
+                        <span class="catch-ic warn"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" /><path d="M12 9v4m0 3h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></span>
                         <h3 data-i18n="try.c3t">Unverified profiles</h3>
                         <p data-i18n="try.c3p">No platform verification, and contact details that don't add up.</p>
                     </article>
                     <article class="catch">
-                        <span class="catch-ic info"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h9l4 4v14H6z" stroke="#191c22" stroke-width="2.3" stroke-linejoin="round" /><path d="M9 12h7M9 16h5" stroke="#191c22" stroke-width="2.3" stroke-linecap="round" /></svg></span>
+                        <span class="catch-ic info"><svg viewBox="0 0 24 24" fill="none"><path d="M6 3h9l4 4v14H6z" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" /><path d="M9 12h7M9 16h5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" /></svg></span>
                         <h3 data-i18n="try.c4t">Vague listings</h3>
                         <p data-i18n="try.c4p">Copy-paste product pages with no real price, order or delivery details.</p>
                     </article>
                     <article class="catch">
-                        <span class="catch-ic info"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2.5" stroke="#191c22" stroke-width="2.3" /><path d="M8 10V7a4 4 0 018 0v3" stroke="#191c22" stroke-width="2.3" stroke-linecap="round" /></svg></span>
+                        <span class="catch-ic info"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2.5" stroke="currentColor" stroke-width="2.3" /><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" /></svg></span>
                         <h3 data-i18n="try.c5t">Licensed products</h3>
                         <p data-i18n="try.c5p">Products that need a licence, sold by someone who isn't the maker.</p>
                     </article>
                     <article class="catch">
-                        <span class="catch-ic bad"><svg viewBox="0 0 24 24" fill="none"><path d="M5 21V4M5 4h11l-2 4 2 4H5" stroke="#191c22" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                        <span class="catch-ic bad"><svg viewBox="0 0 24 24" fill="none"><path d="M5 21V4M5 4h11l-2 4 2 4H5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
                         <h3 data-i18n="try.c6t">Reported by other buyers</h3>
                         <p data-i18n="try.c6p">Suppliers that other Safely users have already reported as scams.</p>
                     </article>
                 </div>
-                <div class="soon-strip reveal d2">
+                <div class="soon-strip">
                     <div class="soon-item">
-                        <span class="rec-ic" style="--c: var(--sky-card)"><svg viewBox="0 0 24 24" fill="none"><path d="M4 10h16M6 10v8m4-8v8m4-8v8m4-8v8M3 21h18M12 3l9 5H3l9-5z" stroke="#161616" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                        <span class="rec-ic" style="--c: var(--sky-card)"><svg viewBox="0 0 24 24" fill="none"><path d="M4 10h16M6 10v8m4-8v8m4-8v8m4-8v8M3 21h18M12 3l9 5H3l9-5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                         <div>
                             <span class="soon-tag" data-i18n="try.soon.tag">Coming soon</span>
                             <h3 data-i18n="try.soon.t1">Official records</h3>
@@ -372,7 +277,7 @@
                         </div>
                     </div>
                     <div class="soon-item">
-                        <span class="rec-ic" style="--c: var(--mint)"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="#161616" stroke-width="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01" stroke="#161616" stroke-width="2" stroke-linecap="round"/></svg></span>
+                        <span class="rec-ic" style="--c: var(--mint)"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
                         <div>
                             <span class="soon-tag live" data-i18n="try.soon.tag2">New</span>
                             <h3 data-i18n="try.soon.t2">Seller websites</h3>
@@ -384,60 +289,50 @@
         </section>
 
         <!-- ============ HOW IT WORKS ============ -->
-        <section class="sec try-how" style="background: var(--cream-2)">
+        <section class="try-sec try-how">
             <div class="wrap">
-                <div class="head reveal">
-                    <span class="badge p"><span class="bd"></span><span data-i18n="try.how_badge">How it works</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.how_title">Install once. Check every supplier.</h2>
+                <div class="sec-head">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.how_badge">How it works</span></span>
+                    <h2 class="h2" data-i18n="try.how_title">Install once. Check every supplier.</h2>
                 </div>
-                <div class="steps reveal d1">
+                <div class="steps">
                     <div class="step">
                         <span class="snum" data-i18n="try.s1n">01 · Install</span>
-                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="#161616" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
                         <h3 data-i18n="try.s1h">Add to Chrome</h3>
                         <p data-i18n="try.s1p">One click from the Chrome Web Store. No setup.</p>
                     </div>
                     <div class="step">
                         <span class="snum" data-i18n="try.s2n">02 · Browse</span>
-                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#161616" stroke-width="2.2" /><path d="M16 16l5 5" stroke="#161616" stroke-width="2.2" stroke-linecap="round" /></svg></span>
+                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.2" /><path d="M16 16l5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></span>
                         <h3 data-i18n="try.s2h">Open a supplier</h3>
                         <p data-i18n="try.s2p">Visit any product or company page on a supported marketplace.</p>
                     </div>
                     <div class="step">
                         <span class="snum" data-i18n="try.s3n">03 · Decide</span>
-                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z" stroke="#161616" stroke-width="2.2" stroke-linejoin="round" /><path d="M9 12l2 2 4-4" stroke="#161616" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                        <span class="sic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
                         <h3 data-i18n="try.s3h">See the risk score</h3>
                         <p data-i18n="try.s3p">A 0–100 score with plain reasons, in about 10 seconds.</p>
                     </div>
                 </div>
-                <div class="try-stats reveal d2">
+                <div class="try-stats">
                     <div><b>15</b><span data-i18n="try.st1">signals per supplier</span></div>
                     <div><b>10s</b><span data-i18n="try.st2">per check</span></div>
                     <div><b data-platforms="count">10</b><span data-i18n="try.st3">marketplaces</span></div>
                     <div><b>5</b><span data-i18n="try.st4">free scans a month</span></div>
                 </div>
             </div>
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#ffffff" />
-                </svg>
-            </div>
         </section>
 
 
         <!-- ============ PLANS (short) ============ -->
-        <section class="sec try-plans" style="background: #ffffff">
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#f1ebda" />
-                </svg>
-            </div>
+        <section class="try-sec try-plans">
             <div class="wrap">
-                <div class="head reveal">
-                    <span class="badge o"><span class="bd"></span><span data-i18n="try.p_badge">Free to start</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.p_title">Start free. Upgrade only if you need more.</h2>
+                <div class="sec-head">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.p_badge">Free to start</span></span>
+                    <h2 class="h2" data-i18n="try.p_title">Start free. Upgrade only if you need more.</h2>
                 </div>
-                <div class="plan-row reveal d1">
+                <div class="plan-row">
                     <div class="plan plan-free">
                         <span class="plan-pill" data-i18n="try.p_pill">Start here</span>
                         <div class="plan-name">Free</div>
@@ -458,86 +353,58 @@
                         <p data-i18n="try.p3d">Unlimited people, scans and watched suppliers. API coming soon.</p>
                     </div>
                 </div>
-                <p class="plan-note reveal d2" data-i18n="try.p_note">Yearly plans save 40%. You can upgrade any time from inside Safely.</p>
+                <p class="plan-note" data-i18n="try.p_note">Yearly plans save 40%. You can upgrade any time from inside Safely.</p>
             </div>
         </section>
 
         <!-- ============ FAQ (short) ============ -->
-        <section class="sec try-faq" style="background: var(--cream-2)">
-            <div class="wv down" aria-hidden="true">
-                <svg viewBox="0 0 1440 80" preserveAspectRatio="none">
-                    <path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#ffffff" />
-                </svg>
-            </div>
+        <section class="try-sec try-faq">
             <div class="wrap">
-                <div class="head reveal">
-                    <span class="badge p"><span class="bd"></span><span data-i18n="try.q_badge">Questions</span></span>
-                    <h2 class="disp gasoek" data-i18n="try.q_title">Before you install.</h2>
+                <div class="sec-head">
+                    <span class="tag"><span class="spark">✦</span><span data-i18n="try.q_badge">Questions</span></span>
+                    <h2 class="h2" data-i18n="try.q_title">Before you install.</h2>
                 </div>
-                <div class="tq reveal d1">
+                <div class="tq">
                     <details open>
-                        <summary><span data-i18n="try.q1">Is it really free?</span><span class="tq-ic">+</span></summary>
+                        <summary><span data-i18n="try.q1">Is it really free?</span><span class="qic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span></summary>
                         <p data-i18n="try.a1">Yes. Every account gets 5 supplier scans a month with no credit card. They come back every month on the day you signed up.</p>
                     </details>
                     <details>
-                        <summary><span data-i18n="try.q2">Which sites does it work on?</span><span class="tq-ic">+</span></summary>
+                        <summary><span data-i18n="try.q2">Which sites does it work on?</span><span class="qic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span></summary>
                         <p><span data-platforms="names">Alibaba, Made-in-China, Global Sources, TradeWheel, ExportHub, B2Brazil, ThomasNet, B2BMap, Kompass, Wholesale Central</span>. <span data-i18n="try.a2">Open a product or company page and the check starts by itself.</span></p>
                     </details>
                     <details>
-                        <summary><span data-i18n="try.q3">Does it work on my phone?</span><span class="tq-ic">+</span></summary>
+                        <summary><span data-i18n="try.q3">Does it work on my phone?</span><span class="qic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span></summary>
                         <p data-i18n="try.a3">Not yet. Safely is a Chrome extension, so it runs in Chrome on a laptop or desktop computer.</p>
                     </details>
                     <details>
-                        <summary><span data-i18n="try.q4">What data does Safely collect?</span><span class="tq-ic">+</span></summary>
+                        <summary><span data-i18n="try.q4">What data does Safely collect?</span><span class="qic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span></summary>
                         <p data-i18n="try.a4">Only the supplier and listing details on the pages you open on supported marketplaces. We never track your other browsing and never sell your data.</p>
                     </details>
                     <details>
-                        <summary><span data-i18n="try.q5">Is the score a guarantee?</span><span class="tq-ic">+</span></summary>
+                        <summary><span data-i18n="try.q5">Is the score a guarantee?</span><span class="qic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span></summary>
                         <p data-i18n="try.a5">No. It's a fast, clear check that shows you the warning signs. The final decision is always yours.</p>
                     </details>
                 </div>
             </div>
         </section>
 
-        <!-- ============ FINAL CTA ============ -->
-        <section class="sec finalcta">
-            <div class="wrap">
-                <div class="cta-stage reveal">
-                    <svg class="cta-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                        <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="44" cy="46" r="12" fill="#161616" />
-                        <circle cx="100" cy="46" r="12" fill="#161616" />
-                    </svg>
-                    <span class="cta-sticker" aria-hidden="true" data-i18n="try.f_sticker">Free to start</span>
-                    <div class="box">
-                        <span class="deco d1" aria-hidden="true">✦</span><span class="deco d2" aria-hidden="true">✦</span>
-                        <h2 class="disp gasoek" style="margin-top: 6px" data-i18n="try.f_title">Check your next supplier first.</h2>
-                        <p data-i18n="try.f_sub">5 free scans every month. No credit card. Works the moment you open a supplier's page.</p>
-                        <div class="cta-row">
-                            <a
-                                href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf"
-                                class="btn btn-lg btn-sun"
-                                target="_blank"
-                                rel="noopener"
-                                data-install
-                                ><span data-i18n="try.cta">Add to Chrome — It's Free</span>
-                                <svg viewBox="0 0 24 24" fill="none">
-                                    <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                                </svg>
-                            </a>
-                        </div>
-                    </div>
-                </div>
+                <!-- ============ FINAL CALL TO ACTION ============ -->
+        <section class="final">
+            <div class="final-box">
+                <img class="mascot-top" loading="lazy" decoding="async" src="/images/mascot-up.svg" alt="" width="200" height="200" />
+                <span class="tag" data-i18n="try.f_sticker">Free to start</span>
+                <h2 class="h2" data-i18n="try.f_title">Check your next supplier first.</h2>
+                <p data-i18n="try.f_sub">5 free scans every month. No credit card. Works the moment you open a supplier's page.</p>
+                <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg" target="_blank" rel="noopener" data-install><span data-i18n="try.cta">Add to Chrome — It's Free</span> →</a>
             </div>
         </section>
+        </main>
 
-        <!-- ============ FOOTER (short) ============ -->
+<!-- ============ FOOTER (short) ============ -->
         <footer class="try-footer">
             <div class="wrap">
-                <div class="fbottom">
+                <div class="fbottom"><a href="/" class="brand" aria-label="Safely home"><img src="/images/black_logo.png" alt="" width="28" height="28" />Safely</a>
                     <div class="cp" data-i18n="footer.copyright">© 2026 Safely. All rights reserved.</div>
                     <div class="links">
                         <a href="/#m-privacy" data-i18n="footer.privacy">Privacy</a><a href="/#m-terms" data-i18n="footer.terms_short">Terms</a><a href="mailto:help@safely.sh">help@safely.sh</a>
@@ -546,9 +413,10 @@
             </div>
         </footer>
 
-        <script src="js/tracking.js"></script>
-        <script src="js/platforms.js"></script>
-        <script src="js/i18n.js"></script>
+                <script src="/js/tracking.js"></script>
+        <script src="/js/platforms.js"></script>
+        <script src="/js/i18n.js"></script>
+        <script src="/js/nav.js?v=20261217a"></script>
         <script>
             // Fades sections in as they scroll into view.
             (function () {

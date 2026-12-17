@@ -1,0 +1,198 @@
+/* ============================================================
+   LEGAL — the Privacy Policy (/privacy) and Terms of Service
+   (/terms) pages. A list of the parts on the left that stays in
+   view, and the parts as numbered white cards on the right.
+   Uses ui.css, and the purple top and dark box from pages.css.
+   ============================================================ */
+
+.page-hero.legal-top .page-hero-in {
+    padding: 56px 0 90px;
+}
+.legal-top h1 {
+    font-size: clamp(44px, 6.5vw, 88px);
+}
+
+.legal {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 70px var(--pad-x) 0;
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    align-items: start;
+    gap: 40px;
+}
+
+/* the list of parts: stays in view while you read */
+.legal-toc {
+    position: sticky;
+    top: 110px;
+}
+.legal-toc nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+}
+.legal-toc a {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.legal-toc a:hover {
+    background: var(--soft);
+    color: var(--ink);
+}
+.legal-toc .n {
+    flex: none;
+    font-family: var(--font-head);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--peri-deep);
+}
+
+/* the parts */
+.legal-doc {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+/* "Last updated: ..." */
+.legal-note {
+    align-self: flex-start;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: var(--peri-soft);
+    color: var(--ink-2);
+    font-size: 14.5px;
+    line-height: 1.5;
+}
+.legal-note b {
+    color: var(--ink);
+}
+.legal-note a,
+.legal-body a {
+    color: var(--peri-deep);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.legal-card {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: 18px;
+    padding: 30px;
+    background: #fff;
+    border: 1px solid #ececE8;
+    border-radius: 28px;
+    box-shadow: var(--shadow);
+    scroll-margin-top: 110px; /* the sticky menu does not cover the title */
+}
+.legal-n {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    background: var(--peri-soft);
+    color: var(--peri-deep);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 17px;
+}
+.legal-card:nth-child(4n + 3) .legal-n {
+    background: #fff4dc;
+    color: #8a5a00;
+}
+.legal-card:nth-child(4n) .legal-n {
+    background: var(--mint-soft);
+    color: #0b6b4d;
+}
+.legal-card:nth-child(4n + 1) .legal-n {
+    background: var(--red-soft);
+    color: #b3261e;
+}
+.legal-body {
+    min-width: 0;
+}
+.legal-body h2 {
+    margin: 10px 0 14px;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: clamp(22px, 2.4vw, 28px);
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+}
+.legal-body p {
+    font-size: 16.5px;
+    line-height: 1.7;
+    color: var(--ink-2);
+}
+.legal-body ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.legal-body li {
+    position: relative;
+    padding-left: 22px;
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+}
+.legal-body li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.65em;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--peri);
+}
+.legal-body b {
+    color: var(--ink);
+}
+
+@media (max-width: 900px) {
+    .legal {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        padding-top: 48px;
+    }
+    /* on small screens the list sits above the text and does not stay in view */
+    .legal-toc {
+        position: static;
+    }
+    .legal-toc nav {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+@media (max-width: 560px) {
+    .legal-toc nav {
+        grid-template-columns: 1fr;
+    }
+    .legal-card {
+        grid-template-columns: 1fr;
+        gap: 6px;
+        padding: 22px;
+    }
+    .legal-note {
+        border-radius: 18px;
+    }
+}

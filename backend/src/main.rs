@@ -1,4 +1,7 @@
-use axum::http::{HeaderValue, Method, header};
+use axum::extract::Request;
+use axum::http::{HeaderValue, Method, Uri, header};
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::serve;
 use axum::{Router, response::Redirect, routing::get};
 use backend::db::{bootstrap::run_grants, connection::load_pool};
@@ -45,6 +48,44 @@ fn build_cors_layer() -> CorsLayer {
 /// The "page not found" page. Any address that does not exist gets
 /// this page with a real 404 status, so Google does not index it.
 const NOT_FOUND_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../site/templates/404.html");
+
+/// How long browsers (and Cloudflare) may keep a public file.
+///
+/// - A CSS or JS file with a version in its address (ui.css?v=20261217b)
+///   never changes: a new version gets a new address. So it is kept for
+///   a year and the browser does not even ask again. This is the big
+///   speed win for a second visit.
+/// - Pictures and fonts: one day.
+/// - Pages and everything else: 10 minutes, as before.
+///
+/// Rule for the future: when you change a CSS or JS file, change its ?v=
+/// in the pages too (that was already the rule), or visitors keep the
+/// old file.
+fn cache_rule(uri: &Uri) -> &'static str {
+    let path = uri.path();
+    let versioned = uri
+        .query()
+        .is_some_and(|q| q.split('&').any(|p| p.starts_with("v=")));
+    if versioned && (path.starts_with("/css/") || path.starts_with("/js/")) {
+        "public, max-age=31536000, immutable"
+    } else if path.starts_with("/images/") || path.starts_with("/fonts/") {
+        "public, max-age=86400"
+    } else {
+        "public, max-age=600"
+    }
+}
+
+/// Puts `cache_rule` on every public answer that worked. A missing file
+/// (404) keeps the short time.
+async fn set_cache_time(req: Request, next: Next) -> Response {
+    let rule = cache_rule(req.uri());
+    let mut res = next.run(req).await;
+    if res.status().is_success() {
+        res.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static(rule));
+    }
+    res
+}
 
 fn build_router(app_pool: Pool<Postgres>) -> Router {
     // API + dashboard: genuinely dynamic, often authenticated, per-user
@@ -160,7 +201,9 @@ fn build_router(app_pool: Pool<Postgres>) -> Router {
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("public, max-age=600"),
-        ));
+        ))
+        // Longer times for versioned CSS/JS and for pictures (cache_rule).
+        .layer(middleware::from_fn(set_cache_time));
 
     dynamic_routes
         .merge(public_routes)

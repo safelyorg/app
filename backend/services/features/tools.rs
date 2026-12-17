@@ -62,6 +62,8 @@ use chrono::{Datelike, NaiveDate, Utc};
 use pulldown_cmark::{Options, Parser, html};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub const SITE_URL: &str = "https://safely.sh";
 /// Holds the two folders: tools/ and blogs/.
@@ -88,11 +90,10 @@ const COMING_SOON: &[(&str, &str)] = &[
 /// A tool or blog published this many days ago or less gets a "New" tag
 /// (only the newest one).
 const NEW_FOR_DAYS: i64 = 30;
-/// The address part that opens the "Blogs" side of the list: /tools#blogs
-pub const BLOGS_TAB: &str = "#blogs";
 
 const TOOL_TEMPLATE: &str = include_str!("../../../site/templates/tool.html");
 const TOOLS_TEMPLATE: &str = include_str!("../../../site/templates/tools.html");
+const BLOGS_TEMPLATE: &str = include_str!("../../../site/templates/blogs.html");
 /// The site's "page not found" page, shown for a tool or blog that does not exist.
 pub const NOT_FOUND_PAGE: &str = include_str!("../../../site/templates/404.html");
 
@@ -121,15 +122,44 @@ const ENGLISH: &[(&str, &str)] = &[
     ("nav.partners", "Partners"),
     ("nav.tools", "Free Tools"),
     ("try.nav_btn", "Add to Chrome"),
+    // The top menu and footer shared with the home page (Dec 2026 design)
+    ("menu.about_d", "Why we built Safely"),
+    ("menu.all_tools", "See all free tools →"),
+    ("menu.badge_ai", "Analyzed by<br />Claude AI"),
+    ("menu.badge_cws", "Available in the<br />Chrome Web Store"),
+    ("menu.blog", "Blog"),
+    ("menu.blog_d", "Scam patterns and safe-buying guides"),
+    ("menu.careers_d", "Join us"),
+    ("menu.contact_d", "Talk to the team"),
+    ("menu.dac", "Domain Age Checker"),
+    ("menu.dac_d", "See how old a website really is"),
+    ("menu.feat_btn", "Check age"),
+    ("menu.feat_kicker", "FREE · NO SIGN-UP"),
+    ("menu.feat_t1", "Is this website"),
+    ("menu.feat_t2", "safe to buy from?"),
+    ("menu.free_tools", "Free tools"),
+    ("menu.ldc", "Lookalike Domain Checker"),
+    ("menu.ldc_d", "Spot fake copies of real websites"),
+    ("menu.learn", "Learn"),
+    ("menu.partners_d", "Work with Safely"),
+    ("menu.resources", "Resources"),
+    ("menu.score", "Free Scorecard"),
+    ("menu.score_d", "A supplier checklist, sent to your inbox"),
+    ("menu.tag_email", "Email"),
+    ("menu.tag_new", "New"),
+    ("menu.all_a", "See all"),
+    ("menu.all_b", "free tools"),
+    ("menu.walk_kicker", "LIVE WALKTHROUGH"),
+    ("menu.walk_p", "We'll walk you through it, step by step."),
+    ("menu.walk_t1", "See Safely check"),
+    ("menu.walk_t2", "a real supplier."),
+    ("pricing.book_session", "Book a session"),
     // The list page
     ("tools.lang_label", "Choose language"),
-    (
-        "tools.list_title_tag",
-        "Free Supplier Check Tools and Guides | Safely",
-    ),
+    ("tools.list_title_tag", "Free Supplier Check Tools | Safely"),
     (
         "tools.list_description",
-        "Free tools and plain-language guides for B2B buyers: check a supplier's website, email or bank details, and learn to spot payment scams before you send money.",
+        "Free tools for B2B buyers: check a supplier's website, email or bank details in seconds, before you send money.",
     ),
     ("tools.badge", "Free tools"),
     (
@@ -138,11 +168,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "tools.list_sub",
-        "Check a website, an email or bank details in seconds, and read plain-language guides for B2B buyers. Free, with no sign-up.",
+        "Check a website, an email or bank details in seconds. Free, with no sign-up.",
     ),
-    ("tools.tabs_label", "Choose what to see"),
-    ("tools.tab_tools", "Free Tools"),
-    ("tools.tab_blogs", "Blogs"),
     (
         "tools.intro_tools",
         "Free checks you can run in seconds, before you pay a supplier. No sign-up.",
@@ -189,6 +216,23 @@ const ENGLISH: &[(&str, &str)] = &[
     (
         "tools.cta_sub",
         "Safely checks 19 signals on any supplier page and shows a 0 to 100 risk score with the reasons in about 10 seconds. The free plan covers 5 scans a month, no card needed.",
+    ),
+    // Blogs: the /blog list page
+    (
+        "blogs.list_title_tag",
+        "Supplier Safety Guides for B2B Buyers | Safely Blog",
+    ),
+    (
+        "blogs.list_description",
+        "Plain-language guides for B2B buyers: how to check a supplier, spot fake websites and avoid payment scams before you send money.",
+    ),
+    (
+        "blogs.list_title",
+        "Guides to <span class=\"u\">buy safely</span>",
+    ),
+    (
+        "blogs.list_sub",
+        "How to check a supplier, spot a fake website and avoid payment scams, in plain language. Free to read.",
     ),
     // Blogs
     ("blogs.empty", "The first blogs are on their way."),
@@ -532,6 +576,14 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
 ];
 
+/// Speed: the tool and blog files, and the language files, are read
+/// once and kept in memory, instead of on every visit. They are read
+/// again after `RELOAD_AFTER`, so a new or changed tool or blog shows
+/// on the site (and in the sitemap) within a minute.
+/// Set to false to read the files on every visit, as before.
+pub const KEEP_IN_MEMORY: bool = true;
+pub const RELOAD_AFTER: Duration = Duration::from_secs(60);
+
 /// The page text for one language.
 pub struct Texts {
     words: HashMap<String, String>,
@@ -556,6 +608,26 @@ impl Texts {
             }
         }
         Texts { words }
+    }
+
+    /// Like `load`, but kept in memory (see KEEP_IN_MEMORY).
+    pub fn cached(lang: &str, locales_dir: &Path) -> Arc<Texts> {
+        if !KEEP_IN_MEMORY {
+            return Arc::new(Texts::load(lang, locales_dir));
+        }
+        static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Arc<Texts>)>>> = OnceLock::new();
+        let mut cache = CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some((read_at, texts)) = cache.get(lang) {
+            if read_at.elapsed() < RELOAD_AFTER {
+                return Arc::clone(texts);
+            }
+        }
+        let texts = Arc::new(Texts::load(lang, locales_dir));
+        cache.insert(lang.to_string(), (Instant::now(), Arc::clone(&texts)));
+        texts
     }
 
     /// The text for a key: the language file first, then English.
@@ -625,6 +697,16 @@ pub fn tools_base(lang: &str) -> String {
         "/tools".to_string()
     } else {
         format!("/{}/tools", lang)
+    }
+}
+
+/// Where a language's blog list lives: /blog for English,
+/// /pt-br/blog for Portuguese.
+pub fn blogs_base(lang: &str) -> String {
+    if lang == DEFAULT_LANG {
+        "/blog".to_string()
+    } else {
+        format!("/{}/blog", lang)
     }
 }
 
@@ -796,7 +878,9 @@ pub fn markdown_to_html(markdown: &str) -> String {
     let parser = Parser::new_ext(markdown, options);
     let mut out = String::new();
     html::push_html(&mut out, parser);
-    out
+    // Speed: a picture in the text loads only when the reader scrolls
+    // near it, and is drawn without holding up the text.
+    out.replace("<img src=", "<img loading=\"lazy\" decoding=\"async\" src=")
 }
 
 /// The Markdown files in one folder, as (name, text). A missing folder
@@ -872,6 +956,27 @@ impl Library {
         Library::load_with(content_dir, WIDGETS)
     }
 
+    /// Like `load`, but kept in memory (see KEEP_IN_MEMORY). The pages
+    /// use this one.
+    pub fn cached(content_dir: &Path) -> Arc<Library> {
+        if !KEEP_IN_MEMORY {
+            return Arc::new(Library::load(content_dir));
+        }
+        static CACHE: OnceLock<Mutex<Option<(Instant, Arc<Library>)>>> = OnceLock::new();
+        let mut cache = CACHE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some((read_at, library)) = cache.as_ref() {
+            if read_at.elapsed() < RELOAD_AFTER {
+                return Arc::clone(library);
+            }
+        }
+        let library = Arc::new(Library::load(content_dir));
+        *cache = Some((Instant::now(), Arc::clone(&library)));
+        library
+    }
+
     pub fn load_with(content_dir: &Path, widgets: &[(&str, &str)]) -> Library {
         Library {
             languages: available_languages(content_dir)
@@ -922,13 +1027,14 @@ pub struct Version {
     pub exact: bool,
 }
 
-fn list_versions(library: &Library) -> Vec<Version> {
+/// A list page (/tools or /blog) in every language. `base` gives its address.
+fn list_versions(library: &Library, base: fn(&str) -> String) -> Vec<Version> {
     library
         .languages
         .iter()
         .map(|c| Version {
             lang: c.lang.clone(),
-            path: tools_base(&c.lang),
+            path: base(&c.lang),
             exact: true,
         })
         .collect()
@@ -1069,7 +1175,7 @@ fn tool_cards(tools: &[&Tool], lang: &str, texts: &Texts, visible: usize) -> Str
                 .as_deref()
                 .map(|src| {
                     format!(
-                        "<span class=\"tool-card-img\"><img src=\"{}\" alt=\"\" width=\"640\" height=\"320\" loading=\"lazy\" /></span>",
+                        "<span class=\"tool-card-img\"><img src=\"{}\" alt=\"\" width=\"640\" height=\"320\" loading=\"lazy\" decoding=\"async\" /></span>",
                         escape_html(src)
                     )
                 })
@@ -1144,7 +1250,7 @@ fn featured_tool(t: &Tool, lang: &str, texts: &Texts, today: NaiveDate) -> Strin
         .as_deref()
         .map(|src| {
             format!(
-                "<span class=\"tool-card-img\"><img src=\"{}\" alt=\"\" width=\"640\" height=\"320\" /></span>",
+                "<span class=\"tool-card-img\"><img src=\"{}\" alt=\"\" width=\"640\" height=\"320\" decoding=\"async\" /></span>",
                 escape_html(src)
             )
         })
@@ -1258,6 +1364,8 @@ pub fn render_tool(
     let options = lang_options(&versions, lang);
     let alternates = alternate_links(&versions);
     let base = tools_base(lang);
+    let blogs = blogs_base(lang);
+    let tool_count = library.tools(lang).len().to_string();
     let widget = fill_template(widget, &[("lang", lang)], texts);
     fill_template(
         TOOL_TEMPLATE,
@@ -1271,6 +1379,8 @@ pub fn render_tool(
             ("alternates", &alternates),
             ("lang_options", &options),
             ("tools_base", &base),
+            ("blogs_base", &blogs),
+            ("tool_count", &tool_count),
             ("widget", &widget),
             ("body", &tool.body_html),
             ("more_tools", &more),
@@ -1280,15 +1390,12 @@ pub fn render_tool(
     )
 }
 
-/// The list page: the hero, the "Free Tools / Blogs" switch, and both
-/// lists. Both are in the page (so Google sees every link); the
-/// "Blogs" side starts hidden and the switch shows it.
+/// The /tools list page: the hero and the tools (the newest one as a
+/// wide card, the others under it, then "Coming soon"). The blogs have
+/// their own page, /blog (render_blogs).
 pub fn render_tools(lang: &str, library: &Library, texts: &Texts) -> String {
     let tools: Vec<&Tool> = library.tools(lang).iter().collect();
-    let blogs: Vec<&BlogPost> = library.blogs(lang).iter().collect();
     let today = Utc::now().date_naive();
-    // The newest tool is one wide card; the others are cards under it,
-    // then the planned tools ("Coming soon").
     let tool_list = match tools.split_first() {
         None => card_list(String::new(), 0, "tools.empty", "tools.show_more", texts),
         Some((newest, rest)) => {
@@ -1307,6 +1414,20 @@ pub fn render_tools(lang: &str, library: &Library, texts: &Texts) -> String {
         }
     };
     let tool_list = format!("{}{}", tool_list, coming_soon(&tools, texts));
+    render_list_page(
+        TOOLS_TEMPLATE,
+        "tool_list",
+        &tool_list,
+        tools_base,
+        lang,
+        library,
+        texts,
+    )
+}
+
+/// The /blog list page: the hero and every blog, newest first.
+pub fn render_blogs(lang: &str, library: &Library, texts: &Texts) -> String {
+    let blogs: Vec<&BlogPost> = library.blogs(lang).iter().collect();
     let blog_list = card_list(
         blog_cards(&blogs, lang, texts, FIRST_CARDS),
         blogs.len(),
@@ -1314,29 +1435,56 @@ pub fn render_tools(lang: &str, library: &Library, texts: &Texts) -> String {
         "blogs.show_more",
         texts,
     );
-    let versions = list_versions(library);
-    let canonical = format!("{}{}", SITE_URL, tools_base(lang));
+    render_list_page(
+        BLOGS_TEMPLATE,
+        "blog_list",
+        &blog_list,
+        blogs_base,
+        lang,
+        library,
+        texts,
+    )
+}
+
+/// What both list pages share: the language menu, Google's links and
+/// the menu addresses.
+fn render_list_page(
+    template: &str,
+    list_name: &str,
+    list: &str,
+    page_base: fn(&str) -> String,
+    lang: &str,
+    library: &Library,
+    texts: &Texts,
+) -> String {
+    let versions = list_versions(library, page_base);
+    let canonical = format!("{}{}", SITE_URL, page_base(lang));
     let html_lang = hreflang(lang);
     let options = lang_options(&versions, lang);
     let alternates = alternate_links(&versions);
-    let base = tools_base(lang);
+    let tools = tools_base(lang);
+    let blogs = blogs_base(lang);
+    // The "See all N free tools" link in the top menu.
+    let tool_count = library.tools(lang).len().to_string();
     fill_template(
-        TOOLS_TEMPLATE,
+        template,
         &[
             ("lang", lang),
             ("html_lang", &html_lang),
             ("canonical", &canonical),
             ("alternates", &alternates),
             ("lang_options", &options),
-            ("tools_base", &base),
-            ("tool_list", &tool_list),
-            ("blog_list", &blog_list),
+            ("tools_base", &tools),
+            ("blogs_base", &blogs),
+            ("tool_count", &tool_count),
+            (list_name, list),
         ],
         texts,
     )
 }
 
-/// sitemap.xml: the fixed pages, then for each language the list page,
+/// sitemap.xml: the fixed pages, then for each language the two list
+/// pages (/tools and /blog),
 /// every tool and every blog. A new tool or blog is in it as soon as
 /// its file is on the server.
 pub fn render_sitemap(library: &Library) -> String {
@@ -1351,6 +1499,11 @@ pub fn render_sitemap(library: &Library) -> String {
             "  <url><loc>{}{}</loc></url>\n",
             SITE_URL,
             tools_base(&c.lang)
+        ));
+        xml.push_str(&format!(
+            "  <url><loc>{}{}</loc></url>\n",
+            SITE_URL,
+            blogs_base(&c.lang)
         ));
         for tool in &c.tools {
             xml.push_str(&format!(
@@ -1643,32 +1796,86 @@ mod tests {
     }
 
     #[test]
-    fn list_page_has_both_sides_and_a_button_each() {
+    fn tools_page_has_only_tools_and_blog_page_has_only_blogs() {
         let t = english();
         let tools: Vec<Tool> = (1..=8).rev().map(|d| tool(&format!("t{d}"), d)).collect();
-        let blogs: Vec<BlogPost> = (1..=5).rev().map(|d| post(&format!("b{d}"), d)).collect();
-        let html = render_tools("en", &library(vec![("en", tools, blogs)]), &t);
-        // Both switch buttons, tools first and chosen
-        assert!(
-            html.find("data-tab=\"tools\"").unwrap() < html.find("data-tab=\"blogs\"").unwrap()
-        );
-        assert!(
-            html.contains("id=\"blogs\""),
-            "/tools#blogs opens the blogs side"
-        );
-        // 8 tools: the newest is the wide card, then 6 shown and 1
-        // waiting, one button. 5 blogs: all shown, no button.
+        let blogs: Vec<BlogPost> = (1..=8).rev().map(|d| post(&format!("b{d}"), d)).collect();
+        let lib = library(vec![("en", tools, blogs)]);
+
+        // /tools: 8 tools: the newest is the wide card, then 6 shown and 1
+        // waiting, one button. No switch and no blogs.
+        let html = render_tools("en", &lib, &t);
+        assert!(!html.contains("data-tab="), "no Free Tools / Blogs switch");
+        assert!(!html.contains("<a href=\"/blog/"), "no blog cards");
         assert!(html.contains("<a href=\"/tools/t8\"><span class=\"tool-card-text\">"));
         assert_eq!(html.matches("class=\"tool-featured").count(), 1);
         assert_eq!(html.matches("<li hidden><a href=\"/tools/").count(), 1);
         assert_eq!(html.matches("<li><a href=\"/tools/").count(), FIRST_CARDS);
-        assert_eq!(html.matches("<li><a href=\"/blog/").count(), 5);
-        assert_eq!(html.matches("data-more hidden>").count(), 1);
         assert!(html.contains("data-more hidden>Show more tools</button>"));
-        assert!(html.contains("October 5, 2026"), "blog cards show the date");
-        // newest first
         assert!(html.find("/tools/t8").unwrap() < html.find("/tools/t1").unwrap());
+        assert!(
+            html.contains("href=\"/blog\""),
+            "the menu links to the blog page"
+        );
+        assert!(
+            html.contains("See all 8 free tools →"),
+            "the menu counts the tools"
+        );
         assert!(!html.contains("{{"));
+
+        // /blog: 8 blogs: 6 shown, 2 waiting, one button. No tools.
+        let html = render_blogs("en", &lib, &t);
+        assert!(!html.contains("data-tab="));
+        assert!(!html.contains("<a href=\"/tools/t"), "no tool cards");
+        assert_eq!(html.matches("<li><a href=\"/blog/").count(), FIRST_CARDS);
+        assert_eq!(html.matches("<li hidden><a href=\"/blog/").count(), 2);
+        assert!(html.contains("data-more hidden>Show more blogs</button>"));
+        assert!(html.contains("October 8, 2026"), "blog cards show the date");
+        assert!(html.find("/blog/b8").unwrap() < html.find("/blog/b1").unwrap());
+        assert!(html.contains("<link rel=\"canonical\" href=\"https://safely.sh/blog\""));
+        assert!(!html.contains("{{"));
+    }
+
+    #[test]
+    fn pictures_in_the_text_load_late() {
+        let html = markdown_to_html("![A fake invoice](/images/blog/invoice.png)");
+        assert!(html.contains(
+            "<img loading=\"lazy\" decoding=\"async\" src=\"/images/blog/invoice.png\" alt=\"A fake invoice\""
+        ));
+    }
+
+    #[test]
+    fn kept_in_memory_until_reload() {
+        // The same copy comes back within RELOAD_AFTER.
+        let dir = Path::new("/no/such/folder");
+        let a = Library::cached(dir);
+        let b = Library::cached(dir);
+        assert!(Arc::ptr_eq(&a, &b) || !KEEP_IN_MEMORY);
+        let a = Texts::cached("en", dir);
+        let b = Texts::cached("en", dir);
+        assert!(Arc::ptr_eq(&a, &b) || !KEEP_IN_MEMORY);
+        assert_eq!(a.get("menu.blog"), "Blog");
+    }
+
+    #[test]
+    fn blog_list_page_in_every_language() {
+        let t = english();
+        let lib = library(vec![
+            ("en", vec![], vec![post("guide", 3)]),
+            ("pt-br", vec![], vec![post("guide", 3)]),
+        ]);
+        let html = render_blogs("pt-br", &lib, &t);
+        assert!(html.contains("<html lang=\"pt-BR\""));
+        assert!(html.contains("<link rel=\"canonical\" href=\"https://safely.sh/pt-br/blog\""));
+        assert!(html.contains("href=\"/pt-br/blog/guide\""));
+        assert!(html.contains("hreflang=\"en\" href=\"https://safely.sh/blog\""));
+        assert!(
+            html.contains(
+                "<option value=\"/blog\" data-lang=\"en\" data-exact=\"true\">EN</option>"
+            )
+        );
+        assert_eq!(blogs_base("en"), "/blog");
+        assert_eq!(blogs_base("pt-br"), "/pt-br/blog");
     }
 
     #[test]
@@ -1697,8 +1904,12 @@ mod tests {
         assert!(html.contains("Coming soon"));
         assert!(html.contains("Lookalike Domain Checker"));
         assert!(html.contains("Bank Details Checker"));
-        // "Coming soon" cards are not links.
-        assert!(!html.contains("href=\"/tools/lookalike-domain-checker\""));
+        // "Coming soon" cards are not links. (Only the cards are checked:
+        // the top menu has its own fixed links to the tools.)
+        let cards = &html[html.find("<section class=\"lib\">").unwrap()..];
+        let cards = &cards[..cards.find("</section>").unwrap()];
+        assert!(cards.contains("Lookalike Domain Checker"));
+        assert!(!cards.contains("href=\"/tools/lookalike-domain-checker\""));
         // Once published, its "Coming soon" card goes away.
         let live = vec![tool("lookalike-domain-checker", 6), tool("only", 5)];
         let html = render_tools("en", &library(vec![("en", live, vec![])]), &t);
@@ -1736,8 +1947,10 @@ mod tests {
     #[test]
     fn empty_sides_show_a_note() {
         let t = english();
-        let html = render_tools("en", &library(vec![("en", vec![], vec![])]), &t);
+        let empty = library(vec![("en", vec![], vec![])]);
+        let html = render_tools("en", &empty, &t);
         assert!(html.contains("The first free tools are on their way."));
+        let html = render_blogs("en", &empty, &t);
         assert!(html.contains("The first blogs are on their way."));
         assert!(
             NOT_FOUND_PAGE.contains("noindex"),
@@ -1760,6 +1973,8 @@ mod tests {
         assert!(xml.contains("<loc>https://safely.sh/</loc>"));
         assert!(xml.contains("<loc>https://safely.sh/tools</loc>"));
         assert!(xml.contains("<loc>https://safely.sh/pt-br/tools</loc>"));
+        assert!(xml.contains("<loc>https://safely.sh/blog</loc>"));
+        assert!(xml.contains("<loc>https://safely.sh/pt-br/blog</loc>"));
         assert!(
             xml.contains("<loc>https://safely.sh/tools/older</loc><lastmod>2026-10-01</lastmod>")
         );

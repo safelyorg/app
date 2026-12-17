@@ -26,8 +26,8 @@
 
 use crate::models::blogs::BlogPost;
 use crate::services::features::tools::{
-    BLOGS_TAB, DEFAULT_LANG, Library, MORE_ITEMS, SITE_URL, Texts, Version, alternate_links,
-    blog_cards, escape_html, fill_template, hreflang, lang_options, markdown_files,
+    DEFAULT_LANG, Library, MORE_ITEMS, SITE_URL, Texts, Version, alternate_links, blog_cards,
+    blogs_base, escape_html, fill_template, hreflang, lang_options, markdown_files,
     markdown_to_html, parse_date, related, required, split_front_matter, tools_base,
 };
 use std::path::Path;
@@ -100,7 +100,7 @@ pub fn load_posts(dir: &Path) -> Vec<BlogPost> {
 }
 
 /// The same blog in every language. A language without this blog
-/// points to its list, on the "Blogs" side.
+/// points to its blog list (/pt-br/blog).
 fn blog_versions(library: &Library, slug: &str) -> Vec<Version> {
     library
         .languages
@@ -112,7 +112,7 @@ fn blog_versions(library: &Library, slug: &str) -> Vec<Version> {
                 path: if exact {
                     blog_path(&c.lang, slug)
                 } else {
-                    format!("{}{}", tools_base(&c.lang), BLOGS_TAB)
+                    blogs_base(&c.lang)
                 },
                 exact,
             }
@@ -164,6 +164,8 @@ pub fn render_blog(post: &BlogPost, lang: &str, library: &Library, texts: &Texts
     let options = lang_options(&versions, lang);
     let alternates = alternate_links(&versions);
     let base = tools_base(lang);
+    let blogs = blogs_base(lang);
+    let tool_count = library.tools(lang).len().to_string();
     fill_template(
         BLOG_TEMPLATE,
         &[
@@ -175,6 +177,8 @@ pub fn render_blog(post: &BlogPost, lang: &str, library: &Library, texts: &Texts
             ("alternates", &alternates),
             ("lang_options", &options),
             ("tools_base", &base),
+            ("blogs_base", &blogs),
+            ("tool_count", &tool_count),
             ("date_iso", &date_iso),
             ("date_human", &date_human),
             ("reading_minutes", &minutes),
@@ -283,10 +287,10 @@ mod tests {
         assert!(html.contains("More blogs"));
         assert!(html.contains("href=\"/blog/third\""));
 
-        // English-only blog: PT goes to the Portuguese list, Blogs side.
+        // English-only blog: PT goes to the Portuguese blog list.
         let html = render_blog(&en[1], "en", &lib, &t);
         assert!(html.contains(
-            "<option value=\"/pt-br/tools#blogs\" data-lang=\"pt-br\" data-exact=\"false\">PT</option>"
+            "<option value=\"/pt-br/blog\" data-lang=\"pt-br\" data-exact=\"false\">PT</option>"
         ));
         assert!(!html.contains("hreflang"));
     }

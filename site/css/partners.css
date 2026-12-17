@@ -1,238 +1,364 @@
 /* ============================================================
-   PARTNERS — affiliate program page
-   Reuses subscribe.css (hero), how_it_works.css (steps),
-   faq.css (questions) and cta_footer.css (final box + footer).
-   Only the partner-specific pieces live here.
+   PARTNERS (/partners) — the partner program page.
+   Uses the colors and fonts from ui.css, and the purple top and
+   the dark box at the end from pages.css.
    ============================================================ */
+
+/* ---------- purple top ---------- */
+.page-hero.pt-top .page-hero-in {
+    padding-bottom: 170px; /* room for the two example tickets that overlap it */
+}
 .pt-cta {
     display: flex;
-    gap: 12px;
-    justify-content: center;
     flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 6px;
 }
-.pt-note {
-    text-align: center;
-    margin: 18px auto 0;
-    font-size: 13px;
+.btn-ghost {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.55);
+    box-shadow: none;
+}
+.btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+}
+.pt-top .pt-note {
+    font-size: 14.5px;
     font-weight: 600;
-    color: #1f3a55;
-}
-.pt-sec .head {
-    margin-bottom: 40px;
-}
-.nl-hero {
-    padding-bottom: clamp(90px, 10vw, 130px);
+    opacity: 0.85;
 }
 
-/* ---------- hero: commission examples (ticket cards) ---------- */
+/* ---------- the two examples: "They pay $200, you earn $60" ---------- */
 .pt-stage {
+    position: relative;
+    z-index: 2;
+    max-width: 940px;
+    margin: -130px auto 0;
+    padding: 0 var(--pad-x);
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 18px;
-    max-width: 780px;
-    margin: clamp(40px, 5vw, 56px) auto 0;
 }
 .pt-ticket {
-    background: var(--paper);
-    border: var(--bd);
-    border-radius: 20px;
-    box-shadow: var(--sh);
-    text-align: left;
-}
-.pt-ticket:first-child {
-    transform: rotate(-2deg);
-}
-.pt-ticket:last-child {
-    transform: rotate(2deg);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
 }
 .tk-top {
-    padding: 18px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 24px 26px 20px;
 }
 .tk-plan {
-    display: block;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--muted);
 }
 .tk-pays {
-    display: block;
-    margin-top: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-2);
+}
+.tk-pays b {
+    font-family: var(--font-head);
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    margin-left: 4px;
+}
+.tk-pays small,
+.tk-earn small {
     font-size: 14px;
     font-weight: 600;
     color: var(--muted);
+    margin-left: 2px;
 }
-.tk-pays b {
-    font-family: var(--disp);
-    font-weight: 800;
-    font-size: 22px;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-}
-.tk-pays small {
-    font-size: 12px;
-}
+/* the dashed tear line between "They pay" and "You earn" */
 .tk-tear {
-    position: relative;
-    margin: 0 16px;
-    border-top: 2px dashed #e2dccb;
-}
-.tk-tear::before,
-.tk-tear::after {
-    content: "";
-    position: absolute;
-    top: -12px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    border: var(--bd);
-    background: #79a9ee;
-}
-.tk-tear::before {
-    left: -29px;
-    clip-path: inset(0 0 0 50%);
-}
-.tk-tear::after {
-    right: -29px;
-    clip-path: inset(0 50% 0 0);
+    height: 0;
+    border-top: 2px dashed var(--line);
+    margin: 0 18px;
 }
 .tk-bottom {
     display: flex;
-    align-items: baseline;
     justify-content: space-between;
-    padding: 14px 20px 18px;
-    font-size: 14px;
+    align-items: baseline;
+    gap: 12px;
+    padding: 18px 26px 24px;
+    background: var(--mint-soft);
     font-weight: 700;
+    color: #0b6b4d;
 }
 .tk-earn {
-    font-family: var(--disp);
-    font-weight: 800;
+    font-family: var(--font-head);
     font-size: 40px;
-    line-height: 1;
+    font-weight: 800;
     letter-spacing: -0.04em;
-    color: var(--mint-deep);
+    color: #0b6b4d;
 }
+.tk-earn small {
+    color: #0b6b4d;
+    opacity: 0.7;
+}
+/* the yellow "30% to you" coin between the two tickets */
 .pt-30 {
-    width: 108px;
-    height: 108px;
+    width: 112px;
+    height: 112px;
     border-radius: 50%;
-    background: var(--sun);
-    border: var(--bd);
-    box-shadow: var(--sh);
-    display: grid;
-    place-content: center;
-    text-align: center;
-    animation: wob 4s ease-in-out infinite;
+    background: radial-gradient(circle at 35% 30%, #ffe27a, var(--sun) 70%);
+    box-shadow: 0 14px 30px rgba(255, 170, 30, 0.35), inset 0 -4px 0 rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    rotate: -8deg;
+    color: var(--ink);
 }
 .pt-30 b {
-    font-family: var(--disp);
-    font-weight: 800;
+    font-family: var(--font-head);
     font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
     line-height: 1;
-    letter-spacing: -0.03em;
 }
 .pt-30 span {
-    margin-top: 3px;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
 }
 
-/* ---------- how it works: tighter step cards on this page ---------- */
-.pt-sec .steps .step h3 {
-    margin-top: 2px;
+/* ---------- sections ---------- */
+.pt-sec {
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 110px var(--pad-x) 0;
+}
+.pt-sec .sec-head {
+    margin-bottom: 48px;
 }
 
-/* ---------- payout facts: dark band like the homepage stats ---------- */
+/* How it works: three cards */
+.pt-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+.pt-step {
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.pt-step-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+.pt-step .pill {
+    background: var(--soft);
+    color: var(--ink-2);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    padding: 5px 12px;
+}
+.pt-ic {
+    width: 54px;
+    height: 54px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pt-ic svg {
+    width: 24px;
+    height: 24px;
+}
+.pt-step h3 {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+}
+.pt-step p {
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--ink-2);
+}
+
+/* Payout terms: four colored tiles */
 .pt-facts {
-    position: relative;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    background: var(--ink);
-    border: var(--bd);
-    border-radius: var(--r-lg);
-    box-shadow: var(--sh-lg);
-    overflow: hidden;
-}
-.pt-facts::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1.5px, transparent 1.5px);
-    background-size: 20px 20px;
-    pointer-events: none;
+    gap: 18px;
 }
 .pt-fact {
-    position: relative;
-    padding: 34px 18px 30px;
-    text-align: center;
-    border-right: 2px solid var(--ink-line);
-}
-.pt-fact:last-child {
-    border-right: none;
+    min-height: 200px;
+    padding: 28px;
+    border-radius: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    container-type: inline-size;
 }
 .pt-fact .v {
-    font-family: var(--disp);
+    font-family: var(--font-head);
     font-weight: 800;
-    font-size: clamp(30px, 3.6vw, 46px);
+    font-size: min(54px, 20cqi);
     line-height: 1;
-    letter-spacing: -0.03em;
-    color: var(--sun);
-}
-.pt-fact:nth-of-type(2) .v {
-    color: var(--mint);
-}
-.pt-fact:nth-of-type(3) .v {
-    color: var(--sky-card);
-}
-.pt-fact:nth-of-type(4) .v {
-    color: var(--coral-card);
+    letter-spacing: -0.045em;
 }
 .pt-fact .l {
-    margin-top: 10px;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
-    color: var(--on-dark-mut);
+    line-height: 1.4;
+}
+.f-peri {
+    background-color: var(--peri);
+    color: #fff;
+}
+.f-sun {
+    background: var(--sun);
+    color: var(--ink);
+}
+.f-mint {
+    background: var(--mint);
+    color: #06382a;
+}
+.f-dark {
+    background: var(--dark);
+    color: #fff;
+}
+.f-dark .v {
+    color: var(--yellow);
 }
 
+/* FAQ: one column of questions, then "Have a bigger audience?" */
+.pt-faq {
+    max-width: 860px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.acc {
+    background: #fff;
+    border-radius: 26px;
+    border: 1px solid #ececE8;
+    box-shadow: var(--shadow);
+    padding: 24px 28px;
+}
+.acc summary {
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    font-size: 19px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.acc summary::-webkit-details-marker {
+    display: none;
+}
+.acc .qic {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 50%;
+    background: #f3f3f1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+.acc .qic svg {
+    width: 16px;
+    height: 16px;
+}
+.acc[open] .qic {
+    background: var(--ink);
+    color: #fff;
+    transform: rotate(45deg);
+}
+.acc .ans p {
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 1.6;
+    color: #55575d;
+}
+.faq-help {
+    margin-top: 6px;
+    padding: 28px 30px;
+    border-radius: 26px;
+    background-color: var(--peri);
+    color: #fff;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+.faq-help h3 {
+    font-family: var(--font-head);
+    font-size: 22px;
+    font-weight: 800;
+}
+.faq-help p {
+    margin-top: 6px;
+    opacity: 0.95;
+}
+
+/* ---------- smaller screens ---------- */
 @media (max-width: 980px) {
     .pt-facts {
-        grid-template-columns: 1fr 1fr;
-    }
-    .pt-fact:nth-of-type(2) {
-        border-right: none;
-    }
-    .pt-fact:nth-of-type(1),
-    .pt-fact:nth-of-type(2) {
-        border-bottom: 2px solid var(--ink-line);
+        grid-template-columns: repeat(2, 1fr);
     }
 }
-@media (max-width: 680px) {
+@media (max-width: 820px) {
     .pt-stage {
         grid-template-columns: 1fr;
-        max-width: 360px;
-        gap: 14px;
+        max-width: 480px;
+        justify-items: center;
+    }
+    .pt-ticket {
+        width: 100%;
     }
     .pt-30 {
-        order: -1;
-        justify-self: center;
         width: 92px;
         height: 92px;
+        margin: -8px 0;
+        z-index: 1;
     }
-    .pt-ticket:first-child,
-    .pt-ticket:last-child {
-        transform: none;
+    .pt-steps {
+        grid-template-columns: 1fr;
+    }
+    .pt-sec {
+        padding-top: 84px;
     }
 }
-@media (max-width: 767px) {
-    .nl-eyes {
-        display: none;
+@media (max-width: 560px) {
+    .page-hero.pt-top .page-hero-in {
+        padding-bottom: 150px;
     }
-}
-.tk-earn small {
-    margin-left: 2px;
-    font-family: var(--body);
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0;
-    color: var(--muted);
+    .pt-facts {
+        grid-template-columns: 1fr;
+    }
+    .pt-fact {
+        min-height: 0;
+    }
+    .acc {
+        padding: 20px 22px;
+    }
+    .acc summary {
+        font-size: 17px;
+    }
 }

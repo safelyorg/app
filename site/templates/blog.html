@@ -1,13 +1,31 @@
 <!doctype html>
 <html lang="{{html_lang}}" data-tools-lang="{{lang}}">
     <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP"></script>
+<!-- Google Analytics and Meta Pixel. Their scripts are downloaded only
+     after the page has finished loading, so they never slow it down.
+     Everything sent before that (the page view, a button click) waits
+     in a queue and is sent as soon as they arrive, so nothing is lost.
+     The Pixel is not loaded when this page is shown inside another page
+     (the sign-in box on the home page), so one visit counts once. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag("js", new Date());
   gtag("config", "G-74QFQ6XXCP");
+  if (window.self === window.top) {
+    !function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[]}(window);
+    fbq('init', '2388396301944921');
+    fbq('track', 'PageView');
+  }
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      function add(src) { var s = document.createElement("script"); s.async = true; s.src = src; document.head.appendChild(s); }
+      add("https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP");
+      if (window.self === window.top) add("https://connect.facebook.net/en_US/fbevents.js");
+    }, 0);
+  });
 </script>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -33,184 +51,216 @@
         <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Archivo+Black&family=Gasoek+One&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Sora:wght@500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
-        <link rel="stylesheet" href="/css/base.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/nav.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/how_it_works.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/faq.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/cta_footer.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/subscribe.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/compare.css?v=20261018b" />
-        <link rel="stylesheet" href="/css/tools.css?v=20261025a" />
-        <link rel="stylesheet" href="/css/modals.css?v=20261016e" />
-        <link rel="stylesheet" href="/css/responsive.css?v=20261016e" />
-        <!-- Meta Pixel Code (Safely Pixel). Not loaded when this page is
-             shown inside another page (the sign-in box on the home page),
-             so one visit counts as one PageView. -->
-        <script>
-            if (window.self === window.top) {
-                !function(f,b,e,v,n,t,s)
-                {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-                n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-                if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-                n.queue=[];t=b.createElement(e);t.async=!0;
-                t.src=v;s=b.getElementsByTagName(e)[0];
-                s.parentNode.insertBefore(t,s)}(window, document,'script',
-                'https://connect.facebook.net/en_US/fbevents.js');
-                fbq('init', '2388396301944921');
-                fbq('track', 'PageView');
-            }
-        </script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+        <!-- Gasoek One is only used for the big "Safely" under the footer, so only those letters are downloaded -->
+        <link rel="preload" href="https://fonts.googleapis.com/css2?family=Gasoek+One&amp;text=Safely&amp;display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gasoek+One&amp;text=Safely&amp;display=swap" /></noscript>
+        <link rel="stylesheet" href="/css/ui.css?v=20261217b" />
+        <link rel="stylesheet" href="/css/pages.css?v=20261217a" />
+        <link rel="stylesheet" href="/css/library.css?v=20261217a" />
+        <link rel="stylesheet" href="/css/article.css?v=20261217b" />
+        <link rel="preload" href="/css/modals.css?v=20261016e" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/css/modals.css?v=20261016e" /></noscript>
         <noscript><img height="1" width="1" style="display:none" alt=""
             src="https://www.facebook.com/tr?id=2388396301944921&ev=PageView&noscript=1"
         /></noscript>
-        <!-- End Meta Pixel Code -->
     </head>
     <body>
         <input type="checkbox" id="nav-toggle" class="sr-toggle" aria-label="Toggle navigation menu" />
-        <!-- ============ NAV ============ -->
+
+        <!-- ============ TOP MENU ============ -->
         <div class="navwrap">
-            <div class="wrap">
-                <nav class="nav">
-                    <a href="https://safely.sh" class="brand" aria-label="Safely home">
-                        <span class="mk" aria-hidden="true"><img src="/images/black_logo.png" alt="" /></span>
-                        Safely
-                    </a>
-                    <div class="nav-links">
-                        <a href="{{tools_base}}">{{t:nav.tools}}</a>
-                        <a href="/partners">{{t:nav.partners}}</a>
-                        <a href="/#pricing">{{t:nav.pricing}}</a>
-                        <a href="/#faq">{{t:nav.faq}}</a>
-                    </div>
-                    <div class="nav-right">
-                        <select data-tools-lang class="lang-select" aria-label="{{a:tools.lang_label}}">{{lang_options}}</select>
-                        <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span>{{t:try.nav_btn}}</span><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-                        <label class="hamb" for="nav-toggle" aria-label="Open menu"><span></span></label>
-                    </div>
-                </nav>
-            </div>
+            <nav class="nav" aria-label="Main">
+                <a href="/" class="brand" aria-label="Safely home">
+                    <img src="/images/black_logo.png" alt="" width="34" height="34" />
+                    Safely
+                </a>
+                <div class="nav-links">
+                    <details class="dd">
+                        <summary><span>{{t:menu.resources}}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+                        <div class="dd-panel">
+                            <div class="dd-list">
+                                <div class="dd-label">{{t:menu.learn}}</div>
+                                <a class="dd-item" href="{{blogs_base}}"><span class="dd-ic ic-peri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" /><path d="M8 7h6M8 11h6" /></svg></span><span><b>{{t:menu.blog}}</b><small>{{t:menu.blog_d}}</small></span></a>
+                                <a class="dd-item" href="/subscribe"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span><span><b>{{t:menu.score}} <em class="dd-tag t-mail">{{t:menu.tag_email}}</em></b><small>{{t:menu.score_d}}</small></span></a>
+                                <div class="dd-label">{{t:menu.free_tools}}</div>
+                                <!-- The menu shows 2 tools: the newest (with "New") and the most-used one. Every other tool is on the Tools page. When you add a tool, change these 2 lines and the number in "See all". -->
+                                <a class="dd-item" href="{{tools_base}}/lookalike-domain-checker"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2" /><rect x="8" y="10" width="13" height="10" rx="2" /></svg></span><span><b>{{t:menu.ldc}} <em class="dd-tag t-new">{{t:menu.tag_new}}</em></b><small>{{t:menu.ldc_d}}</small></span></a>
+                                <a class="dd-item" href="{{tools_base}}/domain-age-checker"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span><span><b>{{t:menu.dac}}</b><small>{{t:menu.dac_d}}</small></span></a>
+                                <a class="dd-all" href="{{tools_base}}">{{t:menu.all_a}} {{tool_count}} {{t:menu.all_b}} →</a>
+                            </div>
+                            <div class="dd-feature peri dots">
+                                <div>
+                                    <span class="kicker">{{t:menu.feat_kicker}}</span>
+                                    <div class="t"><span>{{t:menu.feat_t1}}</span><br /><span class="serif">{{t:menu.feat_t2}}</span></div>
+                                </div>
+                                <a class="dd-input" href="{{tools_base}}/domain-age-checker"><span>example-store.com</span><b>{{t:menu.feat_btn}}</b></a>
+                                <a class="go" href="{{tools_base}}">{{t:menu.all_tools}}</a>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="dd">
+                        <summary><span>{{t:footer.company}}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+                        <div class="dd-panel narrow">
+                            <div class="dd-list">
+                                <div class="dd-label">Safely</div>
+                                <a class="dd-item" href="#m-about"><span class="dd-ic ic-peri"><img src="/images/black_logo.png" alt="" width="20" height="20" /></span><span><b>{{t:footer.about}}</b><small>{{t:menu.about_d}}</small></span></a>
+                                <a class="dd-item" href="/partners"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 12l3 3 5-6" /><path d="M3 12l4-4 5 2 5-2 4 4-9 9z" /></svg></span><span><b>{{t:nav.partners}}</b><small>{{t:menu.partners_d}}</small></span></a>
+                                <a class="dd-item" href="#m-contact"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><b>{{t:footer.contact_short}}</b><small>{{t:menu.contact_d}}</small></span></a>
+                                <a class="dd-item" href="#m-careers"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></span><span><b>{{t:footer.careers}}</b><small>{{t:menu.careers_d}}</small></span></a>
+                            </div>
+                            <div class="dd-feature dark">
+                                <div>
+                                    <span class="kicker">{{t:menu.walk_kicker}}</span>
+                                    <div class="t"><span>{{t:menu.walk_t1}}</span><br /><span class="serif">{{t:menu.walk_t2}}</span></div>
+                                    <p>{{t:menu.walk_p}}</p>
+                                </div>
+                                <a class="go pill-btn" href="https://cal.com/ibilalkayy/safely-session" target="_blank" rel="noopener"><span>{{t:pricing.book_session}}</span> →</a>
+                            </div>
+                        </div>
+                    </details>
+                    <a href="/#pricing">{{t:nav.pricing}}</a>
+                    <a href="/#faq">{{t:nav.faq}}</a>
+                </div>
+                <div class="nav-right">
+                    <select data-tools-lang class="lang-select" aria-label="{{a:tools.lang_label}}">{{lang_options}}</select>
+                    <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span>{{t:try.nav_btn}}</span></a>
+                    <label class="hamb" for="nav-toggle" aria-label="Open menu"><span></span></label>
+                </div>
+            </nav>
         </div>
+
+        <!-- phone menu -->
         <div class="drawer" id="drawer">
-            <a href="{{tools_base}}">{{t:nav.tools}}</a>
-            <a href="/partners">{{t:nav.partners}}</a>
-            <a href="/#pricing">{{t:nav.pricing}}</a>
-            <a href="/#faq">{{t:nav.faq}}</a>
+            <div class="dd-label">{{t:menu.resources}}</div>
+            <a class="dd-item" href="{{blogs_base}}"><span class="dd-ic ic-peri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" /><path d="M8 7h6M8 11h6" /></svg></span><span><b>{{t:menu.blog}}</b></span></a>
+            <a class="dd-item" href="{{tools_base}}"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span><span><b>{{t:menu.free_tools}}</b></span></a>
+            <a class="dd-item" href="/subscribe"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span><span><b>{{t:menu.score}}</b></span></a>
+            <div class="dd-label">{{t:footer.company}}</div>
+            <a class="dd-item" href="#m-about"><span class="dd-ic ic-peri"><img src="/images/black_logo.png" alt="" width="20" height="20" /></span><span><b>{{t:footer.about}}</b></span></a>
+            <a class="dd-item" href="/partners"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 12l3 3 5-6" /><path d="M3 12l4-4 5 2 5-2 4 4-9 9z" /></svg></span><span><b>{{t:nav.partners}}</b></span></a>
+            <a class="dd-item" href="#m-contact"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><b>{{t:footer.contact_short}}</b></span></a>
+            <a class="plain" href="/#pricing">{{t:nav.pricing}}</a>
+            <a class="plain" href="/#faq">{{t:nav.faq}}</a>
             <select data-tools-lang class="lang-select lang-select-drawer" aria-label="{{a:tools.lang_label}}">{{lang_options}}</select>
+            <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span>{{t:try.nav_btn}}</span></a>
         </div>
         <label class="drawer-backdrop" for="nav-toggle" aria-hidden="true"></label>
 
-        <!-- ============ HERO ============ -->
-        <section class="sec nl-hero cmp-hero tool-hero">
-            <div class="wrap">
-                <svg class="nl-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                    <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                    <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                    <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                    <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                    <circle cx="44" cy="46" r="12" fill="#161616" />
-                    <circle cx="100" cy="46" r="12" fill="#161616" />
-                </svg>
-                <div class="head">
-                    <span class="badge p"><span class="bd"></span><span>{{t:blogs.badge}}</span></span>
-                    <h1 class="disp gasoek">{{title}}</h1>
-                    <p class="tool-meta"><time datetime="{{date_iso}}">{{date_human}}</time> · {{reading_minutes}} {{t:blogs.min_read}}</p>
+        <main>
+        <!-- ============ PAGE TOP ============ -->
+        <section class="page-hero dots tool-top post-top">
+            <img class="peek-l" src="/images/mascot.svg" alt="" width="170" height="170" decoding="async" fetchpriority="low" />
+            <div class="page-hero-in">
+                <p class="crumbs"><a href="{{blogs_base}}">{{t:menu.blog}}</a></p>
+                <h1>{{title}}</h1>
+                <p>{{description}}</p>
+                <div class="post-meta">
+                    <span class="by"><img src="/images/black_logo.png" alt="" width="26" height="26" />Safely</span>
+                    <span class="sep" aria-hidden="true"></span>
+                    <time datetime="{{date_iso}}">{{date_human}}</time>
+                    <span class="sep" aria-hidden="true"></span>
+                    <span>{{reading_minutes}} {{t:blogs.min_read}}</span>
                 </div>
             </div>
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#fbf7ed" /></svg></div>
         </section>
 
-        <!-- ============ THE BLOG ============ -->
-        <section class="sec cmp-sec tool-sec">
-            <div class="wrap">
-                <article class="cmp tool-guide">
-                    <div class="cmp-short"><span class="mono">{{t:blogs.short_answer}}</span><p>{{short_answer}}</p></div>
-                    <div class="tool-body">
+        <!-- ============ THE SHORT ANSWER ============ -->
+        <section class="tool-stage">
+            <div class="tool-box short-card">
+                <img class="tool-mascot" src="/images/mascot-up.svg" alt="" width="112" height="112" decoding="async" fetchpriority="low" />
+                <span class="short-label"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>{{t:blogs.short_answer}}</span>
+                <p>{{short_answer}}</p>
+            </div>
+        </section>
+
+        <!-- ============ THE BLOG, THEN MORE BLOGS ============ -->
+        <section class="tool-read">
+            <article class="tool-guide">
+                <div class="tool-body">
 {{body}}
-                    </div>
-                    <p class="cmp-note">{{t:blogs.disclaimer}}</p>
-                </article>
-                {{more_blogs}}
-            </div>
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#ffffff" /></svg></div>
+                </div>
+                <p class="tool-disclaimer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v5h1" /></svg><span>{{t:blogs.disclaimer}}</span></p>
+            </article>
+            {{more_blogs}}
         </section>
 
-        <!-- ============ FINAL CTA ============ -->
-        <section class="sec finalcta">
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#181b22" /></svg></div>
-            <div class="wrap">
-                <div class="cta-stage">
-                    <svg class="cta-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                        <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="44" cy="46" r="12" fill="#161616" />
-                        <circle cx="100" cy="46" r="12" fill="#161616" />
-                    </svg>
-                    <span class="cta-sticker" aria-hidden="true">{{t:cta.sticker}}</span>
-                    <div class="box">
-                        <span class="badge o"><span class="bd"></span><span>{{t:cmp.free_plan}}</span></span>
-                        <h2 class="disp gasoek" style="margin-top: 18px">{{t:tools.cta_title}}</h2>
-                        <p>{{t:tools.cta_sub}}</p>
-                        <div class="cta-row">
-                            <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg btn-sun" target="_blank" rel="noopener"><span>{{t:cmp.add_free}}</span><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-                        </div>
+        <!-- ============ GET THE EXTENSION ============ -->
+        <section class="final">
+            <div class="final-box">
+                <img class="mascot-top" loading="lazy" decoding="async" src="/images/mascot-up.svg" alt="" width="200" height="200" />
+                <span class="tag">{{t:cta.sticker}}</span>
+                <h2 class="h2">{{t:tools.cta_title}}</h2>
+                <p>{{t:tools.cta_sub}}</p>
+                <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg" target="_blank" rel="noopener"><span>{{t:cmp.add_free}}</span> →</a>
+                <span style="font-size: 14px; font-weight: 600; color: #9b9da6">{{t:cmp.free_plan}}</span>
+            </div>
+        </section>
+        </main>
+
+        <!-- ============ FOOTER ============ -->
+        <footer class="site-footer">
+            <div class="foot-card card">
+                <div class="foot-brand">
+                    <a href="/" class="brand" aria-label="Safely home">
+                        <img src="/images/black_logo.png" alt="" width="38" height="38" />
+                        Safely
+                    </a>
+                    <p>{{t:footer.tagline}}</p>
+                    <div class="socials">
+                        <a href="https://x.com/ibilalkayyy" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg></a>
+                        <a href="https://github.com/safelyorg" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.1-1.47-1.1-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z" /></svg></a>
+                        <a href="https://www.linkedin.com/company/safelypage" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.94 5a2 2 0 11-4 0 2 2 0 014 0zM3 8.5h3.9V21H3V8.5zM9.5 8.5h3.7v1.7h.05c.52-.95 1.8-1.95 3.7-1.95 3.95 0 4.68 2.5 4.68 5.75V21H17.7v-5.5c0-1.3-.02-3-1.84-3-1.84 0-2.12 1.43-2.12 2.9V21H9.5V8.5z" /></svg></a>
+                    </div>
+                    <div class="foot-badges">
+                        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#121316" /><circle cx="12" cy="12" r="4.2" fill="#fff" /></svg><span>{{t:menu.badge_cws}}</span></span>
+                        <span><span style="color: var(--peri)" aria-hidden="true">✦</span><span>{{t:menu.badge_ai}}</span></span>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <footer>
-            <div class="wrap">
-                <div class="fgrid">
-                    <div class="fbrand">
-                        <a href="https://safely.sh" class="brand" aria-label="Safely home">
-                            <span class="mk" aria-hidden="true"><img src="/images/white_logo.png" alt="" /></span>
-                            Safely
-                        </a>
-                        <p>{{t:footer.tagline}}</p>
-                        <div class="socials">
-                            <a href="https://x.com/ibilalkayyy" target="_blank" aria-label="X"
-                                ><svg viewBox="0 0 24 24" fill="none"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor" /></svg
-                            ></a>
-                            <a href="https://github.com/safelyorg" target="_blank" aria-label="GitHub"
-                                ><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.1-1.47-1.1-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z" /></svg
-                            ></a>
-                            <a href="https://www.linkedin.com/company/safelypage" target="_blank" aria-label="LinkedIn"
-                                ><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.94 5a2 2 0 11-4 0 2 2 0 014 0zM3 8.5h3.9V21H3V8.5zM9.5 8.5h3.7v1.7h.05c.52-.95 1.8-1.95 3.7-1.95 3.95 0 4.68 2.5 4.68 5.75V21H17.7v-5.5c0-1.3-.02-3-1.84-3-1.84 0-2.12 1.43-2.12 2.9V21H9.5V8.5z" /></svg
-                            ></a>
-                        </div>
-                    </div>
-                    <div class="fcol">
+                <div class="foot-cols">
+                    <div class="foot-col">
                         <h5>{{t:footer.product}}</h5>
-                        <a href="/#how">{{t:footer.how_it_works}}</a><a href="/#features">{{t:footer.features}}</a><a href="/#pricing">{{t:footer.pricing}}</a><a href="#m-chrome">{{t:footer.chrome_extension}}</a><a href="#m-api">{{t:footer.api}}</a>
+                        <a href="/#how">{{t:footer.how_it_works}}</a>
+                        <a href="/#features">{{t:footer.features}}</a>
+                        <a href="/#pricing">{{t:footer.pricing}}</a>
+                        <a href="#m-chrome">{{t:footer.chrome_extension}}</a>
+                        <a href="#m-api">{{t:footer.api}}</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5>{{t:footer.company}}</h5>
                         <a href="#m-about">{{t:footer.about}}</a>
                         <a href="/partners">{{t:footer.partners}}</a>
-                        <a href="/subscribe">{{t:footer.subscribe}}</a>
-                        <a href="{{tools_base}}">{{t:footer.tools}}</a>
+                        <a href="/subscribe">{{t:menu.score}}</a>
+                        <a href="{{tools_base}}">{{t:menu.free_tools}}</a>
+                        <a href="{{blogs_base}}">{{t:menu.blog}}</a>
                         <a href="#m-careers">{{t:footer.careers}}</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5>{{t:footer.legal}}</h5>
-                        <a href="#m-privacy">{{t:footer.privacy_policy}}</a><a href="#m-terms">{{t:footer.terms}}</a><a href="#m-cookie">{{t:footer.cookie_policy}}</a><a href="#m-report">{{t:footer.report_abuse}}</a>
+                        <a class="dim" href="#m-privacy">{{t:footer.privacy_policy}}</a>
+                        <a class="dim" href="#m-terms">{{t:footer.terms}}</a>
+                        <a class="dim" href="#m-cookie">{{t:footer.cookie_policy}}</a>
+                        <a class="dim" href="#m-report">{{t:footer.report_abuse}}</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5>{{t:footer.compare}}</h5>
-                        <a href="#m-vs-norton">{{t:footer.vs_norton}}</a><a href="#m-vs-manual">{{t:footer.vs_manual}}</a><a href="#m-vs-reviews">{{t:footer.vs_reviews}}</a><a href="#m-vs-extensions">{{t:footer.vs_extensions}}</a>
+                        <a class="dim" href="#m-vs-norton">{{t:footer.vs_norton}}</a>
+                        <a class="dim" href="#m-vs-manual">{{t:footer.vs_manual}}</a>
+                        <a class="dim" href="#m-vs-reviews">{{t:footer.vs_reviews}}</a>
+                        <a class="dim" href="#m-vs-extensions">{{t:footer.vs_extensions}}</a>
                     </div>
                 </div>
-                <div class="fbottom">
-                    <div class="cp">{{t:footer.copyright}}</div>
-                    <div class="links"><a href="#m-privacy">{{t:footer.privacy}}</a><a href="#m-terms">{{t:footer.terms_short}}</a><a href="#m-contact">{{t:footer.contact_short}}</a></div>
+                <div class="foot-bottom">
+                    <span>{{t:footer.copyright}}</span>
+                    <span class="links">
+                        <a href="#m-privacy">{{t:footer.privacy}}</a>
+                        <a href="#m-terms">{{t:footer.terms_short}}</a>
+                        <a href="#m-contact">{{t:footer.contact_short}}</a>
+                    </span>
                 </div>
             </div>
-            <div class="fword" aria-hidden="true">Safely</div>
+            <div class="fword" aria-hidden="true">
+                <span>Safely</span>
+                <svg viewBox="0 0 64 34"><circle cx="16" cy="17" r="14.5" fill="#fff" stroke="#121316" stroke-width="2.6" /><circle cx="12" cy="20" r="6.5" fill="#121316" /><circle cx="48" cy="17" r="14.5" fill="#fff" stroke="#121316" stroke-width="2.6" /><circle cx="44" cy="20" r="6.5" fill="#121316" /></svg>
+            </div>
         </footer>
 
         <!-- ============ MODALS (pure-CSS :target) ============ -->
@@ -224,22 +274,7 @@
                 aria-labelledby="t-about"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-about">{{t:modal.about.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -270,22 +305,7 @@
                 aria-labelledby="t-careers"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-careers">{{t:modal.careers.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -316,22 +336,7 @@
                 aria-labelledby="t-contact"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-contact">{{t:modal.contact.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -362,22 +367,7 @@
                 aria-labelledby="t-privacy"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-privacy">{{t:modal.privacy.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -409,22 +399,7 @@
                 aria-labelledby="t-terms"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-terms">{{t:modal.terms.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -456,22 +431,7 @@
                 aria-labelledby="t-cookie"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-cookie">{{t:modal.cookie.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -502,22 +462,7 @@
                 aria-labelledby="t-report"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-report">{{t:modal.report.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -548,22 +493,7 @@
                 aria-labelledby="t-chrome"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-chrome">{{t:modal.chrome.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -594,22 +524,7 @@
                 aria-labelledby="t-api"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-api">{{t:modal.api.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -640,22 +555,7 @@
                 aria-labelledby="t-vs-norton"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-norton">{{t:modal.vs_norton.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -686,22 +586,7 @@
                 aria-labelledby="t-vs-manual"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-manual">{{t:modal.vs_manual.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -732,22 +617,7 @@
                 aria-labelledby="t-vs-reviews"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-reviews">{{t:modal.vs_reviews.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -778,22 +648,7 @@
                 aria-labelledby="t-vs-extensions"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                         <h3 id="t-vs-extensions">{{t:modal.vs_extensions.title}}</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -816,6 +671,7 @@
         </div>
 
         <script src="/js/tracking.js"></script>
-        <script src="/js/tools.js?v=20261025a"></script>
+        <script src="/js/tools.js?v=20261217b"></script>
+        <script src="/js/nav.js?v=20261217a"></script>
     </body>
 </html>

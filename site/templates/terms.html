@@ -1,13 +1,31 @@
 <!doctype html>
 <html lang="en">
     <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP"></script>
+<!-- Google Analytics and Meta Pixel. Their scripts are downloaded only
+     after the page has finished loading, so they never slow it down.
+     Everything sent before that (the page view, a button click) waits
+     in a queue and is sent as soon as they arrive, so nothing is lost.
+     The Pixel is not loaded when this page is shown inside another page
+     (the sign-in box on the home page), so one visit counts once. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag("js", new Date());
   gtag("config", "G-74QFQ6XXCP");
+  if (window.self === window.top) {
+    !function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[]}(window);
+    fbq('init', '2388396301944921');
+    fbq('track', 'PageView');
+  }
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      function add(src) { var s = document.createElement("script"); s.async = true; s.src = src; document.head.appendChild(s); }
+      add("https://www.googletagmanager.com/gtag/js?id=G-74QFQ6XXCP");
+      if (window.self === window.top) add("https://connect.facebook.net/en_US/fbevents.js");
+    }, 0);
+  });
 </script>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -21,183 +39,252 @@
         <meta property="og:url" content="https://safely.sh/terms" />
         <meta property="og:image" content="https://safely.sh/images/apple-touch-icon.png" />
         <meta name="twitter:card" content="summary" />
-        <link rel="icon" type="image/x-icon" href="images/favicon.ico" />
-        <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png" />
-        <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png" />
+        <link rel="icon" type="image/x-icon" href="/images/favicon.ico" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png" />
+        <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Archivo+Black&family=Gasoek+One&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Sora:wght@500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
-        <link rel="stylesheet" href="css/base.css?v=20261016e" />
-        <link rel="stylesheet" href="css/nav.css?v=20261016e" />
-        <link rel="stylesheet" href="css/how_it_works.css?v=20261016e" />
-        <link rel="stylesheet" href="css/faq.css?v=20261016e" />
-        <link rel="stylesheet" href="css/cta_footer.css?v=20261016e" />
-        <link rel="stylesheet" href="css/subscribe.css?v=20261016e" />
-        <link rel="stylesheet" href="css/compare.css?v=20261016e" />
-        <link rel="stylesheet" href="css/modals.css?v=20261016e" />
-        <link rel="stylesheet" href="css/responsive.css?v=20261016e" />
-        <!-- Meta Pixel Code (Safely Pixel). Not loaded when this page is
-             shown inside another page (the sign-in box on the home page),
-             so one visit counts as one PageView. -->
-        <script>
-            if (window.self === window.top) {
-                !function(f,b,e,v,n,t,s)
-                {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-                n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-                if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-                n.queue=[];t=b.createElement(e);t.async=!0;
-                t.src=v;s=b.getElementsByTagName(e)[0];
-                s.parentNode.insertBefore(t,s)}(window, document,'script',
-                'https://connect.facebook.net/en_US/fbevents.js');
-                fbq('init', '2388396301944921');
-                fbq('track', 'PageView');
-            }
-        </script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+        <!-- Gasoek One is only used for the big "Safely" under the footer, so only those letters are downloaded -->
+        <link rel="preload" href="https://fonts.googleapis.com/css2?family=Gasoek+One&amp;text=Safely&amp;display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gasoek+One&amp;text=Safely&amp;display=swap" /></noscript>
+        <link rel="stylesheet" href="/css/ui.css?v=20261217b" />
+        <link rel="stylesheet" href="/css/pages.css?v=20261217a" />
+        <link rel="stylesheet" href="/css/legal.css?v=20261217a" />
+        <link rel="preload" href="/css/modals.css?v=20261016e" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/css/modals.css?v=20261016e" /></noscript>
         <noscript><img height="1" width="1" style="display:none" alt=""
             src="https://www.facebook.com/tr?id=2388396301944921&ev=PageView&noscript=1"
         /></noscript>
-        <!-- End Meta Pixel Code -->
     </head>
     <body>
-        <!-- ============ NAV ============ -->
+        <input type="checkbox" id="nav-toggle" class="sr-toggle" aria-label="Toggle navigation menu" />
+
+        <!-- ============ TOP MENU ============ -->
         <div class="navwrap">
-            <div class="wrap">
-                <nav class="nav">
-                    <a href="https://safely.sh" class="brand" aria-label="Safely home">
-                        <span class="mk" aria-hidden="true"><img src="images/black_logo.png" alt="" /></span>
-                        Safely
-                    </a>
-                    <div class="nav-links">
-                        <a data-i18n="nav.home" href="/">Home</a>
-                        <a data-i18n="nav.pricing" href="/#pricing">Pricing</a>
-                        <a data-i18n="nav.faq" href="/#faq">FAQ</a>
-                    </div>
-                    <div class="nav-right">
-                        <select data-safely-lang-select class="lang-select" aria-label="Choose language"></select>
-                        <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span data-i18n="try.nav_btn">Add to Chrome</span><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-                    </div>
-                </nav>
-            </div>
+            <nav class="nav" aria-label="Main">
+                <a href="/" class="brand" aria-label="Safely home">
+                    <img src="/images/black_logo.png" alt="" width="34" height="34" />
+                    Safely
+                </a>
+                <div class="nav-links">
+                    <details class="dd">
+                        <summary><span data-i18n="menu.resources">Resources</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+                        <div class="dd-panel">
+                            <div class="dd-list">
+                                <div class="dd-label" data-i18n="menu.learn">Learn</div>
+                                <a class="dd-item" href="/blog"><span class="dd-ic ic-peri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" /><path d="M8 7h6M8 11h6" /></svg></span><span><b data-i18n="menu.blog">Blog</b><small data-i18n="menu.blog_d">Scam patterns and safe-buying guides</small></span></a>
+                                <a class="dd-item" href="/subscribe"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span><span><b><span data-i18n="menu.score">Free Scorecard</span> <em class="dd-tag t-mail" data-i18n="menu.tag_email">Email</em></b><small data-i18n="menu.score_d">A supplier checklist, sent to your inbox</small></span></a>
+                                <div class="dd-label" data-i18n="menu.free_tools">Free tools</div>
+                                <!-- The menu shows 2 tools: the newest (with "New") and the most-used one. Every other tool is on the Tools page. When you add a tool, change these 2 lines and the number in "See all". -->
+                                <a class="dd-item" href="/tools/lookalike-domain-checker"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2" /><rect x="8" y="10" width="13" height="10" rx="2" /></svg></span><span><b><span data-i18n="menu.ldc">Lookalike Domain Checker</span> <em class="dd-tag t-new" data-i18n="menu.tag_new">New</em></b><small data-i18n="menu.ldc_d">Spot fake copies of real websites</small></span></a>
+                                <a class="dd-item" href="/tools/domain-age-checker"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span><span><b data-i18n="menu.dac">Domain Age Checker</b><small data-i18n="menu.dac_d">See how old a website really is</small></span></a>
+                                <a class="dd-all" href="/tools"><span data-i18n="menu.all_a">See all</span> 2 <span data-i18n="menu.all_b">free tools</span> →</a>
+                            </div>
+                            <div class="dd-feature peri dots">
+                                <div>
+                                    <span class="kicker" data-i18n="menu.feat_kicker">FREE · NO SIGN-UP</span>
+                                    <div class="t"><span data-i18n="menu.feat_t1">Is this website</span><br /><span class="serif" data-i18n="menu.feat_t2">safe to buy from?</span></div>
+                                </div>
+                                <a class="dd-input" href="/tools/domain-age-checker"><span>example-store.com</span><b data-i18n="menu.feat_btn">Check age</b></a>
+                                <a class="go" href="/tools" data-i18n="menu.all_tools">See all free tools →</a>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="dd">
+                        <summary><span data-i18n="footer.company">Company</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
+                        <div class="dd-panel narrow">
+                            <div class="dd-list">
+                                <div class="dd-label">Safely</div>
+                                <a class="dd-item" href="#m-about"><span class="dd-ic ic-peri"><img src="/images/black_logo.png" alt="" width="20" height="20" /></span><span><b data-i18n="footer.about">About</b><small data-i18n="menu.about_d">Why we built Safely</small></span></a>
+                                <a class="dd-item" href="/partners"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 12l3 3 5-6" /><path d="M3 12l4-4 5 2 5-2 4 4-9 9z" /></svg></span><span><b data-i18n="nav.partners">Partners</b><small data-i18n="menu.partners_d">Work with Safely</small></span></a>
+                                <a class="dd-item" href="#m-contact"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><b data-i18n="footer.contact_short">Contact</b><small data-i18n="menu.contact_d">Talk to the team</small></span></a>
+                                <a class="dd-item" href="#m-careers"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></span><span><b data-i18n="footer.careers">Careers</b><small data-i18n="menu.careers_d">Join us</small></span></a>
+                            </div>
+                            <div class="dd-feature dark">
+                                <div>
+                                    <span class="kicker" data-i18n="menu.walk_kicker">LIVE WALKTHROUGH</span>
+                                    <div class="t"><span data-i18n="menu.walk_t1">See Safely check</span><br /><span class="serif" data-i18n="menu.walk_t2">a real supplier.</span></div>
+                                    <p data-i18n="menu.walk_p">We'll walk you through it, step by step.</p>
+                                </div>
+                                <a class="go pill-btn" href="https://cal.com/ibilalkayy/safely-session" target="_blank" rel="noopener"><span data-i18n="pricing.book_session">Book a session</span> →</a>
+                            </div>
+                        </div>
+                    </details>
+                    <a href="/#pricing" data-i18n="nav.pricing">Pricing</a>
+                    <a href="/#faq" data-i18n="nav.faq">FAQ</a>
+                </div>
+                <div class="nav-right">
+                    <select data-safely-lang-select class="lang-select" aria-label="Choose language"></select>
+                    <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span data-i18n="try.nav_btn">Add to Chrome</span></a>
+                    <label class="hamb" for="nav-toggle" aria-label="Open menu"><span></span></label>
+                </div>
+            </nav>
         </div>
 
-        <!-- ============ HERO ============ -->
-        <section class="sec nl-hero cmp-hero">
-            <div class="wrap">
-                <svg class="nl-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                    <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                    <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                    <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                    <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                    <circle cx="44" cy="46" r="12" fill="#161616" />
-                    <circle cx="100" cy="46" r="12" fill="#161616" />
-                </svg>
-                <div class="head">
-                    <span class="badge p"><span class="bd"></span><span data-i18n="cmp.badge_legal">Legal</span></span>
-                    <h2 data-i18n="terms.t01" class="disp gasoek" role="heading" aria-level="1">Terms of <span class="u">Service</span></h2>
-                    <p data-i18n="terms.t02">The rules for using Safely, in plain language.</p>
-                </div>
+        <!-- phone menu -->
+        <div class="drawer" id="drawer">
+            <div class="dd-label" data-i18n="menu.resources">Resources</div>
+            <a class="dd-item" href="/blog"><span class="dd-ic ic-peri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" /><path d="M8 7h6M8 11h6" /></svg></span><span><b data-i18n="menu.blog">Blog</b></span></a>
+            <a class="dd-item" href="/tools"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></span><span><b data-i18n="menu.free_tools">Free tools</b></span></a>
+            <a class="dd-item" href="/subscribe"><span class="dd-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg></span><span><b data-i18n="menu.score">Free Scorecard</b></span></a>
+            <div class="dd-label" data-i18n="footer.company">Company</div>
+            <a class="dd-item" href="#m-about"><span class="dd-ic ic-peri"><img src="/images/black_logo.png" alt="" width="20" height="20" /></span><span><b data-i18n="footer.about">About</b></span></a>
+            <a class="dd-item" href="/partners"><span class="dd-ic ic-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 12l3 3 5-6" /><path d="M3 12l4-4 5 2 5-2 4 4-9 9z" /></svg></span><span><b data-i18n="nav.partners">Partners</b></span></a>
+            <a class="dd-item" href="#m-contact"><span class="dd-ic ic-mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><b data-i18n="footer.contact_short">Contact</b></span></a>
+            <a class="plain" href="/#pricing" data-i18n="nav.pricing">Pricing</a>
+            <a class="plain" href="/#faq" data-i18n="nav.faq">FAQ</a>
+            <select data-safely-lang-select class="lang-select lang-select-drawer" aria-label="Choose language"></select>
+            <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span data-i18n="try.nav_btn">Add to Chrome</span></a>
+        </div>
+        <label class="drawer-backdrop" for="nav-toggle" aria-hidden="true"></label>
+
+        <main>
+        <!-- ============ PAGE TOP ============ -->
+        <section class="page-hero dots legal-top">
+            <div class="page-hero-in">
+                <span class="tag"><span class="spark">✦</span><span data-i18n="cmp.badge_legal">Legal</span></span>
+                <h1 data-i18n="terms.t01">Terms of <span class="u">Service</span></h1>
+                <p data-i18n="terms.t02">The rules for using Safely, in plain language.</p>
             </div>
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#fbf7ed" /></svg></div>
         </section>
 
-        <!-- ============ ARTICLE ============ -->
-        <section class="sec cmp-sec">
-            <div class="wrap">
-                <article class="cmp">
+        <!-- ============ THE TEXT: a list of the parts on the left, the parts on the right ============ -->
+        <div class="legal">
+            <aside class="legal-toc">
+                <nav aria-label="Sections">
+                    <a href="#s1"><span class="n">01</span><span data-i18n="terms.t03">Using Safely</span></a>
+                    <a href="#s2"><span class="n">02</span><span data-i18n="terms.t04">Risk scores are guidance</span></a>
+                    <a href="#s3"><span class="n">03</span><span data-i18n="terms.t05">Plans and billing</span></a>
+                    <a href="#s4"><span class="n">04</span><span data-i18n="terms.t06">Fraud reports</span></a>
+                    <a href="#s5"><span class="n">05</span><span data-i18n="terms.t07">The service</span></a>
+                    <a href="#s6"><span class="n">06</span><span data-i18n="footer.contact">Contact</span></a>
+                </nav>
+            </aside>
+            <article class="legal-doc">
+                <p data-i18n="terms.t14" class="legal-note"><b>Last updated:</b> October 15, 2026. Questions: <a href="mailto:help@safely.sh">help@safely.sh</a>.</p>
+                <section class="legal-card" id="s1">
+                    <span class="legal-n" aria-hidden="true">01</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="terms.t03">Using Safely</h2>
+                        <p data-i18n="terms.t08">By using Safely you agree to use it for lawful buying and selling only. Please do not misuse the service, send spam through it, or try to break or overload it.</p>
+                    </div>
+                </section>
+                <section class="legal-card" id="s2">
+                    <span class="legal-n" aria-hidden="true">02</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="terms.t04">Risk scores are guidance</h2>
+                        <p data-i18n="terms.t09">Safely shows a risk score from 0 to 100 and the evidence behind it. This is guidance to help you decide. It is not a guarantee that a supplier is honest or dishonest, so always use your own judgement before you send an order or a deposit.</p>
+                    </div>
+                </section>
+                <section class="legal-card" id="s3">
+                    <span class="legal-n" aria-hidden="true">03</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="terms.t05">Plans and billing</h2>
+                        <p data-i18n="terms.t10">Safely has a Free plan with 5 scans a month and no card needed, a Team plan and an Enterprise plan. Paid plans are billed from day one, with no trial. Prices and limits are shown on our pricing section and may change, with the current ones always shown there.</p>
+                    </div>
+                </section>
+                <section class="legal-card" id="s4">
+                    <span class="legal-n" aria-hidden="true">04</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="terms.t06">Fraud reports</h2>
+                        <p data-i18n="terms.t11">Please submit fraud reports honestly. Reports are shared with other users and show only the reason and the time.</p>
+                    </div>
+                </section>
+                <section class="legal-card" id="s5">
+                    <span class="legal-n" aria-hidden="true">05</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="terms.t07">The service</h2>
+                        <p data-i18n="terms.t12">The service is provided as-is. We work to keep it running and accurate, but we cannot promise it will always be available or error-free.</p>
+                    </div>
+                </section>
+                <section class="legal-card" id="s6">
+                    <span class="legal-n" aria-hidden="true">06</span>
+                    <div class="legal-body">
+                        <h2 data-i18n="footer.contact">Contact</h2>
+                        <p data-i18n="terms.t13">Write to <a href="mailto:help@safely.sh">help@safely.sh</a> with any question about these terms.</p>
+                    </div>
+                </section>
+            </article>
+        </div>
 
-
-                    <p data-i18n="terms.t14" class="cmp-note"><b>Last updated:</b> October 15, 2026. Questions: <a href="mailto:help@safely.sh">help@safely.sh</a>.</p>
-
-<div class="cmp-card"><h2 data-i18n="terms.t03">Using Safely</h2><p data-i18n="terms.t08">By using Safely you agree to use it for lawful buying and selling only. Please do not misuse the service, send spam through it, or try to break or overload it.</p></div>
-<div class="cmp-card"><h2 data-i18n="terms.t04">Risk scores are guidance</h2><p data-i18n="terms.t09">Safely shows a risk score from 0 to 100 and the evidence behind it. This is guidance to help you decide. It is not a guarantee that a supplier is honest or dishonest, so always use your own judgement before you send an order or a deposit.</p></div>
-<div class="cmp-card"><h2 data-i18n="terms.t05">Plans and billing</h2><p data-i18n="terms.t10">Safely has a Free plan with 5 scans a month and no card needed, a Team plan and an Enterprise plan. Paid plans are billed from day one, with no trial. Prices and limits are shown on our pricing section and may change, with the current ones always shown there.</p></div>
-<div class="cmp-card"><h2 data-i18n="terms.t06">Fraud reports</h2><p data-i18n="terms.t11">Please submit fraud reports honestly. Reports are shared with other users and show only the reason and the time.</p></div>
-<div class="cmp-card"><h2 data-i18n="terms.t07">The service</h2><p data-i18n="terms.t12">The service is provided as-is. We work to keep it running and accurate, but we cannot promise it will always be available or error-free.</p></div>
-<div class="cmp-card"><h2 data-i18n="footer.contact">Contact</h2><p data-i18n="terms.t13">Write to <a href="mailto:help@safely.sh">help@safely.sh</a> with any question about these terms.</p></div>
-
-</article>
+        <!-- ============ GET THE EXTENSION ============ -->
+        <section class="final">
+            <div class="final-box">
+                <img class="mascot-top" loading="lazy" decoding="async" src="/images/mascot-up.svg" alt="" width="200" height="200" />
+                <span class="tag" data-i18n="cta.sticker">10-second install</span>
+                <h2 class="h2" data-i18n="terms.t15">Check suppliers with confidence.</h2>
+                <p data-i18n="terms.t16">Safely shows a 0 to 100 risk score in about 10 seconds. The free plan covers 5 scans a month.</p>
+                <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg" target="_blank" rel="noopener"><span data-i18n="cmp.add_free">Add to Chrome, it is free</span> →</a>
+                <span style="font-size: 14px; font-weight: 600; color: #9b9da6" data-i18n="cmp.free_plan">Free plan</span>
             </div>
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#ffffff" /></svg></div>
         </section>
+        </main>
 
-        <!-- ============ FINAL CTA ============ -->
-        <section class="sec finalcta">
-            <div class="wv down" aria-hidden="true"><svg viewBox="0 0 1440 80" preserveAspectRatio="none"><path d="M0,40 C 240,75 480,5 720,28 C 960,50 1200,80 1440,38 L1440,80 L0,80 Z" fill="#181b22" /></svg></div>
-            <div class="wrap">
-                <div class="cta-stage">
-                    <svg class="cta-eyes" viewBox="0 0 130 96" fill="none" aria-hidden="true">
-                        <path d="M12 22 Q24 4 44 14" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <path d="M70 16 Q84 2 104 12" stroke="#161616" stroke-width="8" fill="none" stroke-linecap="round" />
-                        <circle cx="36" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="92" cy="56" r="28" fill="#fff" stroke="#161616" stroke-width="7" />
-                        <circle cx="44" cy="46" r="12" fill="#161616" />
-                        <circle cx="100" cy="46" r="12" fill="#161616" />
-                    </svg>
-                    <span class="cta-sticker" aria-hidden="true" data-i18n="cta.sticker">10-second install</span>
-                    <div class="box">
-                        <span class="badge o"><span class="bd"></span><span data-i18n="cmp.free_plan">Free plan</span></span>
-                        <h2 data-i18n="terms.t15" class="disp gasoek" style="margin-top: 18px">Check suppliers with confidence.</h2>
-                        <p data-i18n="terms.t16">Safely shows a 0 to 100 risk score in about 10 seconds. The free plan covers 5 scans a month.</p>
-                        <div class="cta-row">
-                            <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-lg btn-sun" target="_blank" rel="noopener"><span data-i18n="cmp.add_free">Add to Chrome, it is free</span><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-                        </div>
+        <!-- ============ FOOTER ============ -->
+        <footer class="site-footer">
+            <div class="foot-card card">
+                <div class="foot-brand">
+                    <a href="/" class="brand" aria-label="Safely home">
+                        <img src="/images/black_logo.png" alt="" width="38" height="38" />
+                        Safely
+                    </a>
+                    <p data-i18n="footer.tagline">Fraud detection for any online marketplace. Powered by AI, protected by community. Works anywhere you buy and sell online.</p>
+                    <div class="socials">
+                        <a href="https://x.com/ibilalkayyy" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg></a>
+                        <a href="https://github.com/safelyorg" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.1-1.47-1.1-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z" /></svg></a>
+                        <a href="https://www.linkedin.com/company/safelypage" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.94 5a2 2 0 11-4 0 2 2 0 014 0zM3 8.5h3.9V21H3V8.5zM9.5 8.5h3.7v1.7h.05c.52-.95 1.8-1.95 3.7-1.95 3.95 0 4.68 2.5 4.68 5.75V21H17.7v-5.5c0-1.3-.02-3-1.84-3-1.84 0-2.12 1.43-2.12 2.9V21H9.5V8.5z" /></svg></a>
+                    </div>
+                    <div class="foot-badges">
+                        <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#121316" /><circle cx="12" cy="12" r="4.2" fill="#fff" /></svg><span data-i18n="menu.badge_cws">Available in the<br />Chrome Web Store</span></span>
+                        <span><span style="color: var(--peri)" aria-hidden="true">✦</span><span data-i18n="menu.badge_ai">Analyzed by<br />Claude AI</span></span>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <footer>
-            <div class="wrap">
-                <div class="fgrid">
-                    <div class="fbrand">
-                        <a href="https://safely.sh" class="brand" aria-label="Safely home">
-                            <span class="mk" aria-hidden="true"><img src="images/white_logo.png" alt="" /></span>
-                            Safely
-                        </a>
-                        <p data-i18n="footer.tagline">Fraud detection for any online marketplace. Powered by AI, protected by community. Works anywhere you buy and sell online.</p>
-                        <div class="socials">
-                            <a href="https://x.com/ibilalkayyy" target="_blank" aria-label="X"
-                                ><svg viewBox="0 0 24 24" fill="none"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor" /></svg
-                            ></a>
-                            <a href="https://github.com/safelyorg" target="_blank" aria-label="GitHub"
-                                ><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.1-1.47-1.1-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.5 9.5 0 015 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0012 2z" /></svg
-                            ></a>
-                            <a href="https://www.linkedin.com/company/safelypage" target="_blank" aria-label="LinkedIn"
-                                ><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.94 5a2 2 0 11-4 0 2 2 0 014 0zM3 8.5h3.9V21H3V8.5zM9.5 8.5h3.7v1.7h.05c.52-.95 1.8-1.95 3.7-1.95 3.95 0 4.68 2.5 4.68 5.75V21H17.7v-5.5c0-1.3-.02-3-1.84-3-1.84 0-2.12 1.43-2.12 2.9V21H9.5V8.5z" /></svg
-                            ></a>
-                        </div>
-                    </div>
-                    <div class="fcol">
+                <div class="foot-cols">
+                    <div class="foot-col">
                         <h5 data-i18n="footer.product">Product</h5>
-                        <a data-i18n="footer.how_it_works" href="/#how">How it works</a><a data-i18n="footer.features" href="/#features">Features</a><a data-i18n="nav.pricing" href="/#pricing">Pricing</a><a data-i18n="footer.chrome_extension" href="#m-chrome">Chrome Extension</a><a data-i18n="footer.api" href="#m-api">API</a>
+                        <a href="/#how" data-i18n="footer.how_it_works">How it works</a>
+                        <a href="/#features" data-i18n="footer.features">Features</a>
+                        <a href="/#pricing" data-i18n="footer.pricing">Pricing</a>
+                        <a href="#m-chrome" data-i18n="footer.chrome_extension">Chrome Extension</a>
+                        <a href="#m-api" data-i18n="footer.api">API</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5 data-i18n="footer.company">Company</h5>
-                        <a data-i18n="footer.about" href="#m-about">About</a>
-                        <a data-i18n="footer.partners" href="/partners">Partners</a>
-                        <a data-i18n="footer.subscribe" href="/subscribe">Free Scorecard 🎁</a>
-                        <a data-i18n="footer.tools" href="/tools">Free Tools 🛠️</a>
-                        <a data-i18n="footer.careers" href="#m-careers">Careers</a>
+                        <a href="#m-about" data-i18n="footer.about">About</a>
+                        <a href="/partners" data-i18n="footer.partners">Partners</a>
+                        <a href="/subscribe" data-i18n="menu.score">Free Scorecard</a>
+                        <a href="/tools" data-i18n="menu.free_tools">Free tools</a>
+                        <a href="/blog" data-i18n="menu.blog">Blog</a>
+                        <a href="#m-careers" data-i18n="footer.careers">Careers</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5 data-i18n="footer.legal">Legal</h5>
-                        <a data-i18n="footer.privacy_policy" href="#m-privacy">Privacy Policy</a><a data-i18n="footer.terms" href="#m-terms">Terms of Service</a><a data-i18n="footer.cookie_policy" href="#m-cookie">Cookie Policy</a><a data-i18n="footer.report_abuse" href="#m-report">Report Abuse</a>
+                        <a class="dim" href="#m-privacy" data-i18n="footer.privacy_policy">Privacy Policy</a>
+                        <a class="dim" href="#m-terms" data-i18n="footer.terms">Terms of Service</a>
+                        <a class="dim" href="#m-cookie" data-i18n="footer.cookie_policy">Cookie Policy</a>
+                        <a class="dim" href="#m-report" data-i18n="footer.report_abuse">Report Abuse</a>
                     </div>
-                    <div class="fcol">
+                    <div class="foot-col">
                         <h5 data-i18n="footer.compare">Compare</h5>
-                        <a data-i18n="footer.vs_norton" href="#m-vs-norton">vs Norton</a><a data-i18n="footer.vs_manual" href="#m-vs-manual">vs Manual Research</a><a data-i18n="footer.vs_reviews" href="#m-vs-reviews">vs Basic Reviews</a><a data-i18n="footer.vs_extensions" href="#m-vs-extensions">vs Other Extensions</a>
+                        <a class="dim" href="#m-vs-norton" data-i18n="footer.vs_norton">vs Norton</a>
+                        <a class="dim" href="#m-vs-manual" data-i18n="footer.vs_manual">vs Manual Research</a>
+                        <a class="dim" href="#m-vs-reviews" data-i18n="footer.vs_reviews">vs Basic Reviews</a>
+                        <a class="dim" href="#m-vs-extensions" data-i18n="footer.vs_extensions">vs Other Extensions</a>
                     </div>
                 </div>
-                <div class="fbottom">
-                    <div data-i18n="footer.copyright" class="cp">&copy; 2026 Safely. All rights reserved.</div>
-                    <div class="links"><a data-i18n="footer.privacy" href="#m-privacy">Privacy</a><a data-i18n="footer.terms_short" href="#m-terms">Terms</a><a data-i18n="footer.contact" href="#m-contact">Contact</a></div>
+                <div class="foot-bottom">
+                    <span data-i18n="footer.copyright">© 2026 Safely. All rights reserved.</span>
+                    <span class="links">
+                        <a href="#m-privacy" data-i18n="footer.privacy">Privacy</a>
+                        <a href="#m-terms" data-i18n="footer.terms_short">Terms</a>
+                        <a href="#m-contact" data-i18n="footer.contact_short">Contact</a>
+                    </span>
                 </div>
             </div>
-            <div class="fword" aria-hidden="true">Safely</div>
+            <div class="fword" aria-hidden="true">
+                <span>Safely</span>
+                <svg viewBox="0 0 64 34"><circle cx="16" cy="17" r="14.5" fill="#fff" stroke="#121316" stroke-width="2.6" /><circle cx="12" cy="20" r="6.5" fill="#121316" /><circle cx="48" cy="17" r="14.5" fill="#fff" stroke="#121316" stroke-width="2.6" /><circle cx="44" cy="20" r="6.5" fill="#121316" /></svg>
+            </div>
         </footer>
 
         <!-- ============ MODALS (pure-CSS :target) ============ -->
@@ -211,22 +298,7 @@
                 aria-labelledby="t-about"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-about" data-i18n="modal.about.title">About Safely</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -265,22 +337,7 @@
                 aria-labelledby="t-careers"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-careers" data-i18n="modal.careers.title">Careers</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -319,22 +376,7 @@
                 aria-labelledby="t-contact"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-contact" data-i18n="modal.contact.title">Contact</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -369,22 +411,7 @@
                 aria-labelledby="t-privacy"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-privacy" data-i18n="modal.privacy.title">Privacy Policy</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -422,22 +449,7 @@
                 aria-labelledby="t-terms"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-terms" data-i18n="modal.terms.title">Terms of Service</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -477,22 +489,7 @@
                 aria-labelledby="t-cookie"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-cookie" data-i18n="modal.cookie.title">Cookie Policy</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -532,22 +529,7 @@
                 aria-labelledby="t-report"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-report" data-i18n="modal.report.title">Report Abuse</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -585,22 +567,7 @@
                 aria-labelledby="t-chrome"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-chrome" data-i18n="modal.chrome.title">Chrome Extension</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -635,22 +602,7 @@
                 aria-labelledby="t-api"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-api" data-i18n="modal.api.title">API</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -687,22 +639,7 @@
                 aria-labelledby="t-vs-norton"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-norton" data-i18n="modal.vs_norton.title">Safely vs Norton</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -745,22 +682,7 @@
                 aria-labelledby="t-vs-manual"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-manual" data-i18n="modal.vs_manual.title">Safely vs manual research</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -803,22 +725,7 @@
                 aria-labelledby="t-vs-reviews"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                     <h3 id="t-vs-reviews" data-i18n="modal.vs_reviews.title">Safely vs basic seller reviews</h3>
                     <a class="mclose" href="#_" aria-label="Close dialog"
                         ><svg viewBox="0 0 24 24" fill="none">
@@ -860,22 +767,7 @@
                 aria-labelledby="t-vs-extensions"
             >
                 <div class="mtop">
-                    <span class="mic" aria-hidden="true"
-                        ><svg viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"
-                                stroke="#161616"
-                                stroke-width="2.2"
-                                stroke-linejoin="round"
-                            />
-                            <path
-                                d="M9 12l2 2 4-4"
-                                stroke="#161616"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            /></svg
-                    ></span>
+                    <span class="mic" aria-hidden="true"><img src="/images/black_logo.png" alt="" width="28" height="28" /></span>
                         <h3 id="t-vs-extensions" data-i18n="modal.vs_extensions.title">
                             Safely vs generic browser extensions
                         </h3>
@@ -911,7 +803,8 @@
             </div>
         </div>
 
-        <script src="js/tracking.js"></script>
-        <script src="js/i18n.js"></script>
+        <script src="/js/tracking.js"></script>
+        <script src="/js/i18n.js"></script>
+        <script src="/js/nav.js?v=20261217a"></script>
     </body>
 </html>

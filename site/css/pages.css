@@ -1,0 +1,148 @@
+/* ============================================================
+   PAGES — parts shared by the inner pages (Free tools, a tool,
+   a blog, Partners…): the purple page top and the dark "get the
+   extension" box at the end with the mascot on its edge.
+   The home page does not use this file.
+   ============================================================ */
+
+/* ---------- purple page top ---------- */
+.page-hero {
+    position: relative;
+    background-color: var(--peri);
+    border-radius: 0 0 56px 56px;
+    margin-top: -92px; /* the menu floats on top of the purple */
+    padding: 92px var(--pad-x) 0;
+    overflow: hidden;
+}
+.page-hero-in {
+    position: relative;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 70px 0 96px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    color: #fff;
+}
+.page-hero .tag {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #fff;
+    box-shadow: none;
+}
+.page-hero .tag .spark {
+    color: var(--yellow);
+}
+.page-hero h1 {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: clamp(44px, 7vw, 96px);
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+}
+/* the highlighted words in a page title: <span class="u"> */
+.page-hero h1 .u {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--yellow);
+}
+.page-hero p {
+    max-width: 680px;
+    font-size: clamp(17px, 1.8vw, 21px);
+    line-height: 1.55;
+    font-weight: 500;
+}
+.page-hero .peek-l,
+.page-hero .peek-r {
+    position: absolute;
+    width: 170px;
+    height: 170px;
+    pointer-events: none;
+    animation: bob 7s ease-in-out infinite;
+}
+.page-hero .peek-l {
+    left: -40px;
+    bottom: 40px;
+    rotate: -12deg;
+}
+.page-hero .peek-r {
+    right: -30px;
+    top: 60px;
+    rotate: 10deg;
+    animation-delay: -3s;
+}
+@media (max-width: 1000px) {
+    .page-hero .peek-l,
+    .page-hero .peek-r {
+        display: none;
+    }
+}
+@keyframes bob {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+/* ---------- dark box at the end, mascot on its top edge ---------- */
+.final {
+    padding: 130px var(--pad-x) 60px;
+}
+.final-box {
+    position: relative;
+    max-width: var(--maxw);
+    margin: 0 auto;
+    background-color: var(--dark);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1.2px, transparent 1.3px);
+    background-size: 22px 22px;
+    border-radius: 52px;
+    padding: 130px 24px 90px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+.final-box .mascot-top {
+    position: absolute;
+    left: calc(50% - 100px);
+    top: -100px;
+    width: 200px;
+    height: 200px;
+    animation: bob 6s ease-in-out infinite;
+}
+.final-box .tag {
+    background: #1f2129;
+    border-color: #2e313b;
+    color: var(--sun);
+    box-shadow: none;
+}
+.final-box .h2 {
+    color: #fff;
+    font-size: clamp(40px, 6vw, 84px);
+}
+.final-box .h2 .u,
+.final-box .h2 .serif {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+    color: var(--yellow);
+}
+.final-box > p {
+    max-width: 560px;
+    font-size: 19px;
+    line-height: 1.55;
+    color: #c9cad0;
+}
+.final-box .btn {
+    background: #fff;
+    color: var(--ink);
+    border-color: #fff;
+}

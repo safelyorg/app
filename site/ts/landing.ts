@@ -16,6 +16,30 @@
     });
   });
 
+  // The sign-in box is a page inside this page. It is loaded only when
+  // someone is about to open it (pointer over, focus or click on a
+  // "Get started" button), not with the home page, so the home page
+  // loads faster.
+  const signinFrame = document.querySelector<HTMLIFrameElement>(
+    "#signin iframe[data-src]",
+  );
+  if (signinFrame) {
+    const loadSignin = (): void => {
+      const src = signinFrame.dataset.src;
+      if (src && !signinFrame.getAttribute("src")) signinFrame.src = src;
+    };
+    signinTriggers.forEach((el) => {
+      el.addEventListener("pointerenter", loadSignin, { once: true });
+      el.addEventListener("focus", loadSignin, { once: true });
+      el.addEventListener("touchstart", loadSignin, { once: true, passive: true });
+    });
+    const siToggle = document.getElementById("si-toggle") as HTMLInputElement | null;
+    if (siToggle) {
+      siToggle.addEventListener("change", loadSignin);
+      if (siToggle.checked) loadSignin();
+    }
+  }
+
   // Reveal-on-scroll for anything with .reveal.
   const revealEls = document.querySelectorAll<HTMLElement>(".reveal");
   if ("IntersectionObserver" in window) {
