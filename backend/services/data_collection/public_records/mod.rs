@@ -208,6 +208,28 @@ pub async fn check_outside_records(facts: &SellerFacts) -> Vec<Signal> {
     cards
 }
 
+/// Two outside records every marketplace scan and website check shows,
+/// even with nothing to check: "Sanctions lists" (no company name) and
+/// "Website history" (no website, or the archive did not answer). Each
+/// one only while its check is switched on (.env). The country-only
+/// records (EU VAT, SEC, SAM.gov, Reclame Aqui, BBB, trade shows) still
+/// show only where they apply. Not used for vendor and merchant checks:
+/// they have their own fixed list.
+pub fn add_fixed_records(cards: &mut Vec<Signal>, facts: &SellerFacts) {
+    if sanctions::enabled() && !cards.iter().any(|c| c.label == sanctions::LABEL) {
+        cards.push(sanctions::no_name_card());
+    }
+    if website_records::enabled()
+        && !cards
+            .iter()
+            .any(|c| c.label == website_records::HISTORY_LABEL)
+    {
+        cards.push(website_records::missing_history_card(
+            facts.website.as_deref(),
+        ));
+    }
+}
+
 /// The "Company number" card (check digits, inside Safely) and, when
 /// REGISTERS_CHECK_ENABLED is on, the "Official register" card (the
 /// country's own register). Only for countries with a number check:

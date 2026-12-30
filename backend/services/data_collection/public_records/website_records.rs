@@ -21,8 +21,8 @@
 use crate::{
     models::analysis::Signal,
     services::{
-        features::domain_age::normalize_domain, trust_engine::platform_config::get_all_platform_domains,
-        data_collection::public_records::OUTSIDE_RECORDS,
+        data_collection::public_records::OUTSIDE_RECORDS, features::domain_age::normalize_domain,
+        trust_engine::platform_config::get_all_platform_domains,
     },
 };
 use chrono::{NaiveDate, Utc};
@@ -105,6 +105,28 @@ pub async fn website_record_cards(website: Option<&str>) -> Vec<Signal> {
     cards.extend(traffic.map(|rank| traffic_card(&domain, rank)));
     cards.extend(certificate.map(|first| certificate_card(&domain, first, today)));
     cards
+}
+
+/// "Website history" when there is nothing to show: the seller has no
+/// website of its own, or the Wayback Machine did not answer in time.
+/// The card still shows on every scan, so the user sees it was not
+/// checked. "info" never changes the score.
+pub fn missing_history_card(website: Option<&str>) -> Signal {
+    let sub = match website.and_then(site_domain) {
+        None => "The seller shows no website of its own, so its website history was not checked."
+            .to_string(),
+        Some(domain) => format!(
+            "The Wayback Machine (web.archive.org) did not answer in time for {domain}, so its history was not checked. Scan again later to include it."
+        ),
+    };
+    Signal {
+        label: HISTORY_LABEL.to_string(),
+        sub,
+        value: "Not checked".to_string(),
+        signal_type: "info".to_string(),
+        category: OUTSIDE_RECORDS.to_string(),
+        check_type: "existence".to_string(),
+    }
 }
 
 fn card(label: &str, value: &str, good: bool, sub: String) -> Signal {
@@ -369,6 +391,18 @@ pub fn certificate_card(domain: &str, first: Option<NaiveDate>, today: NaiveDate
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn website_history_not_checked_says_why() {
+        let none = missing_history_card(None);
+        assert_eq!(none.label, HISTORY_LABEL);
+        assert_eq!(none.value, "Not checked");
+        assert_eq!(none.signal_type, "info");
+        assert!(none.sub.contains("no website"));
+        let slow = missing_history_card(Some("https://www.acme-steel.example/about"));
+        assert!(slow.sub.contains("did not answer"));
+    }
+
     use super::*;
 
     fn day(s: &str) -> NaiveDate {

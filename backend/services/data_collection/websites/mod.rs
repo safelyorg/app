@@ -21,6 +21,9 @@ use crate::{
     errors::analyze::AnalyzeError,
     models::analysis::Signal,
     services::{
+        data_collection::public_records::{
+            OUTSIDE_RECORDS, SellerFacts, add_fixed_records, check_outside_records,
+        },
         features::{
             analysis::serper_enabled,
             domain_age::{LookupError, lookup, normalize_domain},
@@ -37,7 +40,6 @@ use crate::{
             signals::{AgeSize, age_size_mismatch, age_size_sentence, founding_year_in},
         },
         trust_engine::{claude::send_with_photo_fallback, standards},
-        data_collection::public_records::{OUTSIDE_RECORDS, SellerFacts, check_outside_records},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -991,6 +993,10 @@ pub async fn build_website_analysis(
         ),
     };
     signals.extend(check_outside_records(&facts).await);
+    // "Sanctions lists" (and "Website history", if the archive did not
+    // answer) on every website check, "Not checked" when there was
+    // nothing to check.
+    add_fixed_records(&mut signals, &facts);
     keep_enabled_cards(&mut signals);
     // For "Watch this supplier": the same checks again later (watch.rs).
     crate::services::features::watch::remember_seller_facts(pool, seller_id, &facts).await;

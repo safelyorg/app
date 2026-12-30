@@ -368,8 +368,10 @@
             scanLimitReachedContent.style.display = tab === "scan-limit-reached" ? "block" : "none";
         }
         else {
+            // One screen now (the result and its details): the switch shows
+            // only if a second tab is ever added again.
             if (!checking)
-                panelTabs.style.display = "flex";
+                panelTabs.style.display = tabIds.length > 1 ? "flex" : "none";
             unsupportedContent.style.display = "none";
             signinRequiredContent.style.display = "none";
             analysisFailedContent.style.display = "none";
@@ -415,6 +417,9 @@
         toolbar.classList.remove("safely-toolbar-expanded");
         panel.classList.remove("safely-visible");
     }
+    // The Risk icon's own drawing, shown again while a new check runs (the
+    // result puts the score there instead).
+    let riskIconSvg = "";
     // The REAL tab-building logic - this only ever actually runs once
     // we're certain we're on a genuine listing. The title is kept in
     // English and translated when shown.
@@ -442,6 +447,8 @@
             .find((b) => TAB_ORDER.indexOf(b.dataset.tab || "") > TAB_ORDER.indexOf(id));
         panelTabs.insertBefore(tabBtn, later || null);
         const iconDiv = iconSlots[id];
+        if (id === "risk")
+            riskIconSvg = iconSvg;
         if (iconDiv) {
             iconDiv.title = tr(title);
             iconDiv.innerHTML = iconSvg;
@@ -672,6 +679,8 @@
     }
     function startChecking(steps) {
         stopChecking();
+        if (iconSlots.risk && riskIconSvg)
+            iconSlots.risk.innerHTML = riskIconSvg;
         currentSteps = steps;
         checking = true;
         checkingStep = 0;
@@ -698,7 +707,7 @@
         checkingView.classList.remove("safely-visible");
         checkingView.innerHTML = "";
         tabsArea.style.display = "";
-        if (SPECIAL_STATES.indexOf(currentTab) === -1 && tabIds.length > 0) {
+        if (SPECIAL_STATES.indexOf(currentTab) === -1 && tabIds.length > 1) {
             panelTabs.style.display = "flex";
         }
     }
@@ -855,6 +864,13 @@
         const data = window.__safelyData;
         if (data && scanStartedAt) {
             data.scanSeconds = Math.max(1, Math.round((Date.now() - scanStartedAt) / 1000));
+        }
+        // The round button shows the score with a dot in the level's colour
+        // (the same rule as tabs/risk.ts: up to 33 low, up to 66 caution).
+        const view = window.__safelyView;
+        if (data && view && iconSlots.risk && typeof data.riskScore === "number") {
+            const score = data.riskScore;
+            iconSlots.risk.innerHTML = view.toolbarScore(score, score <= 33 ? "low" : score <= 66 ? "caution" : "high");
         }
     });
     window.addEventListener("safely-analysis-finished", (e) => {

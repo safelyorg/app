@@ -18,7 +18,7 @@ function whatsappPage(): void {
     '<div data-id="true_111@c.us_A1"><span class="selectable-text">What is your EIN?</span></div></div>' +
     '<div data-id="false_111@c.us_C3" class="message-in"><img alt="sticker" /></div>' +
     "</div>" +
-    '<footer><div contenteditable="true" role="textbox"></div></footer>' +
+    '<footer><div contenteditable="true" role="textbox"></div><button aria-label="Send"><span data-icon="send"></span></button></footer>' +
     "</div></div>";
 }
 
@@ -37,6 +37,9 @@ beforeAll(async () => {
   });
   // A plain browser script, not a module (like the other content
   // scripts): loaded by its path so TypeScript does not ask for exports.
+  // The shared result parts first (core/view.ts), as in manifest.json.
+  const view = "../ts/core/view.ts";
+  await import(/* @vite-ignore */ view);
   const script = "../ts/chat/whatsapp.ts";
   await import(/* @vite-ignore */ script);
 });
@@ -81,7 +84,7 @@ describe("reading WhatsApp Web", () => {
     ]);
   });
 
-  it("writes a question in the message box but never sends it", () => {
+  it("Put in chat alone only writes the question (no key press)", () => {
     const box = document.querySelector("footer [contenteditable]") as HTMLElement;
     const pasted: string[] = [];
     box.addEventListener("paste", (e: any) => pasted.push(e.clipboardData.getData("text/plain")));
@@ -96,36 +99,62 @@ describe("reading WhatsApp Web", () => {
     expect(pasted.concat(box.textContent || "").join("")).toContain("What is your EIN?");
     expect(keys).not.toHaveBeenCalled();
   });
+
+  it("one tap sends: the question is written, then WhatsApp's own send button is pressed", async () => {
+    const box = document.querySelector("footer [contenteditable]") as HTMLElement;
+    box.textContent = "";
+    const pressed = vi.fn();
+    const sendBtn = document.querySelector('footer button[aria-label="Send"]') as HTMLElement;
+    sendBtn.addEventListener("click", pressed);
+    expect(await wa().sendInChat("What is your EIN?")).toBe("sent");
+    expect(box.textContent).toContain("What is your EIN?");
+    expect(pressed).toHaveBeenCalledTimes(1);
+    sendBtn.removeEventListener("click", pressed);
+  });
 });
 
 describe("the panel", () => {
-  it("before the check: the chat, every question with its answer or Put in chat, and Check", () => {
-    const html = wa().questionsHtml(state());
-    document.getElementById("sfc-body")!.innerHTML = html;
+  it("before the check: the chat, the company name to ask first, icons to send / skip / ask again, and Check", () => {
+    const open = state({
+      answered: 1,
+      can_run: false,
+      questions: [
+        { field: "company_name", label: "Company name", question: "What is your business's legal name?", answer: null, found_in: null, state: "open" },
+        { field: "ein", label: "EIN", question: "What is your business's EIN?", answer: null, found_in: null, state: "asked" },
+        { field: "email", label: "Email", question: "Email?", answer: "<b>a</b>@cafe.example", found_in: "a@cafe.example", state: "answered" },
+        { field: "website", label: "Website", question: "Website?", answer: null, found_in: null, state: "skipped" },
+        { field: "phone", label: "Phone", question: "Phone?", answer: null, found_in: null, state: "open" },
+      ],
+    });
+    document.getElementById("sfc-body")!.innerHTML = wa().questionsHtml(open);
     const body = document.getElementById("sfc-body")!;
     const text = body.textContent || "";
     expect(text).toContain("Sunrise Cafe");
     expect(text).toContain("Merchant check");
-    expect(text).toContain("1 of 3 answered");
-    expect(body.querySelectorAll(".sfc-q").length).toBe(3);
-    // answered: the answer and Change
-    expect(body.querySelector('[data-sfc="type"][data-field="company_name"]')!.textContent).toBe("Change");
-    // not answered: the question, Put in chat, Type answer, Skip
-    expect(text).toContain("What is your business's EIN?");
-    expect(body.querySelector('[data-sfc="put"][data-field="ein"]')).not.toBeNull();
-    expect(body.querySelector('[data-sfc="skip"][data-field="ein"]')).not.toBeNull();
-    expect(text).toContain("Asked · waiting for the answer");
-    // skipped: Ask
-    expect(body.querySelector('[data-sfc="unskip"][data-field="website"]')).not.toBeNull();
+    // the company name is pinned on top, with one send button
+    expect(text).toContain("Ask this first");
+    expect(body.querySelector('.sfc-must [data-sfc="send"][data-field="company_name"]')).not.toBeNull();
+    expect(body.querySelectorAll(".sfc-q").length).toBe(4);
+    // not sent: skip and send icons; sent: waiting; answered / skipped: ask again
+    expect(body.querySelector('[data-sfc="send"][data-field="phone"]')).not.toBeNull();
+    expect(body.querySelector('[data-sfc="skip"][data-field="phone"]')).not.toBeNull();
+    expect(text).toContain("Sent · waiting for the answer");
+    expect(body.querySelector('[data-sfc="ask-again"][data-field="email"]')).not.toBeNull();
+    expect(body.querySelector('[data-sfc="ask-again"][data-field="website"]')).not.toBeNull();
+    // nobody types an answer
+    expect(body.querySelector('[data-sfc="type"], [data-sfc="put"], #sfc-input')).toBeNull();
     expect(body.querySelector('[data-sfc="run"]')!.textContent).toBe("Check");
+    expect((body.querySelector('[data-sfc="run"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(text).toContain("Needs the company name");
     // answers from the chat are shown as text, never as HTML
-    expect(body.innerHTML).not.toContain("<b>Sunrise</b>");
-    expect(text).toContain("<b>Sunrise</b> Cafe LLC");
+    expect(body.innerHTML).not.toContain("<b>a</b>");
+    expect(text).toContain("<b>a</b>@cafe.example");
   });
 
-  it("Check now waits for the company name", () => {
-    document.getElementById("sfc-body")!.innerHTML = wa().questionsHtml(state({ can_run: false }));
-    expect((document.querySelector('[data-sfc="run"]') as HTMLButtonElement).disabled).toBe(true);
+  it("once the company name is in, it is a normal row and Check works", () => {
+    document.getElementById("sfc-body")!.innerHTML = wa().questionsHtml(state());
+    expect(document.querySelector(".sfc-must")).toBeNull();
+    expect((document.querySelector('[data-sfc="run"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
   const done = (over: Record<string, unknown> = {}) =>
@@ -152,87 +181,50 @@ describe("the panel", () => {
       ...over,
     });
 
-  it("Risk: the score card (100 stays inside the ring), the business and what needs a look", () => {
-    const html = wa().riskHtml(done());
+  it("the result is one screen: who, the answer, why, one step, the decision; the rest is on the dashboard", () => {
+    const html = wa().resultHtml(done());
     document.getElementById("sfc-body")!.innerHTML = html;
-    const text = document.getElementById("sfc-body")!.textContent || "";
-    expect(document.querySelector(".safely-verdict .safely-ring-number")!.textContent).toBe("100");
-    expect(document.querySelector(".safely-ring.sfc-ring-wide")).not.toBeNull();
-    expect(text).toContain("High risk");
-    expect(text).toContain("2 of 5 checks need a look.");
-    expect(text).toContain("Don't approve this merchant yet.");
-    // the same order as a scan's Risk tab
-    const headings = Array.from(document.querySelectorAll("#sfc-body .safely-heading")).map((h) => h.textContent);
-    expect(headings).toEqual(["What we found", "Merchant"]);
-    expect(text).toContain("Bank account name");
-    expect(text).toContain("Reports on Safely");
-    expect(document.querySelector('[data-sfc="decide"][data-decision="approve"]')!.textContent).toBe("I'll go ahead");
-    expect(document.querySelector('[data-sfc="decide"][data-decision="reject"]')!.textContent).toBe("I'll walk away");
-    expect(text).toContain("Had a problem with this merchant?");
-    // reply times instead of "Safely visits by month"
-    expect(document.querySelectorAll(".sfc-chart .safely-bars i").length).toBe(2);
-    expect(text).toContain("Average reply: 6 min");
-    expect(text).toContain("1 answered · 1 skipped · 2 not answered");
-    expect(html).toContain("/merchants/c1");
-  });
-
-  it("Details: counts, every check in groups with why, badges and outside records", () => {
-    document.getElementById("sfc-body")!.innerHTML = wa().detailsHtml(done());
     const body = document.getElementById("sfc-body")!;
     const text = body.textContent || "";
-    expect(text).toContain("2need a look");
-    expect(text).toContain("3look fine");
-    const headings = Array.from(body.querySelectorAll(".safely-heading")).map((h) => h.textContent);
-    // a merchant: "Before you approve", a bank's own steps
-    expect(headings).toEqual(["Needs a look", "Looks fine", "Not checked", "Outside records", "Before you approve"]);
-    expect(body.querySelectorAll("[data-safely-tick]").length).toBe(8);
-    expect(text).toContain("Check the owner's ID on a live video call");
-    expect(body.querySelector(".safely-subheading")!.textContent).toBe("Official lists");
-    expect(text).toContain("The account is in another name.");
-    expect(text).toContain("Not on any list.");
-    // Verified on a passed check, no badge on "Not uploaded"
-    expect(body.querySelectorAll(".sfc-badge").length).toBe(1);
-    expect(body.querySelector(".sfc-badge")!.textContent).toBe("Verified");
+    expect(body.querySelector(".safely-who")!.textContent).toContain("Sunrise Cafe");
+    expect(body.querySelector(".safely-hero-high")).not.toBeNull();
+    expect(body.querySelector(".safely-score b")!.textContent).toBe("100");
+    expect(text).toContain("High risk");
+    expect(text).toContain("2 of 5 checks need a look");
+    expect(text).toContain("replies in ~6 min");
+    expect(text).toContain("Don't approve this merchant yet.");
+    // three reasons, problems first
+    expect(body.querySelectorAll(".safely-reason").length).toBe(3);
+    expect(body.querySelectorAll(".safely-reason-bad").length).toBe(2);
+    // one step
+    expect(body.querySelector(".safely-plan")!.textContent).toContain("Before you approve");
+    expect(document.querySelector('[data-sfc="decide"][data-decision="approve"]')!.textContent).toBe("I'll go ahead");
+    expect(document.querySelector('[data-sfc="decide"][data-decision="reject"]')!.textContent).toBe("I'll walk away");
+    // no details on the panel: they are in the full report
+    expect(body.querySelector(".safely-fold, [data-safely-tick], .sfc-chart")).toBeNull();
+    expect(text).not.toContain("Outside records");
+    expect(body.querySelector(".safely-report-link")!.getAttribute("data-safely-url")).toContain("/merchants/c1");
+    expect(body.querySelector('[data-sfc="report-open"]')).not.toBeNull();
+    expect(body.querySelector('[data-sfc="more"]')).not.toBeNull();
+    expect(document.getElementById("sfc-tabs")).toBeNull();
   });
 
-  it("with no reply times the card says why", () => {
-    document.getElementById("sfc-body")!.innerHTML = wa().riskHtml(done({ questions: state().questions }));
-    expect(document.querySelector(".sfc-chart .safely-bars")).toBeNull();
-    expect(document.querySelector(".sfc-chart-note")!.textContent).toContain("Put in chat");
+  it("a vendor's step is Before you pay", () => {
+    document.getElementById("sfc-body")!.innerHTML = wa().resultHtml(done({ kind: "vendor" }));
+    expect(document.querySelector(".safely-plan")!.textContent).toContain("Before you pay");
+    expect(document.getElementById("sfc-body")!.textContent).toContain("Don't pay this vendor yet.");
   });
 
-  it("a vendor gets Before you pay, online presence and scam warnings", () => {
-    const html = wa().detailsHtml(
-      done({
-        kind: "vendor",
-        result: {
-          ...(done() as any).result,
-          social_candidates: [
-            { platform: "Facebook", found: true, candidates: [{ title: "Sunrise", url: "https://facebook.com/sunrise" }] },
-            { platform: "LinkedIn", found: false, candidates: [] },
-            { platform: "Google search", found: false, candidates: [] },
-          ],
-        },
-      }),
-    );
-    document.getElementById("sfc-body")!.innerHTML = html;
-    const headings = Array.from(document.querySelectorAll("#sfc-body .safely-heading")).map((h) => h.textContent);
-    expect(headings.slice(-3)).toEqual(["Online presence", "Scam warnings online", "Before you pay"]);
-    expect(document.querySelectorAll("#sfc-body [data-safely-tick]").length).toBe(7);
-    expect(document.getElementById("sfc-body")!.textContent).not.toContain("Keep everything on the platform");
-  });
-
-  it("Free plan: Risk shows the score and top reasons; Details is locked", () => {
+  it("Free plan: the answer and top reasons; next steps and the full report are locked", () => {
     const free = done({ result: { cards: [{ label: "Bank account name", value: "Different name", type: "bad" }], records: [], counts: { total: 30, flagged: 9 }, full_result: false } });
-    document.getElementById("sfc-body")!.innerHTML = wa().riskHtml(free);
-    let text = document.getElementById("sfc-body")!.textContent || "";
-    expect(text).toContain("9 of 30 checks need a look.");
-    expect(text).toContain("Free plan");
+    document.getElementById("sfc-body")!.innerHTML = wa().resultHtml(free);
+    const text = document.getElementById("sfc-body")!.textContent || "";
+    expect(text).toContain("9 of 30 checks need a look");
+    expect(text).toContain("See what to do next");
+    expect(document.querySelector('[data-sfc="plans"]')).not.toBeNull();
     expect(document.querySelector('[data-sfc="decide"]')).toBeNull();
-    document.getElementById("sfc-body")!.innerHTML = wa().detailsHtml(free);
-    text = document.getElementById("sfc-body")!.textContent || "";
-    expect(text).toContain("Details are on the Team and Enterprise plans");
-    expect(text).toContain("30 checks");
+    expect(document.querySelector(".safely-plan")).toBeNull();
+    expect(document.querySelector(".safely-report-link")).toBeNull();
   });
 });
 
@@ -269,11 +261,29 @@ describe("the flow", () => {
     expect(start.headers.Authorization).toBe("Bearer tok");
     const read = sent.find((m) => m.url.endsWith("/chat-checks/c1/messages"));
     expect(JSON.parse(read.body).messages).toHaveLength(2);
-    expect(document.getElementById("sfc-body")!.textContent).toContain("What is your business's EIN?");
+    expect(document.getElementById("sfc-body")!.textContent).toContain("EIN");
+    expect(document.getElementById("sfc-body")!.textContent).toContain("Sent · waiting for the answer");
     // no Risk / Details before the result: the chat icon stays
     expect((document.getElementById("sfc-open") as HTMLElement).style.display).toBe("flex");
-    expect((document.querySelector('[data-open="risk"]') as HTMLElement).style.display).toBe("none");
-    expect((document.getElementById("sfc-tabs") as HTMLElement).style.display).toBe("none");
+    expect((document.getElementById("sfc-score") as HTMLElement).style.display).toBe("none");
+  });
+
+  it("send: one tap writes and sends the question, marks it asked, and the panel stays open", async () => {
+    replies["POST /chat-checks/c1/asked"] = { status: 200, text: JSON.stringify(state()) };
+    const pressed = vi.fn();
+    const sendBtn = document.querySelector('footer button[aria-label="Send"]') as HTMLElement;
+    sendBtn.addEventListener("click", pressed);
+    document.getElementById("sfc-body")!.innerHTML = wa().questionsHtml(
+      state({ questions: [{ field: "ein", label: "EIN", question: "What is your business's EIN?", answer: null, found_in: null, state: "open" }] }),
+    );
+    click('[data-sfc="send"][data-field="ein"]');
+    await new Promise((r) => setTimeout(r, 250));
+    for (let i = 0; i < 4; i++) await settle();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    const asked = sent.find((m) => m.url.endsWith("/chat-checks/c1/asked"));
+    expect(JSON.parse(asked.body)).toEqual({ field: "ein" });
+    expect(document.getElementById("safely-panel")!.classList.contains("safely-visible")).toBe(true);
+    sendBtn.removeEventListener("click", pressed);
   });
 
   it("Report it opens the report sheet in the panel and sends the report", async () => {
@@ -294,11 +304,13 @@ describe("the flow", () => {
     replies["POST /chat-checks/c1/run"] = { status: 200, text: JSON.stringify(ready) };
     click('[data-sfc="run"]');
     for (let i = 0; i < 6; i++) await settle();
-    // the result: now Risk / Details and their icons
-    expect((document.getElementById("sfc-tabs") as HTMLElement).style.display).toBe("flex");
-    expect((document.querySelector('[data-open="risk"]') as HTMLElement).style.display).toBe("flex");
-    expect(document.querySelector('[data-sfc="again"]:not([data-over])')!.textContent).toBe("Check again");
-    expect(document.querySelector('[data-sfc="again"][data-over="1"]')!.textContent).toBe("Start over");
+    // the result: the score on the round button, Check again / Start over under More
+    expect((document.getElementById("sfc-score") as HTMLElement).style.display).toBe("flex");
+    expect(document.getElementById("sfc-score")!.textContent).toContain("40");
+    click('[data-sfc="more"]');
+    await settle();
+    expect(document.querySelector('[data-sfc="again"]:not([data-over])')!.textContent).toContain("Check again");
+    expect(document.querySelector('[data-sfc="again"][data-over="1"]')!.textContent).toContain("Start over");
     click('[data-sfc="report-open"]');
     const sheet = document.getElementById("safely-report-sheet")!;
     expect(sheet.classList.contains("safely-open")).toBe(true);
@@ -329,7 +341,7 @@ describe("the flow", () => {
     if (old) expect(JSON.parse(old.body).earlier).toBe(true);
     expect(document.getElementById("sfc-body")!.textContent).toContain("Cafe LLC");
     expect(document.querySelector('[data-sfc="run"]')!.textContent).toBe("Check");
-    expect((document.getElementById("sfc-tabs") as HTMLElement).style.display).toBe("none");
+    expect((document.getElementById("sfc-score") as HTMLElement).style.display).toBe("none");
   });
 
   it("asks to choose a setup when none is chosen", async () => {

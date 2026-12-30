@@ -41,8 +41,6 @@ interface ReportSubmission {
 
   if (!(window as any).__safelyAddTab) return;
 
-  const CHEVRON =
-    '<svg class="safely-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
   // The words in the score card, in English (the keys for the
   // Portuguese text). Low risk never says "safe": no check can promise
@@ -90,26 +88,12 @@ interface ReportSubmission {
   }
 
   // ---- Score card ------------------------------------------------
+  // Drawn by core/view.ts, the same box as on WhatsApp and the dashboard.
 
-  function buildRing(score: number): string {
-    const r = 36;
-    const c = 2 * Math.PI * r;
-    const filled = (c * Math.max(0, Math.min(100, score))) / 100;
-    return (
-      '<div class="safely-ring"><svg viewBox="0 0 84 84">' +
-      '<circle cx="42" cy="42" r="' +
-      r +
-      '" fill="none" stroke="#2e2e33" stroke-width="7"/>' +
-      '<circle class="safely-ring-arc" cx="42" cy="42" r="' +
-      r +
-      '" fill="none" stroke="#ffb938" stroke-width="7" stroke-linecap="round" stroke-dasharray="' +
-      filled.toFixed(1) +
-      " " +
-      c.toFixed(1) +
-      '"/></svg><div class="safely-ring-number">' +
-      score +
-      "</div></div>"
-    );
+  const V = () => (window as any).__safelyView;
+
+  function isWebsite(pageData: any): boolean {
+    return !!pageData.seller && pageData.seller.platform === "Website";
   }
 
   function buildScoreCard(pageData: any): string {
@@ -120,33 +104,25 @@ interface ReportSubmission {
     const flags = signals.filter((s: any) => isFlagged(s.type)).length;
 
     const label = tooLittle ? tr("Not enough information") : tr(LEVEL_LABEL[level] || LEVEL_LABEL.high);
-    // The same words as the Details tab ("need a look" / "look fine"),
-    // and never "no warning signs" while a check needs a look.
+    // One plain sentence: what to do. Never "no warning signs" while a
+    // check needs a look.
     const say = tooLittle
       ? tr("Check this supplier carefully yourself")
       : level === "low" && flags === 0
         ? tr("No warning signs found.")
-        : tr(LEVEL_SAY[level] || LEVEL_SAY.high);
+        : level === "caution" && flags === 1
+          ? tr("Check 1 thing before you pay.")
+          : level === "caution" && flags > 1
+            ? tr("Check {n} things before you pay.", { n: flags })
+            : tr(LEVEL_SAY[level] || LEVEL_SAY.high);
     const sub =
       flags === 0
-        ? tr("All {total} checks look fine.", { total: signals.length })
+        ? tr("All {total} checks look fine", { total: signals.length })
         : flags === 1
-          ? tr("1 of {total} checks needs a look.", { total: signals.length })
-          : tr("{n} of {total} checks need a look.", { n: flags, total: signals.length });
+          ? tr("1 of {total} checks needs a look", { total: signals.length })
+          : tr("{n} of {total} checks need a look", { n: flags, total: signals.length });
 
-    return (
-      '<div class="safely-verdict">' +
-      buildRing(score) +
-      '<div><div class="safely-level' +
-      (level === "low" && !tooLittle ? " safely-level-calm" : "") +
-      '">' +
-      escapeHtml(label) +
-      '</div><div class="safely-say">' +
-      escapeHtml(say) +
-      '</div><div class="safely-say-sub">' +
-      escapeHtml(sub) +
-      "</div></div></div>"
-    );
+    return V().hero(tooLittle ? "none" : level, score, label, say, sub, tr("risk score"));
   }
 
   // ---- What we found ---------------------------------------------
@@ -204,183 +180,102 @@ interface ReportSubmission {
     return problems.concat(passed).slice(0, MAX_FINDINGS);
   }
 
-  function buildFindings(pageData: any): string {
-    const list = findings(pageData);
-    if (list.length === 0) return "";
-    const rows = list
-      .map((f, i) => {
-        const canOpen = !!f.text;
-        const open = canOpen && i === 0 && f.flag;
-        return (
-          '<div class="safely-row' +
-          (open ? " safely-open" : "") +
-          '">' +
-          (canOpen
-            ? '<button type="button" class="safely-row-head" data-safely-open aria-expanded="' +
-              open +
-              '">'
-            : '<div class="safely-row-head">') +
-          '<span class="safely-mark ' +
-          (f.flag ? "safely-mark-flag" : "safely-mark-ok") +
-          '">' +
-          (f.flag ? "!" : SAFELY_CHECK_ICON) +
-          '</span><span class="safely-row-title">' +
-          escapeHtml(f.title) +
-          (f.value ? '<span class="safely-row-value">' + escapeHtml(f.value) + "</span>" : "") +
-          "</span>" +
-          (canOpen ? CHEVRON + "</button>" : "</div>") +
-          (canOpen
-            ? '<div class="safely-row-more"><div><div class="safely-row-text">' +
-              escapeHtml(f.text) +
-              "</div></div></div>"
-            : "") +
-          "</div>"
-        );
-      })
-      .join("");
-    return (
-      '<div class="safely-heading">' +
-      escapeHtml(tr("What we found")) +
-      '</div><div class="safely-rows">' +
-      rows +
-      "</div>"
-    );
-  }
-
-  // ---- Supplier --------------------------------------------------
-
-  function fact(label: string, value: string): string {
-    return (
-      '<div class="safely-fact"><small>' +
-      escapeHtml(label) +
-      "</small><div>" +
-      escapeHtml(value) +
-      "</div></div>"
-    );
-  }
-
-  // The age the backend sends is either the company's age, from its
-  // founding year ("Founded this year", "About 11 years"), or how long
-  // the account has been on the platform ("2 years"). The label says
-  // which, so "On Made-in-China for: Founded this year" never shows.
-  // Same rule as the dashboard (detail_view.ts) - change both together.
-  function isCompanyAge(value: string): boolean {
-    return value === "Founded this year" || /^About \d+ years?$/.test(value);
-  }
-
-  function buildSupplier(pageData: any): string {
-    const seller = pageData.seller || {};
-    const platform = hasValue(seller.platform) ? String(seller.platform) : "";
-    const facts: string[] = [];
-
-    if (hasValue(seller.accountAge)) {
-      facts.push(
-        fact(
-          isCompanyAge(String(seller.accountAge))
-            ? tr("Company age")
-            : platform
-              ? tr("On {platform} for", { platform })
-              : tr("Account age"),
-          tr(String(seller.accountAge)),
-        ),
-      );
-    }
-    facts.push(fact(tr("Reports on Safely"), String(pageData.fraudReportCount || 0)));
-    if (hasValue(seller.phone)) facts.push(fact(tr("Phone"), String(seller.phone)));
-    if (hasValue(seller.verification)) {
-      facts.push(fact(tr("Status"), capitalizeFirst(tr(String(seller.verification).toLowerCase()))));
-    }
-    if (hasValue(seller.handle)) facts.push(fact(tr("Contact"), String(seller.handle)));
-    if (hasValue(seller.lastActive)) facts.push(fact(tr("Last active"), tr(String(seller.lastActive))));
-
-    const name = hasValue(seller.name) ? String(seller.name) : platform || tr("Supplier");
-    const where = hasValue(seller.location) ? tr(String(seller.location)) : "";
-
-    return (
-      '<div class="safely-heading">' +
-      escapeHtml(tr("Supplier")) +
-      '</div><div class="safely-supplier"><div class="safely-supplier-name">' +
-      escapeHtml(name) +
-      "</div>" +
-      (where ? '<div class="safely-supplier-where">' + escapeHtml(where) + "</div>" : "") +
-      '<div class="safely-facts">' +
-      facts.join("") +
-      "</div>" +
-      buildVisits(seller.monthlyActivity || []) +
-      "</div>"
-    );
-  }
-
-  // Visits by month, January to December. This month is dark, the rest
-  // grey. Hidden when there were no visits at all.
-  function buildVisits(months: number[]): string {
-    const values = months.slice(0, 12).map((v) => Math.max(0, Number(v) || 0));
-    const total = values.reduce((sum, v) => sum + v, 0);
-    if (total === 0) return "";
-    const max = Math.max.apply(null, values);
-    const thisMonth = new Date().getMonth();
-    const bars = values
-      .map(
-        (v, i) =>
-          "<i" +
-          (i === thisMonth ? ' class="safely-now-bar"' : "") +
-          ' style="height:' +
-          (v === 0 ? 2 : Math.max(4, Math.round((v / max) * 34))) +
-          'px"></i>',
-      )
-      .join("");
-    return (
-      '<div class="safely-bars">' +
-      bars +
-      '</div><div class="safely-bars-label"><span>' +
-      escapeHtml(tr("Safely visits by month")) +
-      "</span><span>" +
-      total +
-      "</span></div>"
-    );
-  }
-
-  // ---- Go ahead / walk away, report link, time ----------------------
+  // The panel shows only what is needed to decide; every check, the
+  // outside records and the full checklist are in the full report on the
+  // dashboard. Switch: true puts them back under the decision
+  // (tabs/intelligence.ts draws them).
+  const SHOW_DETAILS_IN_PANEL = false;
 
   // The line shown instead of the Report link once this person has
   // reported the supplier (null: show the link).
   let reportedNote: string | null = null;
 
-  function buildActions(pageData: any): string {
-    const high = wasm.risk_level(pageData.riskScore || 0) === "high";
+  // "Why": the three main reasons, problems first (the same three as
+  // before), one line each.
+  function buildWhy(pageData: any): string {
+    return V().why(
+      tr("Why"),
+      findings(pageData).map((f) => ({ kind: f.flag ? "flag" : "ok", title: f.title, line: f.value })),
+    );
+  }
+
+  // "Before you pay": the precautions, the ones for this supplier's
+  // problems first (tabs/intelligence.ts). Three show; "Show all" opens
+  // the rest. The same list is on the dashboard.
+  function buildStep(pageData: any): string {
+    if (isFreeResult(pageData)) return "";
+    const steps: string[] = (window as any).__safelyPaySteps ? (window as any).__safelyPaySteps() : [];
+    return V().steps(
+      tr("Before you pay"),
+      steps.map((t) => tr(t)),
+      3,
+      tr("Show all {n}", { n: steps.length }),
+      tr("{n} steps", { n: steps.length }),
+    );
+  }
+
+  function sellerName(pageData: any): string {
+    const seller = pageData.seller || {};
+    const platform = hasValue(seller.platform) ? String(seller.platform) : "";
+    return hasValue(seller.name) ? String(seller.name) : platform || tr("Supplier");
+  }
+
+  // Who is being checked.
+  function buildWho(pageData: any): string {
+    const seller = pageData.seller || {};
+    const platform = hasValue(seller.platform) ? String(seller.platform) : "";
+    const kind = isWebsite(pageData) ? tr("Shop check") : tr("Supplier check");
+    const where = isWebsite(pageData) ? tr("Website") : platform;
+    return V().who(sellerName(pageData), [kind, where].filter(Boolean).join(" \u00b7 "));
+  }
+
+  function buildActions(): string {
     return (
       '<div class="safely-outcome" id="safely-outcome-buttons">' +
-      '<button type="button" class="safely-btn safely-btn-line" id="safely-outcome-proceed">' +
+      '<button type="button" class="safely-btn safely-btn-go" id="safely-outcome-proceed">' +
       escapeHtml(tr("I'll go ahead")) +
       "</button>" +
-      '<button type="button" class="safely-btn ' +
-      (high ? "safely-btn-dark" : "safely-btn-line") +
-      '" id="safely-outcome-abort">' +
+      '<button type="button" class="safely-btn safely-btn-line" id="safely-outcome-abort">' +
       escapeHtml(tr("I'll walk away")) +
       "</button></div>" +
       '<div class="safely-outcome-done" id="safely-outcome-confirmed">' +
       escapeHtml(tr("Thanks - your response has been recorded.")) +
-      "</div>" +
-      '<div class="safely-report-line">' +
-      (reportedNote
-        ? escapeHtml(tr(reportedNote))
-        : escapeHtml(tr("Had a problem with this supplier?")) +
-          ' <button type="button" class="safely-link" id="safely-report-open">' +
-          escapeHtml(tr("Report it")) +
-          "</button>") +
-      "</div>" +
-      (pageData.scanSeconds
-        ? '<div class="safely-foot">' +
-          escapeHtml(tr("Checked in {s} seconds", { s: pageData.scanSeconds })) +
-          "</div>"
-        : "")
+      "</div>"
     );
+  }
+
+  // This scan's own page on the dashboard (/dashboard/<platform>/<id>),
+  // the same address the dashboard gives a result (dashboard
+  // resultAddressFor). Without a scan id: the dashboard's home.
+  function reportAddress(base: string, pageData: any): string {
+    const id = String(pageData.analysisId || "");
+    if (!/^[0-9a-fA-F-]{36}$/.test(id)) return base + "/dashboard/";
+    const platform = pageData.seller && pageData.seller.platform ? String(pageData.seller.platform) : "scan";
+    return base + "/dashboard/" + encodeURIComponent(platform.toLowerCase()) + "/" + encodeURIComponent(id);
+  }
+
+  // The last line: the full report and PDF on the dashboard (paid
+  // plans), Report.
+  function buildEnd(pageData: any): string {
+    const api = (window as any).__safelyAPI;
+    const base = api && api.SITE_BASE ? api.SITE_BASE : "https://safely.sh";
+    const report = reportedNote
+      ? '<span class="safely-foot-note">' + escapeHtml(tr(reportedNote)) + "</span>"
+      : '<button type="button" class="safely-link" id="safely-report-open">' + escapeHtml(tr("Report")) + "</button>";
+    const took = !pageData.scanSeconds
+      ? ""
+      : pageData.scanSeconds === 1
+        ? tr("Checked in 1 second")
+        : tr("Checked in {s} seconds", { s: pageData.scanSeconds });
+    return isFreeResult(pageData)
+      ? V().foot("", "", took, report)
+      : V().foot(reportAddress(base, pageData), tr("Full report & PDF"), took, report);
   }
 
   // ---- Free plan: the rest is in the full report ------------------
   // The server sends a Free plan only the score and the top reasons
   // (backend services/features/results.rs). "See plans" opens the
-  // plans in the dashboard. One click handler for both tabs.
+  // plans in the dashboard.
   function isFreeResult(pageData: any): boolean {
     return !!pageData && pageData.fullResult === false;
   }
@@ -398,40 +293,31 @@ interface ReportSubmission {
     });
   }
 
-  const LOCK_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>';
-
-  function unlockCard(title: string, text: string): string {
-    return (
-      '<div class="safely-unlock"><div class="safely-unlock-icon">' +
-      LOCK_ICON +
-      '</div><div class="safely-unlock-title">' +
-      escapeHtml(title) +
-      '</div><div class="safely-unlock-text">' +
-      escapeHtml(text) +
-      '</div><button type="button" class="safely-btn safely-btn-dark safely-btn-full" data-safely-unlock>' +
-      escapeHtml(tr("See plans")) +
-      "</button></div>"
+  function buildLock(): string {
+    return V().lock(
+      tr("See what to do next"),
+      tr("Next steps, the full report and the PDF are on Team."),
+      '<button type="button" class="safely-btn safely-btn-dark" data-safely-unlock>' + escapeHtml(tr("See plans")) + "</button>",
     );
   }
 
+  // One screen: who it is, the answer, why, one step, the decision.
   function buildRiskTab(): string {
     const pageData = (window as any).__safelyData;
-    const total = (pageData.signals || []).length;
+    if (!pageData || !pageData.signals) return "";
+    const details =
+      SHOW_DETAILS_IN_PANEL && !isFreeResult(pageData) && (window as any).__safelyDetailsHtml
+        ? (window as any).__safelyDetailsHtml()
+        : "";
     return (
+      buildWho(pageData) +
       buildScoreCard(pageData) +
-      buildFindings(pageData) +
-      (isFreeResult(pageData)
-        ? unlockCard(
-            tr("See the full report"),
-            tr(
-              "All {total} checks with their reasons, outside records, online presence and the PDF report are on the Team and Enterprise plans.",
-              { total },
-            ),
-          )
-        : "") +
-      buildSupplier(pageData) +
-      buildActions(pageData)
+      buildWhy(pageData) +
+      buildStep(pageData) +
+      buildActions() +
+      (isFreeResult(pageData) ? buildLock() : "") +
+      details +
+      buildEnd(pageData)
     );
   }
 
@@ -685,6 +571,7 @@ interface ReportSubmission {
   window.addEventListener("safely-data-ready", () => {
     const data = (window as any).__safelyData;
     reportedNote = data && data.reportedByYou ? "You already reported this supplier." : null;
+    if ((window as any).__safelyClearTicks) (window as any).__safelyClearTicks();
     closeSheet();
     redrawRiskTab();
   });

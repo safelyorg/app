@@ -1,0 +1,472 @@
+/* The result, the same on every site (ts/core/view.ts): who it is, the
+   answer in the level's colour, three reasons, one step, the decision.
+   Same colours as the dashboard. */
+
+/* ── Who is being checked ── */
+.safely-who {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 2px 0 16px;
+}
+.safely-who-av {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 15px;
+    font-weight: 800;
+}
+.safely-who-text {
+    flex: 1;
+    min-width: 0;
+}
+.safely-who-name {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.15px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.safely-who-line {
+    margin-top: 1px;
+    font-size: 12px;
+    color: var(--mute);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── The answer ── */
+.safely-hero {
+    padding: 18px 18px 16px;
+    border-radius: 22px;
+}
+.safely-hero-low {
+    background: linear-gradient(160deg, #ecfbf5 0%, #dcf5ea 100%);
+    --lv-fg: #16a37a;
+}
+.safely-hero-caution,
+.safely-hero-none {
+    background: linear-gradient(160deg, #fff7e8 0%, #fdf0d8 100%);
+    --lv-fg: #b7791f;
+}
+.safely-hero-high {
+    background: linear-gradient(160deg, #fff0ee 0%, #fde2df 100%);
+    --lv-fg: #d1453b;
+}
+.safely-hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+.safely-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.78);
+    color: var(--lv-fg);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.safely-pill i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.safely-score {
+    flex-shrink: 0;
+    text-align: right;
+}
+.safely-score b {
+    display: block;
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -1.5px;
+    color: var(--ink);
+}
+.safely-score small {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mute);
+}
+.safely-hero-main {
+    flex: 1;
+    min-width: 0;
+}
+.safely-say {
+    margin-top: 12px;
+    font-size: 23px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+}
+.safely-meter {
+    height: 6px;
+    margin-top: 16px;
+    border-radius: 9px;
+    background: rgba(18, 19, 22, 0.08);
+    overflow: hidden;
+}
+.safely-meter i {
+    display: block;
+    height: 100%;
+    border-radius: 9px;
+}
+.safely-hero-sub {
+    margin-top: 9px;
+    font-size: 12px;
+    color: var(--ink-2);
+    opacity: 0.85;
+}
+
+/* ── Why ── */
+.safely-kicker {
+    margin: 22px 0 11px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.safely-why {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+.safely-reason {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.safely-reason-ic {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 900;
+}
+.safely-reason-ok {
+    background: var(--low-bg);
+    color: #16a37a;
+}
+.safely-reason-flag {
+    background: #fdf3e1;
+    color: #b7791f;
+}
+.safely-reason-bad {
+    background: var(--high-bg);
+    color: #d1453b;
+}
+.safely-reason b {
+    display: block;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--ink);
+}
+.safely-reason > div > span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--mute);
+}
+
+/* ── Before you pay / approve: a clear white card ── */
+.safely-rows.safely-plan {
+    margin-top: 20px;
+    padding: 14px 16px 4px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--bg);
+    box-shadow:
+        0 1px 2px rgba(18, 19, 22, 0.04),
+        0 10px 28px -18px rgba(18, 19, 22, 0.22);
+}
+.safely-plan-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+}
+.safely-step-ic {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ink);
+    color: var(--on-ink);
+}
+.safely-step-ic svg {
+    width: 14px;
+    height: 14px;
+}
+.safely-plan-title {
+    flex: 1;
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: -0.15px;
+    color: var(--ink);
+}
+.safely-plan-count {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--mute);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.safely-plan-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--ink);
+}
+.safely-plan-num {
+    width: 20px;
+    flex-shrink: 0;
+    padding-top: 1px;
+    color: var(--faint);
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+}
+.safely-plan > .safely-plan-item.safely-extra {
+    display: none;
+}
+.safely-plan.safely-show-all > .safely-plan-item.safely-extra {
+    display: flex;
+}
+#safely-root .safely-plan > .safely-more-btn,
+#safely-root .safely-plan > .safely-more-btn:hover,
+#safely-root .safely-plan > .safely-more-btn:focus {
+    display: flex !important;
+    align-items: center;
+    gap: 6px;
+    width: 100% !important;
+    padding: 11px 0 12px !important;
+    border: none !important;
+    border-top: 1px solid var(--line) !important;
+    border-radius: 0 !important;
+    background: none !important;
+    color: var(--ink) !important;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+#safely-root .safely-plan > .safely-more-btn .safely-chev {
+    margin: 0 0 0 auto;
+    color: var(--mute);
+}
+
+/* ── Go ahead / walk away ── */
+.safely-outcome .safely-btn-go {
+    background: var(--ink);
+    color: var(--on-ink);
+}
+.safely-outcome .safely-btn {
+    height: 46px;
+    border-radius: 15px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* ── Free plan ── */
+.safely-lock {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--peri-soft);
+}
+.safely-lock b {
+    display: block;
+    font-size: 13.5px;
+    color: var(--ink);
+}
+.safely-lock span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #4b4e66;
+}
+.safely-lock .safely-btn {
+    flex: none;
+    width: auto;
+    height: 34px;
+    margin-left: auto;
+    padding: 0 12px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+/* ── Last line ── */
+.safely-foot-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+}
+.safely-report-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.safely-report-link svg {
+    width: 13px;
+    height: 13px;
+}
+.safely-foot-left {
+    color: var(--faint);
+}
+.safely-foot-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.safely-foot-links .safely-link {
+    color: var(--mute);
+    font-weight: 600;
+}
+.safely-foot-note {
+    color: var(--mute);
+}
+.safely-menu {
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    z-index: 4;
+    width: 210px;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow:
+        0 0 0 1px var(--line),
+        0 14px 30px -10px rgba(18, 19, 22, 0.28);
+}
+.safely-menu-item {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+.safely-menu-item:hover {
+    background: var(--surface);
+}
+.safely-menu-item small {
+    display: block;
+    margin-top: 1px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--mute);
+}
+
+/* ── Score on the round button ── */
+.safely-tb-score {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+}
+.safely-tb-score i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+/* Keep Safely's look on sites that style every button (as in
+   panel_shell.css). */
+#safely-root .safely-report-link,
+#safely-root .safely-report-link:hover,
+#safely-root .safely-report-link:focus {
+    display: inline-flex !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--ink) !important;
+}
+#safely-root .safely-menu-item,
+#safely-root .safely-menu-item:focus {
+    height: auto !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--ink) !important;
+    text-align: left !important;
+}
+#safely-root .safely-menu-item:hover {
+    background: var(--surface) !important;
+}
+#safely-root .safely-outcome .safely-btn-go,
+#safely-root .safely-outcome .safely-btn-go:hover,
+#safely-root .safely-outcome .safely-btn-go:focus {
+    background: var(--ink) !important;
+    box-shadow: none !important;
+    color: var(--on-ink) !important;
+}
+#safely-root .safely-foot-links .safely-link {
+    color: var(--mute) !important;
+}
+#safely-root .safely-score b,
+#safely-root .safely-say {
+    color: var(--ink) !important;
+}

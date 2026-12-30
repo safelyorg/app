@@ -442,7 +442,7 @@ fn list_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("data/sanctions"))
 }
 
-fn enabled() -> bool {
+pub fn enabled() -> bool {
     std::env::var("SANCTIONS_CHECK_ENABLED")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
         .unwrap_or(false)
@@ -632,6 +632,21 @@ pub fn still_loading_card() -> Signal {
     }
 }
 
+/// No company name that can be compared with the lists (none on the
+/// listing, or only a legal form like "Co., Ltd."). The card still
+/// shows on every scan, so the user sees it was not checked. "info"
+/// never changes the score.
+pub fn no_name_card() -> Signal {
+    Signal {
+        label: LABEL.to_string(),
+        sub: "There is no company name to compare with the sanctions lists, so this seller was not checked against them.".to_string(),
+        value: NOT_CHECKED_VALUE.to_string(),
+        signal_type: "info".to_string(),
+        category: OUTSIDE_RECORDS.to_string(),
+        check_type: "existence".to_string(),
+    }
+}
+
 /// The card itself. A match is a warning; no match is a good sign.
 pub fn sanctions_card(
     company_name: &str,
@@ -714,6 +729,15 @@ fn lists_in_words(sources: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn no_name_card_is_not_checked_and_never_a_warning() {
+        let card = no_name_card();
+        assert_eq!(card.label, LABEL);
+        assert_eq!(card.value, NOT_CHECKED_VALUE);
+        assert_eq!(card.signal_type, "info");
+    }
+
     #[test]
     fn lists_still_loading_say_not_checked() {
         let c = super::still_loading_card();

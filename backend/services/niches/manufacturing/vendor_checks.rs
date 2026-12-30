@@ -573,6 +573,31 @@ pub fn is_mailbox_address(address: &str) -> bool {
     MAILBOX_WORDS.iter().any(|w| lower.contains(w))
 }
 
+/// An address too short to find on a map ("house no. 148", "Main
+/// Street"): under 4 words, or under 5 words with no comma and no
+/// postcode. A map search then guesses a place anywhere in the world, so
+/// Safely asks for the full address instead of searching.
+pub fn is_vague_address(address: &str) -> bool {
+    let words = address
+        .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+        .filter(|w| !w.trim().is_empty())
+        .count();
+    let parts = address
+        .split([',', '\n', ';'])
+        .filter(|p| !p.trim().is_empty())
+        .count();
+    // Four or more digits in a row: a ZIP or postcode.
+    let mut run = 0;
+    let mut postcode = false;
+    for c in address.chars() {
+        run = if c.is_ascii_digit() { run + 1 } else { 0 };
+        if run >= 4 {
+            postcode = true;
+        }
+    }
+    words < 4 || (words < 5 && parts < 2 && !postcode)
+}
+
 /// What the map search found: its country and the address it shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapAnswer {
@@ -598,6 +623,20 @@ pub fn address_cards(
         ));
     }
     let company = country.and_then(country_code);
+    // Too short to find: say so, never a guess from the map.
+    if is_vague_address(address) {
+        cards.push(card(
+            "address_map",
+            "Address on the map",
+            "Too short to check",
+            "info",
+            format!(
+                "\"{}\" is not a full address, so it can't be found on a map. Ask for the street, city, state or region, postcode and country.",
+                address.trim()
+            ),
+        ));
+        return cards;
+    }
     cards.push(match map {
         None => card(
             "address_map",
@@ -625,7 +664,7 @@ pub fn address_cards(
                     "Another country",
                     "caution",
                     format!(
-                        "The address is in {}, but the company says it is in {}. Map: {}",
+                        "The map puts this address in {}, not in {}. Check the full address with them. Map: {}",
                         country_name(&f),
                         country_name(company.unwrap_or("")),
                         found.shown
@@ -1518,6 +1557,12 @@ mod tests {
 
     #[test]
     fn mailbox_addresses_and_the_map() {
+        assert!(is_vague_address("house no. 148"));
+        assert!(is_vague_address("Main Street"));
+        assert!(!is_vague_address("Rua Augusta 100, São Paulo"));
+        assert!(!is_vague_address(
+            "1600 Pennsylvania Ave NW Washington DC 20500"
+        ));
         let c = address_cards("PO Box 1234, Miami", Some("USA"), Some(None));
         assert_eq!(c[0].key, "address_mailbox");
         let found = MapAnswer {
@@ -1526,7 +1571,14 @@ mod tests {
         };
         let c = address_cards("Rua X 1, São Paulo", Some("Brazil"), Some(Some(found)));
         assert_eq!(c[0].value, "Another country");
-        assert_eq!(address_cards("x", None, None)[0].value, "Not checked");
+        assert_eq!(
+            address_cards("x", None, None)[0].value,
+            "Too short to check"
+        );
+        assert_eq!(
+            address_cards("1 Main Street, Austin, TX 78701", None, None)[0].value,
+            "Not checked"
+        );
     }
 
     #[test]

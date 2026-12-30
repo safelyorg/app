@@ -56,7 +56,8 @@
         "css/toolbar.css",
         "css/risk_tab.css",
         "css/intelligence_tab.css",
-        "css/protect_tab.css"
+        "css/protect_tab.css",
+        "css/result.css"
       ],
       "js": [
         "js/core/i18n.js",
@@ -64,6 +65,7 @@
         "js/scrapers/index.js",
         "js/core/api.js",
         "js/core/panel-subscription-logic.js",
+        "js/core/view.js",
         "js/core/panel.js",
         "js/tabs/risk.js",
         "js/tabs/intelligence.js",
@@ -84,11 +86,13 @@
         "css/toolbar.css",
         "css/risk_tab.css",
         "css/intelligence_tab.css",
+        "css/result.css",
         "css/chat.css"
       ],
       "js": [
         "js/core/i18n.js",
         "js/core/panel-subscription-logic.js",
+        "js/core/view.js",
         "js/chat/whatsapp.js"
       ],
       "run_at": "document_idle"

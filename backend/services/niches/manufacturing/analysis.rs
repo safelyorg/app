@@ -6,6 +6,15 @@ use crate::{
         sellers::{SellerVerification, Sellers, SellersRequest, SellersResponse},
     },
     services::{
+        data_collection::marketplaces::{B2bListingProfile, B2bSupplierProfile, SupplierRecord},
+        data_collection::public_records::{
+            OUTSIDE_RECORDS, SellerFacts, add_fixed_records, check_outside_records,
+            numbers::company_numbers_in,
+        },
+        data_collection::websites::{
+            email_protection, email_protection_note, safe_browsing_card, too_new_to_tell,
+            web_risk_key, web_risk_threats,
+        },
         features::auth::extract_user_id,
         features::billing::{
             ScanCharge, ScanLimitError, give_back_scan, reserve_scan, scan_ended, scan_started,
@@ -40,14 +49,6 @@ use crate::{
         trust_engine::confidence::calculate_confidence,
         trust_engine::evidence::{record_evidence, record_risk_factors},
         trust_engine::standards::{self, PRICES_FOR_SIGNED_IN},
-        data_collection::marketplaces::{B2bListingProfile, B2bSupplierProfile, SupplierRecord},
-        data_collection::public_records::{
-            OUTSIDE_RECORDS, SellerFacts, check_outside_records, numbers::company_numbers_in,
-        },
-        data_collection::websites::{
-            email_protection, email_protection_note, safe_browsing_card, too_new_to_tell,
-            web_risk_key, web_risk_threats,
-        },
     },
 };
 use axum::{Json, http::HeaderMap};
@@ -556,7 +557,8 @@ pub fn supplier_site_domain(url: Option<&str>) -> Option<String> {
         return None;
     }
     // Leaves out the marketplaces Safely reads (config/platform_domains.json).
-    let domain = crate::services::data_collection::public_records::website_records::site_domain(url?)?;
+    let domain =
+        crate::services::data_collection::public_records::website_records::site_domain(url?)?;
     let on_marketplace = MARKETPLACE_HOSTS
         .iter()
         .any(|p| domain == *p || domain.ends_with(&format!(".{p}")));
@@ -1185,6 +1187,9 @@ pub async fn build_b2b_analysis_path(
         about: supplier.company_description.clone(),
     };
     signals.extend(check_outside_records(&facts).await);
+    // "Sanctions lists" and "Website history" on every scan, "Not
+    // checked" when there was nothing to check.
+    add_fixed_records(&mut signals, &facts);
     keep_enabled_cards(&mut signals);
     // For "Watch this supplier": the same checks again later (watch.rs).
     remember_seller_facts(pool, seller_id, &facts).await;
@@ -1312,7 +1317,8 @@ mod b2b_score_tests {
         assert_eq!(info_points(&mixed), 5, "only info cards count");
         // "Not in the register" is information that never adds points.
         let mut register = sig("Company register (GLEIF)", "Not in the register", "info");
-        register.category = crate::services::data_collection::public_records::OUTSIDE_RECORDS.to_string();
+        register.category =
+            crate::services::data_collection::public_records::OUTSIDE_RECORDS.to_string();
         assert_eq!(info_points(&[register]), 0);
     }
 

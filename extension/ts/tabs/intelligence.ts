@@ -18,7 +18,8 @@ interface PlatformCheckResult {
   candidates: SocialCandidateLink[];
 }
 
-// The "Details" tab (its id stays "intelligence").
+// The details under the result (once the "Details" tab). tabs/risk.ts
+// draws them below the decision, folded, on the same screen.
 (function () {
   "use strict";
 
@@ -37,6 +38,8 @@ interface PlatformCheckResult {
 
   if (!(window as any).__safelyAddTab) return;
 
+  const V = () => (window as any).__safelyView;
+
   function esc(text: string): string {
     return escapeHtml(text);
   }
@@ -53,7 +56,6 @@ interface PlatformCheckResult {
     '<svg class="safely-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
   // How many rows show before "Show more".
-  const FIRST_FINE = 2;
   const FIRST_STEPS = 3;
   const FIRST_PLATFORMS = 3;
 
@@ -254,6 +256,16 @@ interface PlatformCheckResult {
     });
   }
 
+  // One fold per group: "Official lists · Clear", "Reputation · 1 needs
+  // a look"...
+  function foldValue(list: SafelySignal[]): string {
+    const flagged = list.filter((s) => isFlagged(s.type)).length;
+    if (flagged === 1) return tr("1 needs a look");
+    if (flagged > 1) return tr("{n} need a look", { n: flagged });
+    if (list.every((s) => s.type === "good")) return list.length === 1 ? tr("Clear") : tr("{n} clear", { n: list.length });
+    return list.length === 1 ? tr("1 checked") : tr("{n} checked", { n: list.length });
+  }
+
   function buildOutsideRecords(signals: SafelySignal[]): string {
     const records = signals.filter(isOutsideRecord);
     if (records.length === 0) return "";
@@ -262,66 +274,54 @@ interface PlatformCheckResult {
         .filter((s) => labels.indexOf(s.label) !== -1)
         .sort((a, b) => outsideOrder(a) - outsideOrder(b));
       if (inGroup.length === 0) return "";
-      return (
-        '<div class="safely-subheading">' +
-        esc(tr(name)) +
-        '</div><div class="safely-rows">' +
-        inGroup.map(outsideRow).join("") +
-        "</div>"
+      const flagged = inGroup.some((s) => isFlagged(s.type));
+      const good = inGroup.some((s) => s.type === "good");
+      return V().fold(
+        tr(name),
+        flagged ? "flag" : good ? "ok" : "info",
+        foldValue(inGroup),
+        '<div class="safely-rows">' + inGroup.map(outsideRow).join("") + "</div>",
       );
     }).join("");
-    return (
-      '<div class="safely-section safely-outside">' +
-      '<div class="safely-heading">' +
-      esc(tr("Outside records")) +
-      "</div>" +
-      '<div class="safely-section-note">' +
-      esc(tr("What official lists, trade fairs and review sites say about this seller.")) +
-      "</div>" +
-      groups +
-      "</div>"
-    );
+    return V().heading(tr("Outside records")) + groups;
   }
 
-  function buildCounts(flagged: number, fine: number): string {
-    return (
-      '<div class="safely-counts">' +
-      '<div class="safely-count' +
-      (flagged > 0 ? " safely-count-hot" : "") +
-      '"><b>' +
-      flagged +
-      "</b><small>" +
-      esc(tr(flagged === 1 ? "needs a look" : "need a look")) +
-      '</small></div><div class="safely-count"><b>' +
-      fine +
-      "</b><small>" +
-      esc(tr(fine === 1 ? "looks fine" : "look fine")) +
-      "</small></div></div>"
-    );
-  }
-
+  // "All N checks": the ones that need a look (open), the ones that
+  // look fine (folded).
   function buildSignalLists(signals: SafelySignal[]): string {
     const flagged = signals.filter((s) => isFlagged(s.type));
-    const fine = signals.filter((s) => !isFlagged(s.type));
-    let html = "";
-    if (flagged.length > 0) {
-      html +=
-        '<div class="safely-heading">' +
-        esc(tr("Needs a look")) +
-        '</div><div class="safely-rows">' +
-        flagged.map((s) => signalRow(s, false)).join("") +
-        "</div>";
-    }
-    if (fine.length > 0) {
-      html +=
-        '<div class="safely-heading">' +
-        esc(tr("Looks fine")) +
-        '</div><div class="safely-rows">' +
-        fine.map((s, i) => signalRow(s, i >= FIRST_FINE)).join("") +
-        moreButton(fine.length - FIRST_FINE) +
-        "</div>";
-    }
-    return html;
+    // "Looks fine" only for checks that passed; notes have their own fold.
+    const fine = signals.filter((s) => s.type === "good");
+    const notes = signals.filter((s) => !isFlagged(s.type) && s.type !== "good");
+    if (!signals.length) return "";
+    return (
+      V().heading(tr("All {total} checks", { total: signals.length })) +
+      (flagged.length
+        ? V().fold(
+            tr("Needs a look"),
+            "flag",
+            String(flagged.length),
+            '<div class="safely-rows">' + flagged.map((s) => signalRow(s, false)).join("") + "</div>",
+            true,
+          )
+        : "") +
+      (fine.length
+        ? V().fold(
+            tr("Looks fine"),
+            "ok",
+            String(fine.length),
+            '<div class="safely-rows">' + fine.map((s) => signalRow(s, false)).join("") + "</div>",
+          )
+        : "") +
+      (notes.length
+        ? V().fold(
+            tr("Notes"),
+            "info",
+            String(notes.length),
+            '<div class="safely-rows">' + notes.map((s) => signalRow(s, false)).join("") + "</div>",
+          )
+        : "")
+    );
   }
 
   const PLATFORM_ORDER = [
@@ -373,6 +373,7 @@ interface PlatformCheckResult {
     if (results.length === 0) return "";
     const grouped = groupLinks(results);
     const found = WEB_SCAM_ROWS.filter((p) => grouped[p] && grouped[p].length > 0);
+    const links = found.reduce((sum, p) => sum + grouped[p].length, 0);
     const rows =
       found.length === 0
         ? '<div class="safely-row"><div class="safely-row-head"><span class="safely-mark safely-mark-ok">' +
@@ -395,12 +396,11 @@ interface PlatformCheckResult {
               }),
             )
             .join("");
-    return (
-      '<div class="safely-heading">' +
-      esc(tr("Scam warnings online")) +
-      '</div><div class="safely-rows">' +
-      rows +
-      "</div>"
+    return V().fold(
+      tr("Scam warnings online"),
+      found.length ? "flag" : "ok",
+      found.length ? (links === 1 ? tr("1 link") : tr("{n} links", { n: links })) : tr("None"),
+      '<div class="safely-rows">' + rows + "</div>",
     );
   }
 
@@ -437,14 +437,11 @@ interface PlatformCheckResult {
         : '<div class="safely-row"><div class="safely-row-head"><span class="safely-mark safely-mark-none">' + SAFELY_CROSS_ICON + '</span><span class="safely-row-title safely-row-quiet">' +
           esc(tr("Not found on {list}", { list: missing.map((p) => tr(p)).join(", ") })) +
           "</span></div></div>";
-    return (
-      '<div class="safely-heading">' +
-      esc(tr("Online presence")) +
-      '</div><div class="safely-rows">' +
-      rows +
-      moreButton(found.length - FIRST_PLATFORMS) +
-      none +
-      "</div>"
+    return V().fold(
+      tr("Online presence"),
+      found.length ? "ok" : "info",
+      found.length === 1 ? tr("1 site") : tr("{n} sites", { n: found.length }),
+      '<div class="safely-rows">' + rows + moreButton(found.length - FIRST_PLATFORMS) + none + "</div>",
     );
   }
 
@@ -553,7 +550,8 @@ interface PlatformCheckResult {
     return !!data.seller && data.seller.platform === "Website";
   }
 
-  function buildRecommendedChecks(signals: SafelySignal[]): string {
+  // The steps for this result, the special ones first.
+  function payChecks(signals: SafelySignal[]): [string, string][] {
     const payment = signals.find(
       (s) => s.label === "Advance payment request" && s.type === "caution",
     );
@@ -578,9 +576,13 @@ interface PlatformCheckResult {
     )
       ? [B2B_COMMODITY_CHECK]
       : [];
-    const checks = isWebsiteScan()
+    return isWebsiteScan()
       ? websiteChecks(signals)
       : commodityCheck.concat(regulatedCheck, paymentCheck, B2B_CHECKS);
+  }
+
+  function buildRecommendedChecks(signals: SafelySignal[]): string {
+    const checks = payChecks(signals);
     return (
       '<div class="safely-heading">' +
       esc(tr("Before you pay")) +
@@ -622,86 +624,35 @@ interface PlatformCheckResult {
     else ticked.delete(key);
   });
 
-  // ---- Free plan: the rest is in the full report ------------------
-  // The server sends a Free plan only the score and the top reasons
-  // (backend services/features/results.rs). "See plans" opens the
-  // plans in the dashboard. One click handler for both tabs.
+  // Free plan: the server sent only the score and the top reasons
+  // (backend services/features/results.rs); tabs/risk.ts shows the
+  // "See plans" card instead of these details.
   function isFreeResult(pageData: any): boolean {
     return !!pageData && pageData.fullResult === false;
   }
 
-  if (!(window as any).__safelyUnlockBound) {
-    (window as any).__safelyUnlockBound = true;
-    document.addEventListener("click", (e) => {
-      const btn = (e.target as HTMLElement).closest("[data-safely-unlock]");
-      if (!btn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const api = (window as any).__safelyAPI;
-      const base = api && api.SITE_BASE ? api.SITE_BASE : "https://safely.sh";
-      window.open(base + "/dashboard/?manage_billing=1", "_blank", "noopener");
-    });
-  }
-
-  const LOCK_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>';
-
-  function unlockCard(title: string, text: string): string {
-    return (
-      '<div class="safely-unlock"><div class="safely-unlock-icon">' +
-      LOCK_ICON +
-      '</div><div class="safely-unlock-title">' +
-      escapeHtml(title) +
-      '</div><div class="safely-unlock-text">' +
-      escapeHtml(text) +
-      '</div><button type="button" class="safely-btn safely-btn-dark safely-btn-full" data-safely-unlock>' +
-      escapeHtml(tr("See plans")) +
-      "</button></div>"
-    );
-  }
-
-  function buildDetailsTab(): string {
-    const signals: SafelySignal[] = ((window as any).__safelyData || {}).signals || [];
-    // Free plan: the Details tab is locked (the server did not send it).
-    if (isFreeResult((window as any).__safelyData)) {
-      return unlockCard(
-        tr("Details are on the Team and Enterprise plans"),
-        tr(
-          "See all {total} checks with their reasons, outside records (registers, sanctions, trade shows, website history), online presence, scam warnings and the \"Before you pay\" checklist.",
-          { total: signals.length },
-        ),
-      );
-    }
-    // The listing's own checks; outside records have their own section.
+  // Everything under the decision, in the order of the WhatsApp panel:
+  // Before you pay, all checks, outside records, online.
+  function buildDetails(): string {
+    const data = (window as any).__safelyData || {};
+    const signals: SafelySignal[] = data.signals || [];
+    if (isFreeResult(data) || !signals.length) return "";
+    // The listing's own checks; outside records have their own folds.
     const own = signals.filter((s) => !isOutsideRecord(s));
-    const flagged = own.filter((s) => isFlagged(s.type)).length;
+    const presence = buildPresence();
+    const warnings = buildScamWarnings();
     return (
-      buildCounts(flagged, own.length - flagged) +
+      buildRecommendedChecks(signals) +
       buildSignalLists(own) +
       buildOutsideRecords(signals) +
-      buildPresence() +
-      buildScamWarnings() +
-      buildRecommendedChecks(signals)
+      (presence || warnings ? V().heading(tr("Online")) + presence + warnings : "")
     );
   }
 
-  function redrawDetailsTab(): void {
-    const tabEl = document.getElementById("safely-tab-intelligence");
-    if (tabEl) tabEl.innerHTML = buildDetailsTab();
-  }
-
-  (window as any).__safelyAddTab(
-    "intelligence",
-    "Details",
-    buildDetailsTab(),
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.48"/><path d="M19.07 4.93a10 10 0 010 14.14"/><path d="M7.76 16.24a6 6 0 010-8.48"/><path d="M4.93 19.07a10 10 0 010-14.14"/></svg>',
-    null,
-  );
-
-  window.addEventListener("safely-data-ready", () => {
-    ticked.clear();
-    redrawDetailsTab();
-  });
-  window.addEventListener("safely-lang-changed", redrawDetailsTab);
-  window.addEventListener("safely-result-text-changed", redrawDetailsTab);
+  (window as any).__safelyDetailsHtml = buildDetails;
+  (window as any).__safelyPaySteps = (): string[] => {
+    const signals: SafelySignal[] = ((window as any).__safelyData || {}).signals || [];
+    return payChecks(signals).map(([title]) => title);
+  };
+  (window as any).__safelyClearTicks = () => ticked.clear();
 })();

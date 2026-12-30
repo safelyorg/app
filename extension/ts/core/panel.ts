@@ -404,7 +404,9 @@ interface PendingTabRegistration {
       analysisFailedContent.style.display = tab === "analysis-failed" ? "block" : "none";
       scanLimitReachedContent.style.display = tab === "scan-limit-reached" ? "block" : "none";
     } else {
-      if (!checking) panelTabs.style.display = "flex";
+      // One screen now (the result and its details): the switch shows
+      // only if a second tab is ever added again.
+      if (!checking) panelTabs.style.display = tabIds.length > 1 ? "flex" : "none";
       unsupportedContent.style.display = "none";
       signinRequiredContent.style.display = "none";
       analysisFailedContent.style.display = "none";
@@ -449,6 +451,10 @@ interface PendingTabRegistration {
     panel.classList.remove("safely-visible");
   }
 
+  // The Risk icon's own drawing, shown again while a new check runs (the
+  // result puts the score there instead).
+  let riskIconSvg = "";
+
   // The REAL tab-building logic - this only ever actually runs once
   // we're certain we're on a genuine listing. The title is kept in
   // English and translated when shown.
@@ -486,6 +492,7 @@ interface PendingTabRegistration {
     panelTabs.insertBefore(tabBtn, later || null);
 
     const iconDiv = iconSlots[id];
+    if (id === "risk") riskIconSvg = iconSvg;
     if (iconDiv) {
       iconDiv.title = tr(title);
       iconDiv.innerHTML = iconSvg;
@@ -725,6 +732,7 @@ interface PendingTabRegistration {
 
   function startChecking(steps: string[]): void {
     stopChecking();
+    if (iconSlots.risk && riskIconSvg) iconSlots.risk.innerHTML = riskIconSvg;
     currentSteps = steps;
     checking = true;
     checkingStep = 0;
@@ -750,7 +758,7 @@ interface PendingTabRegistration {
     checkingView.classList.remove("safely-visible");
     checkingView.innerHTML = "";
     tabsArea.style.display = "";
-    if (SPECIAL_STATES.indexOf(currentTab) === -1 && tabIds.length > 0) {
+    if (SPECIAL_STATES.indexOf(currentTab) === -1 && tabIds.length > 1) {
       panelTabs.style.display = "flex";
     }
   }
@@ -910,6 +918,13 @@ interface PendingTabRegistration {
     const data = (window as any).__safelyData;
     if (data && scanStartedAt) {
       data.scanSeconds = Math.max(1, Math.round((Date.now() - scanStartedAt) / 1000));
+    }
+    // The round button shows the score with a dot in the level's colour
+    // (the same rule as tabs/risk.ts: up to 33 low, up to 66 caution).
+    const view = (window as any).__safelyView;
+    if (data && view && iconSlots.risk && typeof data.riskScore === "number") {
+      const score = data.riskScore;
+      iconSlots.risk.innerHTML = view.toolbarScore(score, score <= 33 ? "low" : score <= 66 ? "caution" : "high");
     }
   });
 

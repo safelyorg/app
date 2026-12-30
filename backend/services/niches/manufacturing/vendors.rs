@@ -69,8 +69,8 @@ use crate::services::features::vendor_checks::{
     ADDRESS_PROOF_KIND, DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DocumentReading, account_verdict,
     address_cards, age_size_card, bank_cards, bank_change_card, bank_changes, clean_account,
     company_number_card, document_cards, document_type, email_protection_card, fetch_home_page,
-    founded_vs_domain_note, is_license_kind, map_search, other_company_pages, phone_country_card,
-    read_document, read_file_json, safe_browsing_vendor_card, website_card,
+    founded_vs_domain_note, is_license_kind, is_vague_address, map_search, other_company_pages,
+    phone_country_card, read_document, read_file_json, safe_browsing_vendor_card, website_card,
 };
 use crate::services::features::watch::{TEAM_WATCH_LIMIT, remember_seller_facts};
 use crate::services::niches::banking::driver_license::{
@@ -2537,6 +2537,8 @@ pub async fn build_result(
     let country = answers.get("country").map(String::as_str);
     let address = async {
         match answers.get("address") {
+            // A too-short address is not searched (the map would guess).
+            Some(a) if is_vague_address(a) => address_cards(a, country, None),
             Some(a) => address_cards(a, country, map_search(a).await),
             None => Vec::new(),
         }

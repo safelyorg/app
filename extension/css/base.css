@@ -21,19 +21,30 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
 
-    /* Neutral greys and one accent. The accent (Safely amber) is used
-       in three places only: the score ring, problem markers and the
-       waiting progress. */
-    --accent: #ffb938;
-    --ink: #17171a;
-    --ink-2: #3f3f46;
-    --mute: #71717a;
-    --faint: #a1a1aa;
-    --line: #e7e7ea;
-    --surface: #f5f5f6;
+    /* The dashboard's colours (dashboard/css/dashboard.css): warm
+       greys, amber for caution, green for low risk, coral for high
+       risk, and a soft blue for links to the dashboard. */
+    --accent: #ffb937;
+    --ink: #121316;
+    --ink-2: #3a3b41;
+    --mute: #6b6d73;
+    --faint: #a1a2a8;
+    --line: #e8e8e4;
+    --hair: rgba(18, 19, 22, 0.06);
+    --surface: #f7f7f5;
     --bg: #ffffff;
     --on-ink: #ffffff;
     --ink-line: #2e2e33;
+    --low: #3ed9a6;
+    --low-bg: #d7f7ec;
+    --low-fg: #0b6b4d;
+    --cau-bg: #fbe7c2;
+    --cau-fg: #8a5a00;
+    --high: #ff6656;
+    --high-bg: #ffe1dc;
+    --high-fg: #b3261e;
+    --peri-soft: #eef0ff;
+    --peri-deep: #4a55d6;
 
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --display: "Safely Display", "Safely Sans", sans-serif;

@@ -6,17 +6,17 @@
 // panel (core/panel.ts) does not run there.
 //
 // What it reads, and when (the privacy policy says the same):
-// - Nothing until the user clicks "Check this chat".
+// - Nothing until the user opens the Safely panel on a chat.
 // - Then only the one chat that is open: its name and its messages,
-//   while the check is open. Never the chat list or other chats.
-// - It never sends a message. "Put in chat" writes the question in
-//   WhatsApp's message box; the user presses Enter.
+//   while the panel is open on it. Never the chat list or other chats.
+// - It sends a message only when the user taps send next to a question:
+//   that one question, in this chat. Nothing else is ever sent.
 //
 // The flow: the user's setup (Settings: vendors or merchants) picks the
-// questions. The panel shows them one by one; Claude (on the server)
-// ticks the ones the other person answered. "Check now" runs the same
-// check as the vendor / merchant form and shows the score here and on
-// the dashboard.
+// questions. The user sends them with one tap; Claude (on the server)
+// reads the other person's replies for the answers (the user never types
+// them). "Check" runs the same check as the vendor / merchant form; the
+// result looks the same as on a marketplace (core/view.ts).
 (function () {
     "use strict";
     if (document.getElementById("safely-chat-root"))
@@ -144,7 +144,12 @@
             const text = ((textEl && (textEl.innerText || textEl.textContent)) || "").trim();
             if (!id || !text)
                 return;
-            const me = id.indexOf("true_") === 0 || !!el.closest(".message-out");
+            // The user's own messages: WhatsApp's id starts with "true_", the
+            // bubble is a "message-out", or it shows the sent / delivered
+            // ticks (only the user's own messages have them).
+            const me = id.indexOf("true_") === 0 ||
+                !!el.closest(".message-out") ||
+                !!el.querySelector('[data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-time"]');
             const pre = el.querySelector("[data-pre-plain-text]");
             const at = pre ? ((pre.getAttribute("data-pre-plain-text") || "").match(/\[([^\]]+)\]/) || [])[1] || null : null;
             out.push({ id, me, text, at });
@@ -179,6 +184,42 @@
         }
         return done;
     }
+    // True while Safely presses WhatsApp's send button itself.
+    let pressingSend = false;
+    // WhatsApp's own send button, next to the message box.
+    function sendButton() {
+        const icon = document.querySelector('footer span[data-icon="send"], footer span[data-icon="wds-ic-send-filled"], footer [data-icon^="send"]');
+        const fromIcon = icon ? icon.closest('button, [role="button"]') : null;
+        return (fromIcon ||
+            document.querySelector('footer button[aria-label="Send"], footer [role="button"][aria-label="Send"]'));
+    }
+    // One tap sends the question: Safely writes it in the box and presses
+    // WhatsApp's send button. "typed": written, but the send button was
+    // not found (WhatsApp changed its page): the user presses Enter.
+    function sendInChat(text) {
+        if (!putInChat(text))
+            return Promise.resolve("failed");
+        return new Promise((resolve) => {
+            // WhatsApp shows its send button a moment after the text arrives.
+            setTimeout(() => {
+                const btn = sendButton();
+                if (!btn) {
+                    resolve("typed");
+                    return;
+                }
+                // Safely's own click on WhatsApp's button must not close the
+                // panel (a click outside the panel closes it).
+                pressingSend = true;
+                try {
+                    btn.click();
+                }
+                finally {
+                    pressingSend = false;
+                }
+                resolve("sent");
+            }, 150);
+        });
+    }
     // ── The panel: the same parts and styles as the listing panel
     // (core/panel.ts, css/panel_shell.css, toolbar.css, risk_tab.css,
     // intelligence_tab.css), so it looks and opens the same way ──
@@ -209,8 +250,9 @@
     // The Risk and Details tab icons of the listing panel (tabs/risk.ts,
     // tabs/intelligence.ts). They replace the chat icon once a check has
     // started, like on a marketplace.
-    const ICON_RISK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>';
-    const ICON_DETAILS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.48"/><path d="M19.07 4.93a10 10 0 010 14.14"/><path d="M7.76 16.24a6 6 0 010-8.48"/><path d="M4.93 19.07a10 10 0 010-14.14"/></svg>';
+    const ICON_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>';
+    const ICON_SKIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l9 7-9 7V5z"/><path d="M19 5v14"/></svg>';
+    const ICON_AGAIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
     function stateIcon(svg) {
         return ('<div class="safely-state-icon">' + svg.replace(/width="16" height="16"/, 'width="22" height="22"') + "</div>");
     }
@@ -230,9 +272,6 @@
             '<div class="safely-close-btn" data-sfc="close">' +
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
             "</div></div>" +
-            '<div class="safely-panel-tabs" id="sfc-tabs" style="display:none">' +
-            '<button type="button" class="safely-panel-tab" data-sfc="tab" data-tab="risk"></button>' +
-            '<button type="button" class="safely-panel-tab" data-sfc="tab" data-tab="details"></button></div>' +
             '<div class="safely-checking" id="sfc-checking"></div>' +
             '<div class="safely-tabs-area" id="sfc-area"><div class="safely-tab-content" id="sfc-body"></div></div>' +
             "</div>" +
@@ -242,12 +281,7 @@
             '<div class="safely-toolbar-icon" id="sfc-open" title="">' +
             ICON_CHAT +
             "</div>" +
-            '<div class="safely-toolbar-icon" data-open="risk" style="display:none">' +
-            ICON_RISK +
-            "</div>" +
-            '<div class="safely-toolbar-icon" data-open="details" style="display:none">' +
-            ICON_DETAILS +
-            "</div>" +
+            '<div class="safely-toolbar-icon" id="sfc-score" style="display:none"></div>' +
             '<span class="safely-toolbar-label" id="sfc-collapse">Safely</span>' +
             "</div></div>" +
             '<span class="safely-status-dot" id="sfc-dot" aria-hidden="true"></span>';
@@ -261,7 +295,7 @@
     const usageLine = root.querySelector("#sfc-usage");
     const dot = root.querySelector("#sfc-dot");
     const openIcon = root.querySelector("#sfc-open");
-    const tabsBar = root.querySelector("#sfc-tabs");
+    const scoreIcon = root.querySelector("#sfc-score");
     // WhatsApp reads every key press (to type in its own box); keys typed
     // in Safely's panel stay in the panel.
     ["keydown", "keyup", "keypress"].forEach((name) => root.addEventListener(name, (e) => e.stopPropagation(), true));
@@ -270,8 +304,8 @@
     let kindChoice = null;
     let check = null;
     let shownChat = "";
-    let typing = null; // the field whose answer is being typed
-    let note = ""; // a short line under the question ("Copied…")
+    let note = ""; // a short line above the questions ("Press Enter…")
+    let menuOpen = false; // "More ⋯": Check again / Start over
     const sentIds = new Set();
     let watcher = null;
     let readTimer = null;
@@ -329,30 +363,24 @@
         else
             openPanel();
     });
-    // Risk / Details icons: open the panel on that tab (the same icon
-    // again closes it), like the listing panel.
-    root.querySelectorAll("[data-open]").forEach((icon) => icon.addEventListener("click", (e) => {
+    // After a result the score sits on the button; a tap opens the panel.
+    scoreIcon.addEventListener("click", (e) => {
         e.stopPropagation();
-        const tab = icon.dataset.open === "details" ? "details" : "risk";
-        if (panelVisible && resultTab === tab) {
-            closePanel();
-            return;
-        }
-        resultTab = tab;
         if (panelVisible)
-            render();
+            closePanel();
         else
             openPanel();
-    }));
-    // The chat icon before a check, the Risk and Details icons after.
-    // The chat icon until there is a result, then Risk and Details.
+    });
+    // The chat icon until there is a result, then the score.
     function updateToolbar() {
-        const started = view === "result";
-        openIcon.style.display = started ? "none" : "flex";
-        root.querySelectorAll("[data-open]").forEach((icon) => {
-            icon.style.display = started ? "flex" : "none";
-            icon.title = tr(icon.dataset.open === "details" ? "Details" : "Risk");
-        });
+        const done = view === "result" && !!check && typeof check.risk_score === "number";
+        openIcon.style.display = done ? "none" : "flex";
+        scoreIcon.style.display = done ? "flex" : "none";
+        if (done && check) {
+            const score = check.risk_score;
+            scoreIcon.innerHTML = V().toolbarScore(score, check.risk_level || (score <= 33 ? "low" : score <= 66 ? "caution" : "high"));
+            scoreIcon.title = tr("Result");
+        }
     }
     root.querySelector("#sfc-collapse").addEventListener("click", (e) => {
         e.stopPropagation();
@@ -363,6 +391,8 @@
     document.addEventListener("click", (e) => {
         // The path is kept from the moment of the click: a button the panel
         // has already redrawn still counts as inside it.
+        if (pressingSend)
+            return;
         const path = typeof e.composedPath === "function" ? e.composedPath() : [];
         if (path.indexOf(root) !== -1 || root.contains(e.target))
             return;
@@ -435,102 +465,103 @@
                 : "") +
             "</div>");
     }
-    // ── Before the check: the chat's name, every question with its
-    // answer, and one Check button. No Risk / Details yet. ──
-    // One question. Answered: the answer and Change. Not answered yet:
-    // Put in chat and Type answer (Skip as a small link). Skipped: Ask.
-    function questionRow(q) {
-        const editing = typing === q.field;
+    // ── Before the check: who it is, the company name to ask first, the
+    // other questions with send / skip, and one Check button. ──
+    const V = () => window.__safelyView;
+    // The one answer a check needs (backend REQUIRED_FIELD).
+    const REQUIRED_FIELD = "company_name";
+    // Question rows shown before "Show more".
+    const QUESTIONS_SHOWN = 5;
+    function iconBtn(action, field, icon, title, dark) {
+        return ('<button type="button" class="sfc-ib' +
+            (dark ? " sfc-ib-send" : "") +
+            '" data-sfc="' +
+            action +
+            '" data-field="' +
+            esc(field) +
+            '" title="' +
+            esc(title) +
+            '" aria-label="' +
+            esc(title) +
+            '">' +
+            icon +
+            "</button>");
+    }
+    // One question. Answered: the answer and ask again. Sent: waiting.
+    // Not sent: skip and send. Skipped: ask it after all.
+    function questionRow(q, extra) {
         const mark = q.state === "answered"
-            ? '<span class="safely-mark safely-mark-ok">' + CHECK_ICON + "</span>"
-            : q.state === "skipped"
-                ? '<span class="safely-mark safely-mark-none">\u2013</span>'
-                : '<span class="safely-mark safely-mark-none"></span>';
-        const link = (action, words) => '<button type="button" class="safely-link sfc-q-link" data-sfc="' + action + '" data-field="' + esc(q.field) + '">' + esc(words) + "</button>";
-        let side = "";
-        let below = "";
-        if (editing) {
-            below = answerBox(q.field, q.answer || "");
-        }
-        else if (q.state === "answered") {
-            side = link("type", tr("Change"));
-        }
-        else if (q.state === "skipped") {
-            side = link("unskip", tr("Ask"));
-        }
-        else {
-            below =
-                '<div class="sfc-q-text">' +
-                    esc(q.question) +
-                    "</div>" +
-                    (q.state === "asked" ? '<div class="sfc-q-wait">' + esc(tr("Asked · waiting for the answer")) + "</div>" : "") +
-                    '<div class="sfc-q-actions"><button type="button" class="safely-btn safely-btn-dark sfc-q-btn" data-sfc="put" data-field="' +
-                    esc(q.field) +
-                    '">' +
-                    esc(tr("Put in chat")) +
-                    '</button><button type="button" class="safely-btn safely-btn-line sfc-q-btn" data-sfc="type" data-field="' +
-                    esc(q.field) +
-                    '">' +
-                    esc(tr("Type answer")) +
-                    "</button>" +
-                    link("skip", tr("Skip")) +
-                    "</div>";
-        }
-        const value = q.state === "answered" ? q.answer || "" : q.state === "skipped" ? tr("Skipped") : "";
+            ? '<span class="sfc-dot sfc-dot-ok">' + CHECK_ICON + "</span>"
+            : q.state === "asked"
+                ? '<span class="sfc-dot sfc-dot-wait"></span>'
+                : '<span class="sfc-dot"></span>';
+        const line = q.state === "answered"
+            ? q.answer || ""
+            : q.state === "asked"
+                ? tr("Sent · waiting for the answer")
+                : q.state === "skipped"
+                    ? tr("Skipped")
+                    : tr("Not sent yet");
+        const side = q.state === "answered" || q.state === "skipped"
+            ? iconBtn("ask-again", q.field, ICON_AGAIN, tr("Ask again"))
+            : q.state === "asked"
+                ? '<span class="sfc-sent">' + esc(tr("Sent")) + "</span>"
+                : '<span class="sfc-ibs">' +
+                    iconBtn("skip", q.field, ICON_SKIP, tr("Skip")) +
+                    iconBtn("send", q.field, ICON_SEND, tr("Send in WhatsApp"), true) +
+                    "</span>";
         return ('<div class="safely-row sfc-q sfc-q-' +
             q.state +
+            (extra ? " safely-extra" : "") +
             '"><div class="safely-row-head">' +
             mark +
-            '<span class="safely-row-title">' +
+            '<span class="safely-row-title" title="' +
+            esc(q.question) +
+            '">' +
             esc(q.label) +
-            (value
-                ? '<span class="safely-row-value"' +
-                    (q.found_in ? ' title="' + esc(tr("From the chat: {quote}", { quote: q.found_in })) + '"' : "") +
-                    ">" +
-                    esc(value) +
-                    "</span>"
-                : "") +
-            "</span>" +
+            '<span class="safely-row-value"' +
+            (q.found_in ? ' title="' + esc(tr("From the chat: {quote}", { quote: q.found_in })) + '"' : "") +
+            ">" +
+            esc(line) +
+            "</span></span>" +
             side +
-            "</div>" +
-            (below ? '<div class="sfc-q-below">' + below + "</div>" : "") +
-            "</div>");
+            "</div></div>");
     }
     function questionsHtml(c) {
-        return ('<div class="safely-supplier sfc-who-top"><div class="safely-supplier-name">' +
-            esc(c.chat_name) +
-            '</div><div class="safely-supplier-where">' +
-            esc(kindWord(c.kind) + " \u00b7 " + tr("WhatsApp chat")) +
-            "</div></div>" +
-            '<div class="sfc-q-head"><span class="safely-heading">' +
-            esc(tr("Questions")) +
-            '</span><span class="sfc-q-count">' +
+        const must = c.questions.find((q) => q.field === REQUIRED_FIELD);
+        const pinned = must && must.state !== "answered" ? must : null;
+        const rest = c.questions.filter((q) => q !== pinned);
+        return (V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp") +
+            (pinned
+                ? '<div class="sfc-must"><div class="sfc-must-text"><div class="sfc-must-k">' +
+                    esc(tr("Ask this first")) +
+                    '</div><div class="sfc-must-q">' +
+                    esc(pinned.question) +
+                    "</div>" +
+                    (pinned.state === "asked" ? '<div class="sfc-must-w">' + esc(tr("Sent · waiting for the answer")) + "</div>" : "") +
+                    "</div>" +
+                    (pinned.state === "asked"
+                        ? iconBtn("ask-again", pinned.field, ICON_AGAIN, tr("Ask again"))
+                        : iconBtn("send", pinned.field, ICON_SEND, tr("Send in WhatsApp"), true)) +
+                    "</div>"
+                : "") +
+            '<div class="sfc-q-head"><span class="safely-kicker">' +
+            esc(pinned ? tr("Other questions") : tr("Questions")) +
+            "</span><span>" +
             esc(tr("{done} of {total} answered", { done: c.answered, total: c.total })) +
             "</span></div>" +
             (note ? '<div class="sfc-q-note">' + esc(note) + "</div>" : "") +
-            '<div class="safely-rows">' +
-            c.questions.map((q) => questionRow(q)).join("") +
+            '<div class="safely-rows sfc-list">' +
+            rest.map((q, i) => questionRow(q, i >= QUESTIONS_SHOWN)).join("") +
+            moreButton(rest.length - QUESTIONS_SHOWN) +
             "</div>" +
             '<button type="button" class="safely-btn safely-btn-dark safely-btn-full sfc-run" data-sfc="run"' +
             (c.can_run ? "" : " disabled") +
             ">" +
             esc(tr("Check")) +
             '</button><div class="safely-foot">' +
-            esc(c.can_run ? tr("Counts as one scan. You can check before every answer is in.") : tr("Needs at least the company name.")) +
+            esc(c.can_run ? tr("Uses 1 scan. You can check before every answer is in.") : tr("Needs the company name · uses 1 scan")) +
             "</div>");
-    }
-    function answerBox(field, value) {
-        return ('<div class="sfc-type"><input type="text" class="sfc-input" id="sfc-input" maxlength="200" value="' +
-            esc(value) +
-            '" placeholder="' +
-            esc(tr("Type the answer")) +
-            '" /><div class="safely-outcome"><button type="button" class="safely-btn safely-btn-dark" data-sfc="save" data-field="' +
-            esc(field) +
-            '">' +
-            esc(tr("Save")) +
-            '</button><button type="button" class="safely-btn safely-btn-line" data-sfc="cancel-type">' +
-            esc(tr("Cancel")) +
-            "</button></div></div>");
     }
     const LEVEL_LABEL = { low: "Low risk", caution: "Caution", high: "High risk" };
     // The same sentences as the dashboard: a vendor is paid, a merchant
@@ -542,10 +573,7 @@
             return level === "caution" ? "Check these points before you approve." : "Don't approve this merchant yet.";
         return level === "caution" ? "Check these points before you pay." : "Don't pay this vendor yet.";
     }
-    // Rows shown in a group before "Show more" (like the Details tab).
-    const ROWS_SHOWN = 2;
     const FIRST_PLATFORMS = 3;
-    let resultTab = "risk";
     // "Checked in 57 seconds": from "Check now" to the result.
     let runStartedAt = 0;
     let checkedSeconds = 0;
@@ -622,16 +650,6 @@
             extra,
         });
     }
-    function group(c, title, cards, shown) {
-        if (!cards.length)
-            return "";
-        return ('<div class="safely-heading">' +
-            esc(title) +
-            '</div><div class="safely-rows">' +
-            cards.map((card, i) => checkRow(c, card, i >= shown)).join("") +
-            moreButton(cards.length - shown) +
-            "</div>");
-    }
     // Web addresses in a check's text become "Open on <site>" buttons,
     // like the outside records of a scan.
     const OUT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
@@ -651,91 +669,26 @@
                     "</span>"
                 : ""));
     }
-    // The score ring, the same drawing as the Risk tab (tabs/risk.ts).
-    // A three-digit score gets smaller numbers so it stays inside.
-    function ring(score) {
-        const r = 36;
-        const c = 2 * Math.PI * r;
-        const filled = (c * Math.max(0, Math.min(100, score))) / 100;
-        return ('<div class="safely-ring' +
-            (score >= 100 ? " sfc-ring-wide" : "") +
-            '"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="' +
-            r +
-            '" fill="none" stroke="#2e2e33" stroke-width="7"/><circle class="safely-ring-arc" cx="42" cy="42" r="' +
-            r +
-            '" fill="none" stroke="#ffb938" stroke-width="7" stroke-linecap="round" stroke-dasharray="' +
-            filled.toFixed(1) +
-            " " +
-            c.toFixed(1) +
-            '"/></svg><div class="safely-ring-number">' +
-            score +
-            "</div></div>");
-    }
     function answerOf(c, field) {
         const q = c.questions.find((x) => x.field === field);
         return (q && q.answer) || "";
     }
-    // The business, like the "Supplier" card of a scan.
-    function businessCard(c) {
-        const name = answerOf(c, "company_name") || c.chat_name;
-        const where = answerOf(c, "address") || answerOf(c, "country") || tr("WhatsApp chat");
+    // Everything else about the business, folded: contact, owner, email,
+    // phone (the reply-time chart is on the dashboard).
+    function businessFold(c) {
         const facts = [[tr("Contact"), c.chat_name]];
+        if (answerOf(c, "company_name"))
+            facts.unshift([tr("Company"), answerOf(c, "company_name")]);
         if (c.kind === "merchant" && answerOf(c, "owner_name"))
             facts.push([tr("Owner"), answerOf(c, "owner_name")]);
-        facts.push([tr("Reports on Safely"), String((c.result && c.result.report_count) || 0)]);
         if (answerOf(c, "email"))
             facts.push([tr("Email"), answerOf(c, "email")]);
         if (answerOf(c, "phone"))
             facts.push([tr("Phone"), answerOf(c, "phone")]);
-        return ('<div class="safely-heading">' +
-            esc(c.kind === "merchant" ? tr("Merchant") : tr("Vendor")) +
-            '</div><div class="safely-supplier"><div class="safely-supplier-name">' +
-            esc(name) +
-            '</div><div class="safely-supplier-where">' +
-            esc(where) +
-            '</div><div class="safely-facts">' +
+        const where = answerOf(c, "address") || answerOf(c, "country") || "";
+        return V().fold(c.kind === "merchant" ? tr("About this merchant") : tr("About this vendor"), "info", where, '<div class="safely-supplier"><div class="safely-facts safely-facts-flat">' +
             facts.map(([label, value]) => '<div class="safely-fact"><small>' + esc(label) + "</small><div>" + esc(value) + "</div></div>").join("") +
-            "</div>" +
-            replyChart(c) +
-            "</div>");
-    }
-    // Where a scan shows "Safely visits by month": how fast the business
-    // answered each question (one bar each), and how many questions it
-    // answered, you skipped, or it never answered.
-    function replyChart(c) {
-        const timed = c.questions.filter((q) => typeof q.reply_minutes === "number");
-        const answered = c.answered;
-        const unanswered = c.unanswered || 0;
-        const line = '<div class="sfc-answer-line">' +
-            esc(tr("{a} answered \u00b7 {s} skipped \u00b7 {u} not answered", { a: answered, s: c.skipped, u: unanswered })) +
-            "</div>";
-        // No times: say why, instead of an empty chart.
-        if (!timed.length) {
-            return ('<div class="sfc-chart">' +
-                line +
-                '<div class="sfc-chart-note">' +
-                esc(tr("Reply times show for questions you ask during the check: with Put in chat, or the same question pasted in the chat. Answers you type yourself have no reply time.")) +
-                "</div></div>");
-        }
-        const most = Math.max(1, ...timed.map((q) => q.reply_minutes));
-        const average = Math.round(timed.reduce((sum, q) => sum + q.reply_minutes, 0) / timed.length);
-        const minutes = (n) => (n < 1 ? tr("under 1 min") : tr("{n} min", { n }));
-        return ('<div class="sfc-chart"><div class="safely-bars">' +
-            timed
-                .map((q) => {
-                const n = q.reply_minutes;
-                const height = Math.max(2, Math.round((n / most) * 34));
-                // The slowest answer is dark, like the current month on a scan.
-                return '<i' + (n === most ? ' class="safely-now-bar"' : "") + ' style="height:' + height + 'px" title="' + esc(q.label + ": " + minutes(n)) + '"></i>';
-            })
-                .join("") +
-            '</div><div class="safely-bars-label"><span>' +
-            esc(tr("Reply time per question")) +
-            "</span><span>" +
-            esc(tr("Average reply: {time}", { time: minutes(average) })) +
-            "</span></div>" +
-            line +
-            "</div>");
+            "</div></div>");
     }
     function dashboardUrl(c) {
         return SITE_BASE + (c.kind === "merchant" ? "/merchants/" : "/vendors/") + encodeURIComponent(c.id);
@@ -750,16 +703,11 @@
                 esc(c.status === "approved" ? tr("Saved: you'll go ahead. Your team sees it on the dashboard.") : tr("Saved: you'll walk away. Your team sees it on the dashboard.")) +
                 "</div>");
         }
-        return ('<div class="safely-outcome"><button type="button" class="safely-btn safely-btn-line" data-sfc="decide" data-decision="approve">' +
+        return ('<div class="safely-outcome"><button type="button" class="safely-btn safely-btn-go" data-sfc="decide" data-decision="approve">' +
             esc(tr("I'll go ahead")) +
             '</button><button type="button" class="safely-btn safely-btn-line" data-sfc="decide" data-decision="reject">' +
             esc(tr("I'll walk away")) +
             "</button></div>");
-    }
-    function freeNote(c) {
-        return c.result && c.result.full_result === false
-            ? '<div class="safely-foot">' + esc(tr("Free plan: the score and top 3 reasons. Every check is on the Team plan.")) + "</div>"
-            : "";
     }
     // ---- Report sheet: the same sheet as a marketplace scan
     // (tabs/risk.ts), with words for a vendor or a merchant. The values
@@ -884,57 +832,80 @@
         if (e.key === "Escape")
             closeReportSheet();
     }, true);
-    // The Risk tab, in the order of a scan's Risk tab: the score card,
-    // what we found, the business, go ahead / walk away, report.
-    function riskHtml(c) {
+    // The result, on one screen: the decision first (as on a marketplace,
+    // core/view.ts), every detail folded below it.
+    function sayOf(c, level, flagged) {
+        const merchant = c.kind === "merchant";
+        if (level === "caution" && flagged === 1)
+            return merchant ? "Check 1 thing before you approve." : "Check 1 thing before you pay.";
+        if (level === "caution" && flagged > 1)
+            return merchant ? "Check {n} things before you approve." : "Check {n} things before you pay.";
+        return levelSay(c.kind, level, flagged);
+    }
+    // The panel shows only what is needed to decide; every check, the
+    // outside records, the full checklist and reply times are in the full
+    // report on the dashboard. Switch: true puts them back under the
+    // decision (detailsHtml below).
+    const SHOW_DETAILS_IN_PANEL = false;
+    function topHtml(c) {
         const level = c.risk_level || "high";
         const n = countsOf(c);
-        const sub = n.flagged === 0
-            ? tr("All {total} checks look fine.", { total: n.total })
+        const timed = c.questions.filter((q) => typeof q.reply_minutes === "number");
+        const average = timed.length
+            ? Math.round(timed.reduce((sum, q) => sum + q.reply_minutes, 0) / timed.length)
+            : null;
+        const checks = n.flagged === 0
+            ? tr("All {total} checks look fine", { total: n.total })
             : n.flagged === 1
-                ? tr("1 of {total} checks needs a look.", { total: n.total })
-                : tr("{n} of {total} checks need a look.", { n: n.flagged, total: n.total });
-        const checks = allChecks(c).slice();
+                ? tr("1 of {total} checks needs a look", { total: n.total })
+                : tr("{n} of {total} checks need a look", { n: n.flagged, total: n.total });
+        const sub = average === null ? checks : checks + " \u00b7 " + (average < 1 ? tr("replies in under 1 min") : tr("replies in ~{n} min", { n: average }));
+        const list = allChecks(c).slice();
         const rank = (t) => (t === "bad" ? 0 : t === "caution" ? 1 : t === "good" ? 2 : 3);
-        checks.sort((a, b) => rank(a.type) - rank(b.type));
-        const found = checks.filter((x) => x.type !== "info").slice(0, 3);
-        return ('<div class="safely-verdict">' +
-            ring(c.risk_score || 0) +
-            '<div><div class="safely-level' +
-            (level === "low" ? " safely-level-calm" : "") +
-            '">' +
-            esc(tr(LEVEL_LABEL[level] || "High risk")) +
-            '</div><div class="safely-say">' +
-            esc(tr(levelSay(c.kind, level, n.flagged))) +
-            '</div><div class="safely-say-sub">' +
-            esc(sub) +
-            "</div></div></div>" +
-            (found.length
-                ? '<div class="safely-heading">' + esc(tr("What we found")) + '</div><div class="safely-rows">' + found.map((card) => checkRow(c, card, false)).join("") + "</div>"
-                : "") +
-            businessCard(c) +
-            outcomeHtml(c) +
-            '<div class="safely-report-line">' +
-            (reportedNote || (c.result && c.result.reported_by_you)
-                ? esc(tr(reportedNote || (c.kind === "merchant" ? "You reported this merchant." : "You reported this vendor.")))
-                : esc(c.kind === "merchant" ? tr("Had a problem with this merchant?") : tr("Had a problem with this vendor?")) +
-                    ' <button type="button" class="safely-link" data-sfc="report-open">' +
-                    esc(tr("Report it")) +
-                    "</button>") +
-            "</div>" +
-            '<button type="button" class="safely-btn safely-btn-line safely-btn-full sfc-again" data-sfc="again">' +
-            esc(tr("Check again")) +
-            '</button><div class="sfc-over"><button type="button" class="safely-link" data-sfc="again" data-over="1">' +
-            esc(tr("Start over")) +
-            "</button></div>" +
-            '<div class="safely-foot">' +
-            (checkedSeconds ? esc(tr("Checked in {s} seconds", { s: checkedSeconds })) + " \u00b7 " : "") +
-            '<button type="button" class="safely-link sfc-foot-link" data-sfc="open" data-url="' +
-            esc(dashboardUrl(c)) +
-            '">' +
-            esc(tr("Open in dashboard")) +
-            "</button></div>" +
-            freeNote(c));
+        list.sort((a, b) => rank(a.type) - rank(b.type));
+        const found = list.filter((x) => x.type !== "info").slice(0, 3);
+        const full = !!c.result && c.result.full_result !== false;
+        const merchant = c.kind === "merchant";
+        const plan = (merchant ? APPROVE_STEPS : PAY_STEPS).map(([title]) => tr(title));
+        return (V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp") +
+            V().hero(level, c.risk_score || 0, tr(LEVEL_LABEL[level] || "High risk"), tr(sayOf(c, level, n.flagged), { n: n.flagged }), sub, tr("risk score")) +
+            V().why(tr("Why"), found.map((card) => ({
+                kind: card.type === "bad" ? "bad" : isFlagged(card.type) ? "flag" : "ok",
+                title: tr(card.label),
+                line: tr(card.value),
+            }))) +
+            // The precautions: three show, "Show all" opens the rest (the same
+            // list is on the dashboard).
+            (full
+                ? V().steps(tr(merchant ? "Before you approve" : "Before you pay"), plan, 3, tr("Show all {n}", { n: plan.length }), tr("{n} steps", { n: plan.length })) +
+                    outcomeHtml(c)
+                : ""));
+    }
+    function endHtml(c) {
+        const reported = reportedNote || (c.result && c.result.reported_by_you);
+        const merchant = c.kind === "merchant";
+        const full = !!c.result && c.result.full_result !== false;
+        const took = !checkedSeconds ? "" : checkedSeconds === 1 ? tr("Checked in 1 second") : tr("Checked in {s} seconds", { s: checkedSeconds });
+        const right = (reported
+            ? '<span class="safely-foot-note">' + esc(tr(reportedNote || (merchant ? "You reported this merchant." : "You reported this vendor."))) + "</span>"
+            : '<button type="button" class="safely-link" data-sfc="report-open">' + esc(tr("Report")) + "</button>") +
+            '<button type="button" class="safely-link" data-sfc="more" title="' +
+            esc(tr("More")) +
+            '" aria-label="' +
+            esc(tr("More")) +
+            '">\u22ef</button>' +
+            (menuOpen
+                ? '<div class="safely-menu"><button type="button" class="safely-menu-item" data-sfc="again">' +
+                    esc(tr("Check again")) +
+                    "<small>" +
+                    esc(tr("Keep the answers, change what's new")) +
+                    '</small></button><button type="button" class="safely-menu-item" data-sfc="again" data-over="1">' +
+                    esc(tr("Start over")) +
+                    "<small>" +
+                    esc(tr("Clear all answers")) +
+                    "</small></button></div>"
+                : "");
+        return full ? V().foot(dashboardUrl(c), tr("Full report & PDF"), took, right) : V().foot("", "", took, right);
     }
     // Outside records, grouped like a scan's (tabs/intelligence.ts).
     const OUTSIDE_GROUPS = [
@@ -956,24 +927,32 @@
         const other = records.filter((x) => !placed.has(x));
         if (other.length)
             groups.push(["Other records", other]);
-        return ('<div class="safely-outside"><div class="safely-heading">' +
-            esc(tr("Outside records")) +
-            '</div><div class="safely-section-note">' +
-            esc(tr("What official lists, trade fairs and review sites say about this seller.")) +
-            "</div>" +
+        return (V().heading(tr("Outside records")) +
             groups
                 .filter(([, list]) => list.length)
-                .map(([name, list]) => '<div class="safely-subheading">' +
-                esc(tr(name)) +
-                '</div><div class="safely-rows">' +
-                list
-                    .slice()
-                    .sort((a, b) => order(a) - order(b))
-                    .map((x) => checkRow(c, x, false))
-                    .join("") +
-                "</div>")
-                .join("") +
-            "</div>");
+                .map(([name, list]) => {
+                const flagged = list.filter((x) => isFlagged(x.type)).length;
+                const good = list.some((x) => x.type === "good");
+                const value = flagged === 1
+                    ? tr("1 needs a look")
+                    : flagged > 1
+                        ? tr("{n} need a look", { n: flagged })
+                        : list.every((x) => x.type === "good")
+                            ? list.length === 1
+                                ? tr("Clear")
+                                : tr("{n} clear", { n: list.length })
+                            : list.length === 1
+                                ? tr("1 checked")
+                                : tr("{n} checked", { n: list.length });
+                return V().fold(tr(name), flagged ? "flag" : good ? "ok" : "info", value, '<div class="safely-rows">' +
+                    list
+                        .slice()
+                        .sort((a, b) => order(a) - order(b))
+                        .map((x) => checkRow(c, x, false))
+                        .join("") +
+                    "</div>");
+            })
+                .join(""));
     }
     // Online presence and scam warnings online, like a scan's Details tab
     // (and the dashboard's vendorSocialRows).
@@ -1015,9 +994,7 @@
         const order = PLATFORM_ORDER.filter((p) => p in grouped).concat(Object.keys(grouped).filter((p) => PLATFORM_ORDER.indexOf(p) === -1));
         const found = order.filter((p) => grouped[p].length > 0);
         const missing = order.filter((p) => grouped[p].length === 0);
-        return ('<div class="safely-heading">' +
-            esc(tr("Online presence")) +
-            '</div><div class="safely-rows">' +
+        return V().fold(tr("Online presence"), found.length ? "ok" : "info", found.length === 1 ? tr("1 site") : tr("{n} sites", { n: found.length }), '<div class="safely-rows">' +
             found
                 .map((p, i) => row({
                 extra: i >= FIRST_PLATFORMS,
@@ -1044,9 +1021,8 @@
         const grouped = groupLinks(results);
         const found = WEB_SCAM_ROWS.filter((p) => grouped[p] && grouped[p].length > 0);
         const before = c.kind === "merchant" ? "Read these before you approve. Some may be about something else." : "Read these before you pay. Some may be about something else.";
-        return ('<div class="safely-heading">' +
-            esc(tr("Scam warnings online")) +
-            '</div><div class="safely-rows">' +
+        const links = found.reduce((sum, p) => sum + grouped[p].length, 0);
+        return V().fold(tr("Scam warnings online"), found.length ? "flag" : "ok", found.length ? (links === 1 ? tr("1 link") : tr("{n} links", { n: links })) : tr("None"), '<div class="safely-rows">' +
             (found.length === 0
                 ? '<div class="safely-row"><div class="safely-row-head">' +
                     MARK_OK() +
@@ -1077,7 +1053,7 @@
         ["Check the company's age yourself", "Look up when the website was registered (free at safely.sh/tools), then ask the supplier what year they registered it. A wrong answer is a warning. Also compare years in business with staff: 10 years with only 2-3 staff doesn't add up."],
         ["A video call proves nothing", "A phone or video call doesn't prove the company is real: scammers talk to buyers too. Trust records you can check, not how convincing someone sounds."],
     ];
-    const FIRST_STEPS = 4;
+    const FIRST_STEPS = 3;
     // "Before you approve" for a merchant: a bank's checks before it
     // starts paying out to a new merchant.
     const APPROVE_STEPS = [
@@ -1106,45 +1082,35 @@
             moreButton(steps.length - FIRST_STEPS) +
             "</div>");
     }
-    const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>';
-    // The Details tab, in the order of a scan's Details tab.
+    // Free plan: the rest is on the Team plan.
+    function lockHtml() {
+        return V().lock(tr("See what to do next"), tr("Next steps, the full report and the PDF are on Team."), '<button type="button" class="safely-btn safely-btn-dark" data-sfc="plans">' + esc(tr("See plans")) + "</button>");
+    }
+    // Under the decision, folded, in the order of a marketplace result:
+    // Before you pay, all checks, outside records, online.
     function detailsHtml(c) {
-        const n = countsOf(c);
-        // Free plan: locked, like a scan's Details tab.
-        if (c.result && c.result.full_result === false) {
-            return ('<div class="safely-unlock"><div class="safely-unlock-icon">' +
-                LOCK_ICON +
-                '</div><div class="safely-unlock-title">' +
-                esc(tr("Details are on the Team and Enterprise plans")) +
-                '</div><div class="safely-unlock-text">' +
-                esc(tr("See all {total} checks with their reasons, outside records (registers, sanctions, trade shows, website history), online presence, scam warnings and the \"Before you pay\" checklist.", { total: n.total })) +
-                '</div><button type="button" class="safely-btn safely-btn-dark safely-btn-full" data-sfc="plans">' +
-                esc(tr("See plans")) +
-                "</button></div>");
-        }
-        const cards = (c.result && c.result.cards) || [];
-        const records = (c.result && c.result.records) || [];
-        return ('<div class="safely-counts"><div class="safely-count' +
-            (n.flagged > 0 ? " safely-count-hot" : "") +
-            '"><b>' +
-            n.flagged +
-            "</b><small>" +
-            esc(tr(n.flagged === 1 ? "needs a look" : "need a look")) +
-            '</small></div><div class="safely-count"><b>' +
-            n.fine +
-            "</b><small>" +
-            esc(tr(n.fine === 1 ? "looks fine" : "look fine")) +
-            "</small></div></div>" +
-            group(c, tr("Needs a look"), cards.filter((x) => isFlagged(x.type)), 99) +
-            group(c, tr("Looks fine"), cards.filter((x) => x.type === "good"), ROWS_SHOWN) +
-            group(c, tr("Not checked"), cards.filter((x) => x.type !== "good" && !isFlagged(x.type)), ROWS_SHOWN) +
+        if (!c.result || c.result.full_result === false)
+            return "";
+        const cards = c.result.cards || [];
+        const records = c.result.records || [];
+        const flagged = cards.filter((x) => isFlagged(x.type));
+        const fine = cards.filter((x) => x.type === "good");
+        const other = cards.filter((x) => x.type !== "good" && !isFlagged(x.type));
+        const rows = (list) => '<div class="safely-rows">' + list.map((x) => checkRow(c, x, false)).join("") + "</div>";
+        const presence = presenceHtml(c);
+        const warnings = scamWarningsHtml(c);
+        return (businessFold(c) +
+            beforeYouPayHtml(c) +
+            V().heading(tr("All {total} checks", { total: cards.length + records.length })) +
+            (flagged.length ? V().fold(tr("Needs a look"), "flag", String(flagged.length), rows(flagged), true) : "") +
+            (fine.length ? V().fold(tr("Looks fine"), "ok", String(fine.length), rows(fine)) : "") +
+            (other.length ? V().fold(tr("Not given or not checked"), "info", String(other.length), rows(other)) : "") +
             outsideHtml(c, records) +
-            presenceHtml(c) +
-            scamWarningsHtml(c) +
-            beforeYouPayHtml(c));
+            (presence || warnings ? V().heading(tr("Online")) + presence + warnings : ""));
     }
     function resultHtml(c) {
-        return resultTab === "details" ? detailsHtml(c) : riskHtml(c);
+        const free = !c.result || c.result.full_result === false;
+        return topHtml(c) + (free ? lockHtml() : "") + (SHOW_DETAILS_IN_PANEL ? detailsHtml(c) : "") + endHtml(c);
     }
     // ── Waiting screen, the same as a marketplace scan ──
     const CHAT_STEPS = [
@@ -1254,16 +1220,7 @@
                 break;
         }
         body.innerHTML = html;
-        // Risk / Details only once there is a result.
-        tabsBar.style.display = view === "result" ? "flex" : "none";
         updateToolbar();
-        tabsBar.querySelectorAll("[data-tab]").forEach((tab) => {
-            tab.textContent = tr(tab.dataset.tab === "details" ? "Details" : "Risk");
-            tab.classList.toggle("safely-active", tab.dataset.tab === resultTab);
-        });
-        const input = body.querySelector("#sfc-input");
-        if (input)
-            input.focus();
     }
     // ── What to show for the chat that is open ──
     async function refresh() {
@@ -1271,9 +1228,8 @@
         if (name !== shownChat) {
             stopWatching();
             check = null;
-            typing = null;
             note = "";
-            resultTab = "risk";
+            menuOpen = false;
             reportedNote = "";
             sentIds.clear();
             shownChat = name;
@@ -1357,8 +1313,6 @@
             await sendMessages(readMessages().slice(-FIRST_READ));
             startWatching();
         }
-        if (check && check.status !== "opened" && check.status !== "checking")
-            resultTab = "risk";
         refresh();
     }
     // earlier: right after "Check again" / "Start over", the messages
@@ -1374,7 +1328,7 @@
         });
         if (reply.status === 200 && reply.data && reply.data.id === check.id) {
             check = reply.data;
-            if (view === "questions" && !typing)
+            if (view === "questions")
                 render();
         }
         else {
@@ -1503,11 +1457,6 @@
                 render();
                 break;
             }
-            case "tab":
-                resultTab = btn.dataset.tab === "details" ? "details" : "risk";
-                render();
-                area.scrollTop = 0;
-                break;
             case "signin":
                 window.open(SITE_BASE + "/", "_blank", "noopener");
                 break;
@@ -1543,16 +1492,36 @@
                 await sendMessages(readMessages(), true);
                 reportedNote = "";
                 checkedSeconds = 0;
-                resultTab = "risk";
+                menuOpen = false;
                 refresh();
                 break;
             }
-            case "put": {
+            case "more":
+                menuOpen = !menuOpen;
+                render();
+                break;
+            case "ask-again":
+            case "send": {
                 const q = check && check.questions.find((x) => x.field === field);
-                if (!q)
+                if (!check || !q)
                     return;
-                if (putInChat(q.question)) {
-                    note = tr("Press Enter in WhatsApp to send it. Safely never sends messages for you.");
+                // "Ask again" first clears the answer (or the skip), so the reply
+                // to this new question fills it.
+                if (action === "ask-again") {
+                    const cleared = await api("/chat-checks/" + encodeURIComponent(check.id) + "/answer", "POST", {
+                        field,
+                        skip: false,
+                        value: "",
+                    });
+                    if (!apply(cleared))
+                        return;
+                }
+                const how = await sendInChat(q.question);
+                if (how === "sent") {
+                    note = "";
+                }
+                else if (how === "typed") {
+                    note = tr("Press Enter in WhatsApp to send it.");
                 }
                 else {
                     try {
@@ -1570,31 +1539,12 @@
                 note = "";
                 post("/answer", { field, skip: true });
                 break;
-            case "unskip":
-                post("/answer", { field, skip: false, value: "" });
-                break;
-            case "type":
-                typing = field;
-                render();
-                break;
-            case "cancel-type":
-                typing = null;
-                render();
-                break;
-            case "save": {
-                const input = body.querySelector("#sfc-input");
-                const value = input ? input.value.trim() : "";
-                typing = null;
-                note = "";
-                post("/answer", { field, value, skip: false });
-                break;
-            }
             case "run": {
                 if (!check || !check.can_run)
                     return;
                 runStartedAt = Date.now();
                 checkedSeconds = 0;
-                resultTab = "risk";
+                menuOpen = false;
                 view = "checking";
                 render();
                 stopWatching();
@@ -1605,15 +1555,6 @@
                 refresh();
                 break;
             }
-        }
-    });
-    // Enter in the answer box saves it.
-    root.addEventListener("keydown", (e) => {
-        const target = e.target;
-        if (e.key === "Enter" && target.id === "sfc-input") {
-            const save = body.querySelector('[data-sfc="save"]');
-            if (save)
-                save.click();
         }
     });
     // Another chat opened: the panel follows it (the check of the last
@@ -1635,5 +1576,5 @@
         }
     });
     // For the tests.
-    window.__safelyWhatsApp = { chatName, readMessages, putInChat, questionsHtml, riskHtml, detailsHtml };
+    window.__safelyWhatsApp = { chatName, readMessages, putInChat, sendInChat, questionsHtml, resultHtml };
 })();

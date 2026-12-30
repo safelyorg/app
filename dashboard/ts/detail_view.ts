@@ -1126,7 +1126,10 @@ function buildDetailsTab(data: DetailResponse): string {
   // The listing's own checks; outside records have their own section.
   const signals = all.filter((s) => !isOutsideRecord(s));
   const flagged = signals.filter((s) => isFlagged(s.type));
-  const fine = signals.filter((s) => !isFlagged(s.type));
+  // "Looks fine" only for checks that passed; notes ("i") have their own
+  // group, so a check that found nothing is not shown as a good sign.
+  const fine = signals.filter((s) => s.type === "good");
+  const notes = signals.filter((s) => !isFlagged(s.type) && s.type !== "good");
   // Risk patterns (several checks together, e.g. "Advance payment
   // request + Account age"), most serious first. They lead "Needs a
   // look", with their explanation and checklist ("What we found" used
@@ -1191,6 +1194,15 @@ function buildDetailsTab(data: DetailResponse): string {
       '</div><div class="d-rows">' +
       fine.map((s, i) => signalRow(s, i >= FIRST_FINE)).join("") +
       moreButton(fine.length - FIRST_FINE) +
+      "</div>";
+  }
+  if (notes.length > 0) {
+    html +=
+      '<div class="d-heading">' +
+      escapeHtml(t("dash.detail.notes", "Notes")) +
+      '</div><div class="d-rows">' +
+      notes.map((s, i) => signalRow(s, i >= FIRST_FINE)).join("") +
+      moreButton(notes.length - FIRST_FINE) +
       "</div>";
   }
   const results = data.social_candidates || [];

@@ -2,9 +2,9 @@
     position: absolute;
     bottom: 30px;
     right: 2px;
-    width: 360px;
+    width: 380px;
     background: var(--bg);
-    border-radius: 20px;
+    border-radius: 28px;
     overflow: hidden;
     color: var(--ink);
     opacity: 0;
@@ -30,7 +30,7 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 14px 14px 12px 16px;
+    padding: 18px 16px 8px 20px;
 }
 .safely-panel-logo {
     width: 24px;
@@ -40,9 +40,9 @@
     display: block;
 }
 .safely-panel-title {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: -0.15px;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
     color: var(--ink);
 }
 .safely-usage-line {
@@ -55,8 +55,8 @@
     padding: 4px 8px;
     border: none;
     border-radius: 7px;
-    background: var(--surface);
-    color: var(--ink-2);
+    background: transparent;
+    color: var(--mute);
     font-size: 11.5px;
     font-weight: 600;
     line-height: 1.4;
@@ -123,7 +123,7 @@
 .safely-tabs-area {
     /* Fits short laptop screens: never taller than the window allows. */
     max-height: min(500px, calc(100vh - 230px));
-    padding: 14px 16px 16px;
+    padding: 6px 20px 20px;
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -144,16 +144,17 @@
 .safely-heading {
     display: flex;
     align-items: baseline;
-    margin: 20px 0 8px;
-    font-size: 13px;
-    font-weight: 700;
+    margin: 18px 0 8px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: -0.1px;
     color: var(--ink);
 }
 
 /* ── Rows that open on click (both tabs) ── */
 .safely-rows {
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: 16px;
     overflow: hidden;
 }
 .safely-row {
@@ -184,9 +185,9 @@ button.safely-row-head:hover {
 .safely-mark {
     width: 18px;
     height: 18px;
-    border-radius: 6px;
+    border-radius: 7px;
     flex-shrink: 0;
-    margin-top: 1px;
+    margin-top: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -195,12 +196,16 @@ button.safely-row-head:hover {
     line-height: 1;
 }
 .safely-mark-flag {
-    background: var(--accent);
-    color: var(--ink);
+    background: var(--cau-bg);
+    color: var(--cau-fg);
+}
+.safely-mark-bad {
+    background: var(--high-bg);
+    color: var(--high-fg);
 }
 .safely-mark-ok {
-    background: var(--surface);
-    color: var(--ink-2);
+    background: var(--low-bg);
+    color: var(--low-fg);
 }
 .safely-row-title {
     flex: 1;
@@ -224,7 +229,7 @@ button.safely-row-head:hover {
     color: var(--faint);
     transition: transform 0.25s var(--ease);
 }
-.safely-open .safely-chev {
+.safely-open > .safely-row-head .safely-chev {
     transform: rotate(180deg);
 }
 .safely-row-more {
@@ -232,7 +237,7 @@ button.safely-row-head:hover {
     grid-template-rows: 0fr;
     transition: grid-template-rows 0.28s var(--ease);
 }
-.safely-open .safely-row-more {
+.safely-open > .safely-row-more {
     grid-template-rows: 1fr;
 }
 .safely-row-more > div {
@@ -293,7 +298,7 @@ button.safely-row-head:hover {
 .safely-extra {
     display: none;
 }
-.safely-show-all .safely-extra {
+.safely-show-all > .safely-extra {
     display: block;
 }
 .safely-more-btn {
@@ -313,7 +318,7 @@ button.safely-row-head:hover {
 .safely-more-btn .safely-chev {
     margin: 0 0 0 auto;
 }
-.safely-show-all .safely-more-btn .safely-chev {
+.safely-show-all > .safely-more-btn .safely-chev {
     transform: rotate(180deg);
 }
 
@@ -460,9 +465,9 @@ button.safely-row-head:hover {
     justify-content: center;
     gap: 8px;
     flex: 1;
-    height: 40px;
+    height: 42px;
     border: none;
-    border-radius: 11px;
+    border-radius: 14px;
     font-family: inherit;
     font-size: 13px;
     font-weight: 600;
@@ -520,8 +525,10 @@ button.safely-row-head:hover {
 .safely-btn-full {
     flex: none;
     width: 100%;
-    height: 42px;
-    font-size: 14px;
+    height: 46px;
+    border-radius: 16px;
+    font-size: 14.5px;
+    font-weight: 800;
 }
 
 /* ── Sign in / limit / error / not a listing ── */
@@ -634,7 +641,7 @@ button.safely-row-head:hover {
     display: grid !important;
     grid-template-rows: 0fr !important;
 }
-#safely-root .safely-open .safely-row-more {
+#safely-root .safely-open > .safely-row-more {
     grid-template-rows: 1fr !important;
 }
 #safely-root .safely-more-btn,
@@ -653,12 +660,12 @@ button.safely-row-head:hover {
 #safely-root .safely-lang-btn,
 #safely-root .safely-lang-btn:focus {
     border: none !important;
-    background: var(--surface) !important;
+    background: transparent !important;
     box-shadow: none !important;
-    color: var(--ink-2) !important;
+    color: var(--mute) !important;
 }
 #safely-root .safely-lang-btn:hover {
-    background: var(--line) !important;
+    background: var(--surface) !important;
 }
 
 /* Dark, outlined and text buttons */

@@ -90,6 +90,20 @@ const VENDOR_REPORT_REASONS = ["no_delivery", "fake_item", "wrong_item", "non_re
 // PAY_CHECKS), all but "Keep everything on the platform" - a vendor is
 // paid directly, not through a platform.
 // Read when the page is drawn (detail_view.ts loads first).
+// "Before you approve" for a merchant: a bank's checks before it starts
+// paying out to a new merchant. The same steps as the extension
+// (chat/whatsapp.ts APPROVE_STEPS) - change both together.
+// Each step: [title key, English title, text key, English text].
+const APPROVE_CHECKS = [
+    ["dash.approve.live_id", "Check the owner's ID on a live video call", "dash.approve.live_id_text", "Ask the owner to show their driver's license on a live video call and compare the face and the name with the license they sent. A photo alone can be borrowed or edited."],
+    ["dash.approve.call", "Call the business on a number you found yourself", "dash.approve.call_text", "Look up the business's phone number yourself (its website, Google Maps, a register) and call it. Don't use the number given in the chat."],
+    ["dash.approve.payout_name", "Pay out only to an account in the business's legal name", "dash.approve.payout_name_text", "The payout account must be in the business's legal name, never a person's. A personal account for a business is a common sign of a front company."],
+    ["dash.approve.sells", "Check that what they sell matches their website and statements", "dash.approve.sells_text", "What the merchant says it sells should match its website and its past statements. A shop that says clothes but processes electronics or gift cards needs a closer look."],
+    ["dash.approve.address", "Look at the business address yourself", "dash.approve.address_text", "Check the address on Street View or visit it. A mailbox, a virtual office or an empty lot is a warning for a business that says it has a shop or a warehouse."],
+    ["dash.approve.limits", "Start with low limits", "dash.approve.limits_text", "For the first 90 days, set a cap on monthly volume or hold part of the payouts. Raise the limits once the merchant has a clean history with you."],
+    ["dash.approve.bank_change", "Stop if the payout bank details change soon after approval", "dash.approve.bank_change_text", "A new payout account soon after approval is a common account takeover or bust-out trick. Confirm any change with the owner on a number you found yourself."],
+    ["dash.approve.chargebacks", "Watch chargebacks in the first months", "dash.approve.chargebacks_text", "Check the merchant's chargebacks every month. Above 1% of sales needs a review; card networks start watching merchants at about this level."],
+];
 function vendorPayChecks() {
     return B2B_CHECK_IDS.filter((id) => id !== "platform");
 }
@@ -1566,9 +1580,14 @@ function buildVendorDetail(d) {
         const order = (k) => (k === "bad" ? 0 : k === "caution" ? 1 : k === "good" ? 2 : 3);
         const cards = d.result.cards.slice().sort((x, y) => order(x.type) - order(y.type));
         const flagged = cards.filter((c) => V_FLAGGED(c.type));
-        const fine = cards.filter((c) => !V_FLAGGED(c.type));
+        // "Looks fine" only for checks that passed. A check with nothing to
+        // check ("Not given", "Not uploaded", "Not checked") has its own
+        // group: it is not a good sign, only a missing one.
+        const fine = cards.filter((c) => c.type === "good");
+        const missing = cards.filter((c) => !V_FLAGGED(c.type) && c.type !== "good");
         // Outside records that are warnings also count in "need a look".
         const outsideFlags = d.result.records.filter((r) => V_FLAGGED(r.type)).length;
+        const outsideFine = d.result.records.filter((r) => r.type === "good").length;
         html +=
             '<div class="d-counts mt-6"><div class="d-count' +
                 (flagged.length + outsideFlags > 0 ? " stat-hot" : "") +
@@ -1579,10 +1598,18 @@ function buildVendorDetail(d) {
                     ? t("dash.detail.needs_a_look_count", "needs a look")
                     : t("dash.detail.need_a_look_count", "need a look")) +
                 '</small></div><div class="d-count"><b>' +
-                (fine.length + d.result.records.length - outsideFlags) +
+                (fine.length + outsideFine) +
                 "</b><small>" +
                 vEsc(t("dash.detail.look_fine_count", "look fine")) +
-                "</small></div></div>";
+                "</small></div>" +
+                (missing.length
+                    ? '<div class="d-count"><b>' +
+                        missing.length +
+                        "</b><small>" +
+                        vEsc(t("dash.vendors.not_given_count", "not given or not checked")) +
+                        "</small></div>"
+                    : "") +
+                "</div>";
         if (flagged.length) {
             html +=
                 '<div class="d-heading">' +
@@ -1600,14 +1627,37 @@ function buildVendorDetail(d) {
                     moreButton(fine.length - FIRST_FINE) +
                     "</div>";
         }
+        if (missing.length) {
+            html +=
+                '<div class="d-heading">' +
+                    vEsc(t("dash.vendors.not_given", "Not given or not checked")) +
+                    '</div><div class="d-rows">' +
+                    missing.map((c, i) => vendorResultRow(d, c, i >= FIRST_FINE)).join("") +
+                    moreButton(missing.length - FIRST_FINE) +
+                    "</div>";
+        }
         // Outside records, Online presence and Scam warnings online: drawn
         // by the same code as a scan's Details tab.
         html += buildOutsideRecords(d.result.records);
         const social = vendorSocialRows(d);
         html += buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1));
         html += vPay(buildScamWarnings(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1)));
-        // "Before you pay" is for paying a vendor; a bank pays its
-        // merchants through its own systems.
+        // "Before you approve": a bank's own steps before paying out to a
+        // new merchant.
+        if (vendorKind === "merchant")
+            html +=
+                '<div class="d-heading">' +
+                    vEsc(t("dash.detail.before_you_approve", "Before you approve")) +
+                    '</div><div class="d-rows">' +
+                    APPROVE_CHECKS.map(([titleKey, title, textKey, text], i) => detailRow({
+                        mark: '<span class="d-mark d-mark-none"></span>',
+                        title: t(titleKey, title),
+                        moreHTML: escapeHtml(t(textKey, text)),
+                        extra: i >= FIRST_STEPS,
+                    })).join("") +
+                    moreButton(APPROVE_CHECKS.length - FIRST_STEPS) +
+                    "</div>";
+        // "Before you pay" is for paying a vendor.
         if (vendorKind !== "merchant")
             html +=
                 '<div class="d-heading">' +
