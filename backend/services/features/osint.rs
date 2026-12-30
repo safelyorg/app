@@ -276,6 +276,20 @@ fn rating_words(site: &str, stars: f64, count: Option<u64>) -> String {
 /// The "Online reviews" card when no rating was found, so the card is
 /// always shown (Dec 10). `searched`: false when the web search is off
 /// (SERPER_ENABLED), then it says "Not checked" instead of "Not found".
+/// "Social presence check" when the web search did not answer (Serper
+/// down or out of credits). The scan goes on without it (Dec 30: before,
+/// the whole scan failed).
+pub fn search_down_signal() -> Signal {
+    Signal {
+        label: "Social presence check".into(),
+        sub: "The web search did not answer for this scan, so Facebook, LinkedIn and the other sites were not searched. Scan again later to include it.".into(),
+        value: "Not checked".into(),
+        signal_type: "info".into(),
+        category: "external_intelligence".into(),
+        check_type: "existence".into(),
+    }
+}
+
 pub fn no_online_reviews_signal(searched: bool) -> Signal {
     let (value, sub) = if searched {
         (
@@ -1624,8 +1638,10 @@ pub fn social_presence_signal(results: &[PlatformCheckResult]) -> Signal {
         )
     } else if presence_hits > 0 {
         (
+            // Found online is good news, never points (Dec 30, as on
+            // vendors' "Found online").
             "Candidates found".to_string(),
-            "info",
+            "good",
             format!(
                 "{} of {} platform checks found a real, candidate result.",
                 presence_hits, presence_searches

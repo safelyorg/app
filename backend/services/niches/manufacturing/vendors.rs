@@ -819,6 +819,11 @@ pub fn score_for(kind: &str, cards: &[VendorCard], records: &[Signal]) -> (i32, 
     let mut points = 0;
     let mut sanctioned = false;
     for c in cards {
+        // The owner's or the account holder's name on the sanctions lists
+        // (Dec 30: this was never counted as a match).
+        if matches!(c.key.as_str(), "owner_sanctions" | "holder_sanctions") && c.kind == "bad" {
+            sanctioned = true;
+        }
         points += if kind == "merchant" {
             merchants().points(&c.key, &c.kind)
         } else {
@@ -830,7 +835,10 @@ pub fn score_for(kind: &str, cards: &[VendorCard], records: &[Signal]) -> (i32, 
         };
     }
     for r in records {
-        if r.signal_type == "bad" && r.label == sanctions::LABEL {
+        // A match is a "caution" card (sanctions.rs); the score still
+        // goes to 100 (Dec 30: before, only a "bad" card did, so a match
+        // added 8 points).
+        if sanctions::is_match(r) {
             sanctioned = true;
         }
         points += match r.signal_type.as_str() {
@@ -2711,6 +2719,7 @@ pub async fn build_result(
         cards.push(ein_card(
             answers.get("ein").map(String::as_str),
             sec_found.as_ref(),
+            Some(name.as_str()),
         ));
         cards.push(owner_sanctions_card(
             answers.get("owner_name").map(String::as_str),
@@ -2794,7 +2803,7 @@ pub async fn build_result(
     cards.extend(same);
     cards.extend(same_mail);
     if let Some(h) = holder {
-        cards.push(if h.signal_type == "bad" {
+        cards.push(if sanctions::is_match(&h) {
             card(
                 "holder_sanctions",
                 "Bank account name on sanctions lists",
@@ -4852,6 +4861,33 @@ mod tests {
             check_type: "existence".into(),
         };
         assert_eq!(score(&[c("good")], &[sanctioned]), (100, "high"));
+        // A match as the sanctions check gives it today ("caution").
+        let possible = Signal {
+            label: sanctions::LABEL.to_string(),
+            sub: String::new(),
+            value: sanctions::MATCH_VALUE.into(),
+            signal_type: "caution".into(),
+            category: OUTSIDE_RECORDS.into(),
+            check_type: "existence".into(),
+        };
+        assert_eq!(score(&[c("good")], &[possible]), (100, "high"));
+        // The owner's or account holder's name on the lists.
+        let owner = card(
+            "owner_sanctions",
+            "Owner on sanctions lists",
+            "Listed",
+            "bad",
+            String::new(),
+        );
+        assert_eq!(score(&[owner], &[]), (100, "high"));
+        let holder = card(
+            "holder_sanctions",
+            "Bank account name on sanctions lists",
+            "Listed",
+            "bad",
+            String::new(),
+        );
+        assert_eq!(score(&[holder], &[]), (100, "high"));
     }
 
     #[test]

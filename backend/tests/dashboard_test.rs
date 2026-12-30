@@ -450,7 +450,7 @@ async fn get_history_html_empty_history() {
     let html = result.0;
 
     assert!(
-        html.contains("No scans yet"),
+        html.contains("No checks yet"),
         "expected the empty-state message to appear in the rendered HTML, got: {}",
         html
     );
@@ -508,8 +508,8 @@ async fn get_history_html_success_with_real_data() {
         "expected the real risk score to appear in the rendered HTML"
     );
     assert!(
-        html.contains(">Alibaba</td>"),
-        "expected the platform's name in its own column, got: {}",
+        html.contains("<span class=\"ck-tag\">Alibaba</span></td>"),
+        "expected the platform's name as a tag in its own column, got: {}",
         html
     );
     assert!(
@@ -1249,7 +1249,7 @@ async fn get_reports_html_empty_reports() {
     let html = result.0;
 
     assert!(
-        html.contains("You have not filed any reports yet"),
+        html.contains("No reports yet"),
         "expected the empty-state message to appear in the rendered HTML, got: {}",
         html
     );

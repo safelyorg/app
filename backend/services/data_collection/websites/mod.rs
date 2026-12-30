@@ -19,20 +19,21 @@ pub mod pages;
 
 use crate::{
     errors::analyze::AnalyzeError,
-    models::analysis::Signal,
+    models::{analysis::Signal, lookalike::LookalikeVerdict},
     services::{
         data_collection::public_records::{
             OUTSIDE_RECORDS, SellerFacts, add_fixed_records, check_outside_records,
         },
         features::{
-            analysis::serper_enabled,
+            analysis::{note_adds_points, serper_enabled},
             domain_age::{LookupError, lookup, normalize_domain},
             fraud_reports::{report_floor, report_points},
+            lookalike::{check_brands, parse_domain},
             network_memory::build_network_memory_signal,
             osint::{
                 PlatformCheckResult, domain_review_pages, merge_review_pages,
-                no_online_reviews_signal, online_reviews_signal_for, search_names,
-                social_presence_search, social_presence_signal,
+                no_online_reviews_signal, online_reviews_signal_for, search_down_signal,
+                search_names, social_presence_search, social_presence_signal,
             },
             risk_factors::{
                 NETWORK_REPORTS_FACTOR, derive_risk_factors, not_enough_information_factor,
@@ -168,10 +169,13 @@ fn card(label: &str, value: &str, signal_type: &str, sub: String, category: &str
     }
 }
 
-/// "Domain check": does the domain copy a famous brand?
+/// "Domain check": does the domain copy a famous brand? Uses the same
+/// checker as vendor emails (lookalike.rs), which knows each brand's real
+/// websites, so "amazon.deals-shop.top" or "paypal.secure-login.xyz" is
+/// caught (Dec 30: the old check let a brand name in front through).
 pub fn domain_card(domain: &str) -> Signal {
-    match pages::copied_brand(domain) {
-        Some(brand) => card(
+    let looks_like = |brand: &str| {
+        card(
             "Domain check",
             &format!("Looks like {brand}"),
             "caution",
@@ -179,7 +183,55 @@ pub fn domain_card(domain: &str) -> Signal {
                 "\"{domain}\" uses the name of {brand} but is not {brand}'s own website. Scam shops copy famous names to look trusted - check you are on the brand's real site before paying."
             ),
             "website",
-        ),
+        )
+    };
+    let answer = parse_domain(domain).map(|d| check_brands(&d));
+    if let Some(a) = &answer {
+        let brand = a.brand.clone().unwrap_or_default();
+        match a.verdict {
+            LookalikeVerdict::Same => {
+                return card(
+                    "Domain check",
+                    "Brand's own website",
+                    "good",
+                    format!("\"{domain}\" is {brand}'s own website."),
+                    "website",
+                );
+            }
+            LookalikeVerdict::Lookalike if !brand.is_empty() => return looks_like(&brand),
+            // The same name with another ending, or two small changes:
+            // maybe the brand's site for another country, maybe a copy.
+            LookalikeVerdict::Close if !brand.is_empty() => {
+                let real = a.compared_with.clone().unwrap_or_default();
+                return card(
+                    "Domain check",
+                    &format!("Close to {brand}"),
+                    "info",
+                    format!(
+                        "\"{domain}\" is very close to {brand}'s website ({real}). It may be {brand}'s site for another country, or a copy - open {real} yourself and compare before paying."
+                    ),
+                    "website",
+                );
+            }
+            // Letters from another alphabet mixed in ("gооgle" with a
+            // Cyrillic "о"): a trick even without a brand.
+            LookalikeVerdict::Close => {
+                return card(
+                    "Domain check",
+                    "Hidden lookalike letters",
+                    "caution",
+                    format!(
+                        "\"{domain}\" mixes letters from another alphabet that look like normal ones. Scam sites do this to look like a real address."
+                    ),
+                    "website",
+                );
+            }
+            _ => {}
+        }
+    }
+    // The older word check, for brands written inside a longer address.
+    match pages::copied_brand(domain) {
+        Some(brand) => looks_like(brand),
         None => card(
             "Domain check",
             "No lookalike found",
@@ -610,10 +662,7 @@ pub fn website_score_from_signals(signals: &[Signal], fraud_count: i64) -> i16 {
             }
         })
         .sum();
-    let infos = signals
-        .iter()
-        .filter(|s| s.signal_type == "info" && s.category != OUTSIDE_RECORDS)
-        .count() as i16;
+    let infos = signals.iter().filter(|s| note_adds_points(s)).count() as i16;
     let info_points = (infos * scoring.info_points_each).min(scoring.info_points_max);
     let base = (warnings + info_points).min(100) + report_points(fraud_count);
     let factors = derive_risk_factors(signals);
@@ -934,7 +983,7 @@ pub async fn build_website_analysis(
             website_display_name(pages, domain).as_deref(),
             company_name.as_deref(),
         );
-        let (social_signal, candidates) = social_presence_search(
+        let found = social_presence_search(
             &names,
             Some(domain),
             None,
@@ -942,30 +991,41 @@ pub async fn build_website_analysis(
             phone.as_deref(),
             PLATFORM,
         )
-        .await
-        .map_err(AnalyzeError::ClaudeAnalysisFailed)?;
-        // The star rating on Trustpilot, Sitejabber... when the search
-        // results show one: the name searches above, plus one search by
-        // the website address (review sites list a company under its
-        // domain, not its legal name).
-        let mut candidates = candidates;
-        let mut social_signal = social_signal;
-        if let Some(pages) = domain_review_pages(domain).await
-            && pages.found
-        {
-            merge_review_pages(&mut candidates, pages);
-            // Worked out again with the review pages, so it never says
-            // "No presence found" next to a Trustpilot page (linkhouse.net,
-            // Nov 28).
-            social_signal = social_presence_signal(&candidates);
+        .await;
+        match found {
+            Ok((social_signal, candidates)) => {
+                // The star rating on Trustpilot, Sitejabber... when the
+                // search results show one: the name searches above, plus
+                // one search by the website address (review sites list a
+                // company under its domain, not its legal name).
+                let mut candidates = candidates;
+                let mut social_signal = social_signal;
+                if let Some(pages) = domain_review_pages(domain).await
+                    && pages.found
+                {
+                    merge_review_pages(&mut candidates, pages);
+                    // Worked out again with the review pages, so it never
+                    // says "No presence found" next to a Trustpilot page
+                    // (linkhouse.net, Nov 28).
+                    social_signal = social_presence_signal(&candidates);
+                }
+                signals.push(social_signal);
+                // Always shown (Dec 10): "Not found" when no rating was found.
+                signals.push(
+                    online_reviews_signal_for(&candidates, Some(domain))
+                        .unwrap_or_else(|| no_online_reviews_signal(true)),
+                );
+                candidates
+            }
+            // The web search is down: the check still finishes, with both
+            // cards "Not checked" (Dec 30: before, the whole check failed).
+            Err(e) => {
+                eprintln!("Safely: social presence search skipped: {e}");
+                signals.push(search_down_signal());
+                signals.push(no_online_reviews_signal(false));
+                Vec::new()
+            }
         }
-        signals.push(social_signal);
-        // Always shown (Dec 10): "Not found" when no rating was found.
-        signals.push(
-            online_reviews_signal_for(&candidates, Some(domain))
-                .unwrap_or_else(|| no_online_reviews_signal(true)),
-        );
-        candidates
     } else {
         // Search switched off: both cards still show, "Not checked".
         signals.push(card(
@@ -1391,6 +1451,15 @@ mod tests {
             ("Looks like Amazon", "caution")
         );
         assert_eq!(domain_card("bellacasa.com.br").signal_type, "good");
+        // A brand name in front of another site (Dec 30).
+        for fake in ["amazon.deals-shop.top", "paypal.com.login-help.xyz"] {
+            let c = domain_card(fake);
+            assert_eq!(c.signal_type, "caution", "{fake}");
+        }
+        // The brand's own site.
+        assert_eq!(domain_card("www.amazon.co.uk").value, "Brand's own website");
+        // The same name with another ending: a note.
+        assert_eq!(domain_card("paypal.ru").value, "Close to PayPal");
     }
 
     #[test]

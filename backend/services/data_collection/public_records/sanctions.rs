@@ -621,6 +621,14 @@ async fn index_waiting_for_download() -> Option<Arc<SanctionsIndex>> {
 pub const NOT_CHECKED_VALUE: &str = "Not checked";
 
 /// The card when the lists are still loading: honest, never "Not listed".
+/// True when a sanctions card found a name on the lists. The card marks a
+/// match as a warning ("caution"); older saved results may say "bad".
+/// Vendors, merchants and chat checks use this, so a match is never read
+/// as "not on the lists" (Dec 30).
+pub fn is_match(signal: &Signal) -> bool {
+    signal.label == LABEL && matches!(signal.signal_type.as_str(), "caution" | "bad")
+}
+
 pub fn still_loading_card() -> Signal {
     Signal {
         label: LABEL.to_string(),
@@ -808,7 +816,10 @@ mod tests {
         assert_eq!(card.value, MATCH_VALUE);
         assert!(card.sub.contains("is on the EU sanctions list (RUS)"));
         assert!(card.sub.contains("sanctionsmap.eu"));
+        assert!(is_match(&card));
         let clean = sanctions_card("Acme Widgets", &[], None, &["US (OFAC)", "UN", "EU"]);
+        assert!(!is_match(&clean));
+        assert!(!is_match(&still_loading_card()));
         assert!(
             clean
                 .sub

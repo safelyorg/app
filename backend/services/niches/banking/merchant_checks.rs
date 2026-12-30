@@ -9,6 +9,7 @@
 //! - the owner's name on the sanctions lists (US, UN, EU).
 
 use crate::models::analysis::Signal;
+use crate::services::data_collection::public_records::sanctions;
 use crate::services::data_collection::public_records::usa::SecEin;
 use crate::services::niches::manufacturing::vendors::VendorCard;
 
@@ -62,7 +63,39 @@ pub fn ein_problem(text: &str) -> Option<&'static str> {
 /// SEC's EIN" (a red warning: someone may be using a listed company's
 /// name). Otherwise the format only: "Valid format" (a note) or "Not a
 /// real EIN" (a warning).
-pub fn ein_card(ein: Option<&str>, sec: Option<&Option<SecEin>>) -> VendorCard {
+/// A company name for comparing whole names, legal form included:
+/// "Apple Inc." and "APPLE, INC" are the same; "Apple LLC" is not.
+fn full_name_key(name: &str) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for word in name
+        .to_lowercase()
+        .replace(['.', ','], "")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        let word = match word {
+            "incorporated" => "inc",
+            "corporation" => "corp",
+            "company" => "co",
+            "limited" => "ltd",
+            "the" => continue,
+            "and" => "&",
+            w => w,
+        };
+        words.push(word.to_string());
+    }
+    words.join(" ")
+}
+
+/// The EIN card. `merchant` is the business name the merchant gave: the
+/// SEC's EIN is compared only when it is the listed company's whole name,
+/// legal form included (Dec 30: a private "Sunrise LLC" was matched with
+/// a listed "Sunrise Inc." and called red).
+pub fn ein_card(
+    ein: Option<&str>,
+    sec: Option<&Option<SecEin>>,
+    merchant: Option<&str>,
+) -> VendorCard {
     let Some(e) = ein.map(str::trim).filter(|e| !e.is_empty()) else {
         return merchant_card(
             "ein",
@@ -90,6 +123,18 @@ pub fn ein_card(ein: Option<&str>, sec: Option<&Option<SecEin>>) -> VendorCard {
             cik,
             ein: Some(theirs),
         })) => {
+            let same_company = merchant.is_some_and(|m| full_name_key(m) == full_name_key(name));
+            if *theirs != typed && !same_company {
+                return merchant_card(
+                    "ein",
+                    "EIN",
+                    "Valid format",
+                    "info",
+                    format!(
+                        "{e} is written like a real EIN. A company on the US stock market has a similar name (\"{name}\", SEC number {cik}) with another EIN, so it is most likely a different company. If the merchant says it is \"{name}\", ask for the IRS letter that shows its EIN."
+                    ),
+                );
+            }
             if *theirs == typed {
                 merchant_card(
                     "ein",
@@ -146,7 +191,7 @@ pub fn owner_sanctions_card(owner: Option<&str>, found: Option<Signal>) -> Vendo
             "info",
             "The merchant did not give the owner's name, so this was not checked.".to_string(),
         ),
-        (Some(_), Some(s)) if s.signal_type == "bad" => merchant_card(
+        (Some(_), Some(s)) if sanctions::is_match(&s) => merchant_card(
             "owner_sanctions",
             "Owner on sanctions lists",
             "Listed",
@@ -238,11 +283,17 @@ mod tests {
 
     #[test]
     fn the_ein_card() {
-        assert_eq!(ein_card(Some("12-3456789"), None).value, "Valid format");
-        assert_eq!(ein_card(Some("12-3456789"), None).kind, "info");
-        assert_eq!(ein_card(Some("07-3456789"), None).value, "Not a real EIN");
-        assert_eq!(ein_card(Some("07-3456789"), None).kind, "caution");
-        assert_eq!(ein_card(None, None).value, "Not given");
+        assert_eq!(
+            ein_card(Some("12-3456789"), None, None).value,
+            "Valid format"
+        );
+        assert_eq!(ein_card(Some("12-3456789"), None, None).kind, "info");
+        assert_eq!(
+            ein_card(Some("07-3456789"), None, None).value,
+            "Not a real EIN"
+        );
+        assert_eq!(ein_card(Some("07-3456789"), None, None).kind, "caution");
+        assert_eq!(ein_card(None, None, None).value, "Not given");
         // A listed company: the SEC's EIN.
         let sec = |ein: Option<&str>| {
             Some(SecEin {
@@ -251,24 +302,43 @@ mod tests {
                 ein: ein.map(str::to_string),
             })
         };
-        let same = ein_card(Some("94-2404110"), Some(&sec(Some("942404110"))));
+        let same = ein_card(
+            Some("94-2404110"),
+            Some(&sec(Some("942404110"))),
+            Some("Apple Inc"),
+        );
         assert_eq!(
             (same.value.as_str(), same.kind.as_str()),
             ("Matches the SEC", "good")
         );
         assert!(same.detail.starts_with("Verified"));
-        let other = ein_card(Some("12-3456789"), Some(&sec(Some("942404110"))));
+        let other = ein_card(
+            Some("12-3456789"),
+            Some(&sec(Some("942404110"))),
+            Some("APPLE, INC."),
+        );
         assert_eq!(
             (other.value.as_str(), other.kind.as_str()),
             ("Not the SEC's EIN", "bad")
         );
+        // Another legal form: most likely another company, a note only.
+        let similar = ein_card(
+            Some("12-3456789"),
+            Some(&sec(Some("942404110"))),
+            Some("Apple LLC"),
+        );
+        assert_eq!(
+            (similar.value.as_str(), similar.kind.as_str()),
+            ("Valid format", "info")
+        );
+        assert!(similar.detail.contains("most likely a different company"));
         assert!(other.detail.contains("94-2404110"));
         assert_eq!(
-            ein_card(Some("12-3456789"), Some(&sec(None))).value,
+            ein_card(Some("12-3456789"), Some(&sec(None)), None).value,
             "Valid format"
         );
         assert_eq!(
-            ein_card(Some("12-3456789"), Some(&None)).value,
+            ein_card(Some("12-3456789"), Some(&None), None).value,
             "Valid format"
         );
     }
@@ -284,6 +354,12 @@ mod tests {
             check_type: "existence".to_string(),
         };
         let listed = owner_sanctions_card(Some("John Doe"), Some(signal("bad")));
+        assert_eq!(
+            (listed.value.as_str(), listed.kind.as_str()),
+            ("Listed", "bad")
+        );
+        // A match as the sanctions check gives it today ("caution").
+        let listed = owner_sanctions_card(Some("John Doe"), Some(signal("caution")));
         assert_eq!(
             (listed.value.as_str(), listed.kind.as_str()),
             ("Listed", "bad")

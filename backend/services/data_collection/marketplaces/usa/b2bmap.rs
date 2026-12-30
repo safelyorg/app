@@ -44,7 +44,9 @@ fn non_placeholder(value: Option<String>) -> Option<String> {
 /// A number b2bmap has masked for visitors without a paid account,
 /// e.g. "+848783xxxxx".
 fn looks_masked(value: &str) -> bool {
-    value.contains('*') || value.to_lowercase().contains('x')
+    // "+848783xxxxx" or "55 35****". One "x" is an extension
+    // ("555 123 4567 x22"), not a mask (Dec 30).
+    value.contains('*') || value.to_lowercase().contains("xx")
 }
 
 /// Reads a value out of any of b2bmap's "label / value" tables. Covers

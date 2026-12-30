@@ -28,7 +28,7 @@ use crate::{
         features::network_memory::build_network_memory_signal,
         features::osint::{
             PlatformCheckResult, domain_review_pages, merge_review_pages, no_online_reviews_signal,
-            online_reviews_signal_for, search_names, social_presence_search,
+            online_reviews_signal_for, search_down_signal, search_names, social_presence_search,
             social_presence_signal, social_site_name,
         },
         features::risk_factors::{
@@ -595,7 +595,9 @@ pub fn resolve_supplier_phone(
 }
 
 fn looks_masked(value: &str) -> bool {
-    value.contains('*') || value.to_lowercase().contains('x')
+    // "+848783xxxxx" or "55 35****". One "x" is an extension
+    // ("555 123 4567 x22"), not a mask (Dec 30).
+    value.contains('*') || value.to_lowercase().contains("xx")
 }
 
 /// It makes sure "Contact info" never disagrees with "Username" — if this scan's
@@ -663,6 +665,26 @@ fn warning_points(signal: &Signal) -> i16 {
     standards::b2b().warning_points(&signal.label, &signal.value)
 }
 
+/// Note values that add no points (Dec 30, Bilal's choice): Safely did
+/// not check, or there was nothing to check. Real mild concerns (a risky
+/// way to pay listed next to safe ones, a free email only...) still add
+/// their points.
+pub const NO_POINT_NOTES: &[&str] = &[
+    "Not checked",
+    "Not listed",
+    "Not provided",
+    "Not shown on this platform",
+];
+
+/// True when an "info" card adds note points: not an outside record
+/// (those never add notes points) and not one of NO_POINT_NOTES. Used by
+/// marketplace scans and website checks alike.
+pub fn note_adds_points(signal: &Signal) -> bool {
+    signal.signal_type == "info"
+        && signal.category != OUTSIDE_RECORDS
+        && !NO_POINT_NOTES.contains(&signal.value.as_str())
+}
+
 /// Points each "info" card adds to a B2B score (b2b.json "scoring").
 /// Info is not a warning, but it is not good news either (photos not
 /// confirmed, a risky payment option listed, a company page that would
@@ -673,10 +695,7 @@ fn warning_points(signal: &Signal) -> i16 {
 /// points: "not in the register" is not a warning (databases/global.json).
 fn info_points(signals: &[Signal]) -> i16 {
     let scoring = &standards::b2b().scoring;
-    let count = signals
-        .iter()
-        .filter(|s| s.signal_type == "info" && s.category != OUTSIDE_RECORDS)
-        .count() as i16;
+    let count = signals.iter().filter(|s| note_adds_points(s)).count() as i16;
     (count * scoring.info_points_each).min(scoring.info_points_max)
 }
 
@@ -761,10 +780,7 @@ pub fn score_parts(signals: &[Signal], fraud_count: i64, website: bool) -> Value
         .filter(|(_, _, points)| *points > 0)
         .collect();
     items.sort_by_key(|i| std::cmp::Reverse(i.2));
-    let notes: Vec<&Signal> = signals
-        .iter()
-        .filter(|s| s.signal_type == "info" && s.category != OUTSIDE_RECORDS)
-        .collect();
+    let notes: Vec<&Signal> = signals.iter().filter(|s| note_adds_points(s)).collect();
     let note_points = (notes.len() as i16 * scoring.info_points_each).min(scoring.info_points_max);
     let warnings: i16 = items.iter().map(|i| i.2).sum();
     let base = (warnings + note_points).min(100) + report_points(fraud_count);
@@ -1054,11 +1070,14 @@ pub async fn build_b2b_analysis_path(
     // OFF unless SERPER_ENABLED=true is set in the environment, so a
     // scan never calls Serper by accident. When off, the "Social
     // presence check" card says "Not checked".
+    // False when the search is off or did not answer: "Online reviews"
+    // then says "Not checked", not "Not found".
+    let mut searched = serper_enabled();
     let social_candidates = if serper_enabled() {
         // The supplier's name on the platform (short legal form first),
         // and its own website address next to scam words when it has one.
         let site = supplier_site_domain(supplier.website_url.as_deref());
-        let (social_presence_signal, social_candidates) = social_presence_search(
+        match social_presence_search(
             &search_names(None, supplier.company_name.as_deref()),
             site.as_deref(),
             supplier.contact_name.as_deref(),
@@ -1067,9 +1086,19 @@ pub async fn build_b2b_analysis_path(
             &request.platform,
         )
         .await
-        .map_err(AnalyzeError::ClaudeAnalysisFailed)?;
-        signals.push(social_presence_signal);
-        social_candidates
+        {
+            Ok((social_presence_signal, social_candidates)) => {
+                signals.push(social_presence_signal);
+                social_candidates
+            }
+            // The web search is down: the scan still finishes (Dec 30).
+            Err(e) => {
+                eprintln!("Safely: social presence search skipped: {e}");
+                searched = false;
+                signals.push(search_down_signal());
+                Vec::new()
+            }
+        }
     } else {
         // Search switched off: the card still shows (Dec 10), so every
         // scan has all its cards.
@@ -1104,7 +1133,7 @@ pub async fn build_b2b_analysis_path(
                 }
             },
             async {
-                if serper_enabled() {
+                if searched {
                     domain_review_pages(&domain).await
                 } else {
                     None
@@ -1150,7 +1179,7 @@ pub async fn build_b2b_analysis_path(
     // Always shown (Dec 10): "Not found" when no rating was found.
     signals.push(
         online_reviews_signal_for(&social_candidates, own_site.as_deref())
-            .unwrap_or_else(|| no_online_reviews_signal(serper_enabled())),
+            .unwrap_or_else(|| no_online_reviews_signal(searched)),
     );
     // The listing showed no website, but the web search above may have
     // found the company's own site ("goldensteelmill.com").
@@ -1320,6 +1349,25 @@ mod b2b_score_tests {
         register.category =
             crate::services::data_collection::public_records::OUTSIDE_RECORDS.to_string();
         assert_eq!(info_points(&[register]), 0);
+        // Not checked / nothing to check adds nothing (Dec 30).
+        let unchecked = vec![
+            sig("Social presence check", "Not checked", "info"),
+            sig("Online reviews", "Not checked", "info"),
+            sig("Image authenticity", "Not checked", "info"),
+            sig("Price analysis", "Not listed", "info"),
+            sig("Image authenticity", "Not provided", "info"),
+            sig("Company age vs size", "Not shown on this platform", "info"),
+        ];
+        assert_eq!(info_points(&unchecked), 0);
+        // A real mild concern still adds its points.
+        assert_eq!(
+            info_points(&[sig(
+                "Advance payment request",
+                "Risky option listed",
+                "info"
+            )]),
+            5
+        );
     }
 
     #[test]
@@ -1557,5 +1605,19 @@ mod b2b_company_age_tests {
     fn keeps_the_old_value_when_no_year_is_known() {
         assert_eq!(b2b_company_age(&[age("Not provided")]), None);
         assert_eq!(b2b_company_age(&[]), None);
+    }
+}
+
+#[cfg(test)]
+mod phone_tests {
+    use super::looks_masked;
+
+    #[test]
+    fn an_extension_is_not_a_masked_number() {
+        assert!(!looks_masked("+1 555 123 4567 x22"));
+        assert!(!looks_masked("+1 (555) 123-4567 Ext. 4"));
+        assert!(looks_masked("+848783xxxxx"));
+        assert!(looks_masked("+55 35********"));
+        assert!(looks_masked("+1 555 XXX XXXX"));
     }
 }

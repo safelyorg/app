@@ -305,14 +305,15 @@ fn scam_mentions_are_a_warning_not_proof_the_company_exists() {
 }
 
 #[test]
-fn being_found_online_without_scam_words_is_information_only() {
+fn being_found_online_without_scam_words_is_good() {
+    // Found online is good news, never points (Dec 30).
     let signal = social_presence_signal(&[
         result("Facebook", true, false),
         result("LinkedIn", false, false),
         result("Reddit", false, true),
     ]);
     assert_eq!(signal.value, "Candidates found");
-    assert_eq!(signal.signal_type, "info");
+    assert_eq!(signal.signal_type, "good");
     assert_eq!(
         signal.sub,
         "1 of 2 platform checks found a real, candidate result."

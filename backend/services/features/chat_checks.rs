@@ -315,6 +315,19 @@ pub fn merge_messages_at(state: &mut ChatState, new: &[ChatMessage], seen_at: &s
     added
 }
 
+/// Adds the panel's messages to the state (new ones only), marks them
+/// "earlier" right after Check again / Start over, and notes questions the
+/// user typed. True when the other person wrote something new.
+fn take_messages(kind: &str, state: &mut ChatState, req: &MessagesRequest, seen_at: &str) -> bool {
+    let added = merge_messages_at(state, &req.messages, seen_at);
+    let from = state.messages.len().saturating_sub(added);
+    if req.earlier {
+        mark_earlier(&mut state.messages[from..]);
+    }
+    note_asked_in_chat(kind, state);
+    state.messages[from..].iter().any(|m| !m.me && !m.earlier)
+}
+
 /// Messages from before "Check again" / "Start over": never read again
 /// for answers or asking times.
 pub fn mark_earlier(messages: &mut [ChatMessage]) {
@@ -403,6 +416,35 @@ pub fn parse_answers(reply: &Value, open: &[&str]) -> BTreeMap<String, (String, 
         out.insert(field.clone(), (value, quote));
     }
     out
+}
+
+/// True when an answer Claude read can really be found in one of the
+/// business's own messages (Dec 30: an answer was taken on Claude's word).
+/// The value itself is in the message, or, for a value that is not a
+/// number (a name, an address written another way), the quote is. A
+/// number must be in the message: "12-3456789" matches "our EIN is
+/// 12 345 6789".
+pub fn answer_in_chat(value: &str, quote: &str, messages: &[ChatMessage]) -> bool {
+    let digits = |t: &str| -> String { t.chars().filter(|c| c.is_ascii_digit()).collect() };
+    let v = plain(value);
+    let v_digits = digits(value);
+    // An EIN, a phone or an account number: mostly digits.
+    let number_like = v_digits.len() >= 4 && v_digits.len() * 2 >= v.chars().count();
+    // Claude may shorten a quote with "..."; each part must be there.
+    let quote_parts: Vec<String> = quote
+        .split("...")
+        .flat_map(|p| p.split('…'))
+        .map(plain)
+        .filter(|p| !p.is_empty())
+        .collect();
+    messages.iter().filter(|m| !m.me && !m.earlier).any(|m| {
+        let text = plain(&m.text);
+        let value_there = (!v.is_empty() && text.contains(&v))
+            || (number_like && digits(&m.text).contains(&v_digits));
+        let quoted =
+            !quote_parts.is_empty() && quote_parts.iter().all(|p| text.contains(p.as_str()));
+        value_there || (quoted && !number_like)
+    })
 }
 
 /// Asks Claude a text question and reads the JSON in its answer. None
@@ -754,13 +796,7 @@ pub async fn add_messages(
     } else {
         now_text()
     };
-    let added = merge_messages_at(&mut state, &req.messages, &seen_at);
-    let from = state.messages.len().saturating_sub(added);
-    if req.earlier {
-        mark_earlier(&mut state.messages[from..]);
-    }
-    note_asked_in_chat(&row.kind, &mut state);
-    let new_from_them = state.messages[from..].iter().any(|m| !m.me && !m.earlier);
+    let new_from_them = take_messages(&row.kind, &mut state, &req, &seen_at);
     let open = open_fields(&row.kind, &answers, &state);
     if new_from_them && !open.is_empty() {
         let readable: Vec<ChatMessage> = state
@@ -771,7 +807,26 @@ pub async fn add_messages(
             .collect();
         let recent = &readable[readable.len().saturating_sub(MESSAGES_READ)..];
         if let Some(reply) = ask_claude_json(&answer_question(&row.kind, &open, recent)).await {
-            for (field, (value, quote)) in parse_answers(&reply, &open) {
+            // Only answers really found in the business's messages.
+            let found: Vec<(String, (String, String))> = parse_answers(&reply, &open)
+                .into_iter()
+                .filter(|(_, (value, quote))| answer_in_chat(value, quote, recent))
+                .collect();
+            // Claude can take up to a minute: the user may have typed,
+            // skipped or sent a question meanwhile, so the answers go onto
+            // the newest saved state, not the one read before (Dec 30).
+            let fresh = load_chat(pool, viewer, id).await?;
+            if fresh.status != "opened" {
+                return Ok(panel_state(pool, viewer, &fresh).await);
+            }
+            answers = answers_from(&fresh.answers);
+            state = serde_json::from_value(fresh.chat.clone()).unwrap_or_default();
+            take_messages(&row.kind, &mut state, &req, &seen_at);
+            let still_open = open_fields(&row.kind, &answers, &state);
+            for (field, (value, quote)) in found {
+                if !still_open.contains(&field.as_str()) {
+                    continue;
+                }
                 answers.insert(field.clone(), value);
                 state.answered_at.insert(field.clone(), now_text());
                 state.typed.retain(|f| *f != field);
@@ -1082,5 +1137,50 @@ mod tests {
         assert_eq!(got["company_name"].0, "Sunrise Cafe LLC");
         assert!(!got.contains_key("owner_name") && !got.contains_key("bank_code"));
         assert!(parse_answers(&json!({ "nothing": 1 }), &["ein"]).is_empty());
+    }
+
+    #[test]
+    fn an_answer_must_be_in_the_business_messages() {
+        let chat = [
+            msg("1", true, "What is your EIN? Mine is 98-7654321"),
+            msg(
+                "2",
+                false,
+                "Hi! Our EIN is 12 345 6789, owner is Dana Cole.",
+            ),
+            msg("3", false, "Address: 12 Main Street, Austin TX"),
+        ];
+        // Found as written, or the same digits.
+        assert!(answer_in_chat(
+            "12-3456789",
+            "Our EIN is 12 345 6789",
+            &chat
+        ));
+        assert!(answer_in_chat("Dana Cole", "", &chat));
+        // A value written another way, with its quote in the chat.
+        assert!(answer_in_chat("Dana M. Cole", "owner is Dana Cole", &chat));
+        assert!(answer_in_chat(
+            "12 Main St, Austin, Texas",
+            "Address: 12 Main Street, Austin TX",
+            &chat
+        ));
+        // Not in the chat, or only in the buyer's own message.
+        assert!(!answer_in_chat(
+            "55-1234567",
+            "Our EIN is 55-1234567",
+            &chat
+        ));
+        assert!(!answer_in_chat("98-7654321", "Mine is 98-7654321", &chat));
+        assert!(!answer_in_chat(
+            "John Smith",
+            "the owner is John Smith",
+            &chat
+        ));
+        // A shortened quote.
+        assert!(answer_in_chat(
+            "Dana Cole",
+            "Our EIN is ... owner is Dana Cole",
+            &chat
+        ));
     }
 }

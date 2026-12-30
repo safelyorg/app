@@ -59,11 +59,11 @@
 use crate::{
     models::analysis::Signal,
     services::{
-        trust_engine::standards::databases_for_country,
         data_collection::public_records::{
             OUTSIDE_RECORDS, for_country, not_checked_card, not_found_card,
             sanctions::compared_name,
         },
+        trust_engine::standards::databases_for_country,
     },
 };
 use serde_json::{Value, json};
@@ -232,7 +232,7 @@ fn ordinal(number: &str) -> String {
 }
 
 /// The card: an exhibitor is a good sign; a claim the list does not
-/// confirm is a warning; otherwise "Not found" (information only).
+/// confirm is a note (Dec 30); otherwise "Not found" (information only).
 pub fn canton_card(
     company_name: &str,
     claims: bool,
@@ -290,11 +290,14 @@ pub fn canton_card(
                 ),
             )
         }
+        // A note, not a warning (Dec 30, Bilal): only this session's list
+        // is read, and any mention of the fair counts as a claim ("we
+        // visited the Canton Fair in 2019").
         None if claims => (
             CLAIM_NOT_FOUND,
-            "caution",
+            "info",
             format!(
-                "The supplier says it exhibits at the Canton Fair, but \"{company_name}\" is not in the fair's own list of exhibitors for this session. It may have exhibited before, or the claim may be false - ask for its booth number and check it on 365.cantonfair.org.cn before paying."
+                "The supplier mentions the Canton Fair, but \"{company_name}\" is not in the fair's own list of exhibitors for this session. It may have exhibited in an earlier session - ask for its booth number and check it on 365.cantonfair.org.cn before paying."
             ),
         ),
         None => {
@@ -2060,12 +2063,15 @@ mod tests {
         let card = canton_card("Golden Fans Co., Ltd.", true, None).unwrap();
         assert_eq!(
             (card.value.as_str(), card.signal_type.as_str()),
-            (CLAIM_NOT_FOUND, "caution")
+            (CLAIM_NOT_FOUND, "info")
         );
         let card = canton_card("Golden Fans Co., Ltd.", false, None).unwrap();
         assert_eq!(
             (card.value.as_str(), card.signal_type.as_str()),
-            (crate::services::data_collection::public_records::NOT_FOUND, "info")
+            (
+                crate::services::data_collection::public_records::NOT_FOUND,
+                "info"
+            )
         );
         assert!(card.sub.contains("not a warning"));
         assert_eq!(ordinal("141"), "141st");

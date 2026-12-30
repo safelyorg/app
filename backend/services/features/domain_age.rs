@@ -318,8 +318,16 @@ async fn lookup_now(domain: &str) -> Result<DomainAge, LookupError> {
             today,
         )),
         Some(_) => Err(LookupError::NotFound),
-        None if failed => Err(LookupError::Failed),
-        None => Err(LookupError::NotFound),
+        // No answer from WHOIS: many country endings (.pk, .ae...) have
+        // no RDAP, so RDAP's "not found" says nothing there. "Not
+        // checked", not "Not found" (Dec 30: a live website was warned
+        // about as having no registration record).
+        None => {
+            if !failed {
+                eprintln!("Safely: no RDAP record and no WHOIS answer for {domain}");
+            }
+            Err(LookupError::Failed)
+        }
     }
 }
 
