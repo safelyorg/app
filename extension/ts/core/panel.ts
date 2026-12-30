@@ -163,9 +163,10 @@ interface PendingTabRegistration {
     '/dashboard/?manage_billing=1" class="safely-btn safely-btn-dark safely-btn-full" id="safely-see-plans-btn"></button>' +
     "</div>" +
     "</div>" +
-    '<div id="safely-toolbar"><img class="safely-toolbar-letter" src="' +
-    chrome.runtime.getURL("icons/icon48.png") +
-    '" alt="Safely" /><div class="safely-toolbar-inner" id="safely-toolbar-inner">' +
+    '<div id="safely-toolbar" role="button" aria-label="Safely">' +
+    (window as any).__safelyFab.LOGO +
+    '<div class="safely-toolbar-inner" id="safely-toolbar-inner">' +
+    '<span class="safely-pill-text" id="safely-pill-text"></span>' +
     '<span class="safely-toolbar-label" id="safely-collapse-btn">Safely</span>' +
     "</div></div>" +
     '<span class="safely-status-dot" id="safely-status-dot" aria-hidden="true"></span>';
@@ -433,21 +434,66 @@ interface PendingTabRegistration {
       panel.classList.remove("safely-visible");
     } else {
       switchTab(tab);
-      panelVisible = true;
-      panel.classList.add("safely-visible");
-      if (dotState === "done") setStatusDot("");
+      // Opens where the button is; with no room, the button glides to
+      // the bottom right first (core/fab.ts).
+      fab.place().then(() => {
+        panelVisible = true;
+        // The pill stays open while the panel is (toolbar.css).
+        updatePill();
+        panel.classList.add("safely-visible");
+        if (dotState === "done") setStatusDot("");
+      });
     }
   }
 
-  function closePanel(): void {
-    panelVisible = false;
-    panel.classList.remove("safely-visible");
+  // ── The round button (core/fab.ts): drag, open where it is, pill ──
+  // The panel opens on whatever is current: the result, or the sign-in /
+  // limit / not-a-listing message (the hidden icon that is showing).
+  function activeTab(): string {
+    const shown = Array.prototype.slice
+      .call(toolbarInner.querySelectorAll<HTMLElement>(".safely-toolbar-icon"))
+      .find((el: HTMLElement) => el.style.display !== "none") as HTMLElement | undefined;
+    return (shown && shown.dataset.open) || currentTab || "risk";
   }
 
-  function collapseToolbar(): void {
-    toolbarExpanded = false;
+  const fab = (window as any).__safelyFab.init({
+    root,
+    toolbar,
+    panel,
+    onClick: () => togglePanel(activeTab()),
+    onDragStart: () => closePanel(),
+  });
+
+  // The pill's words on hover: the score and level once there is a
+  // result, otherwise what the panel offers.
+  const pillText = document.getElementById("safely-pill-text") as HTMLElement;
+  const PILL_WORDS: Record<string, string> = {
+    "signin-required": "Sign in",
+    "analysis-failed": "Didn't finish",
+    "scan-limit-reached": "No scans left",
+  };
+  function updatePill(): void {
+    if (!pillText) return;
+    const data = (window as any).__safelyData;
+    const view = (window as any).__safelyView;
+    const tab = activeTab();
+    if (checking) {
+      pillText.textContent = tr("Checking…");
+    } else if (tab === "risk" && data && typeof data.riskScore === "number" && data.signals && view) {
+      const score = data.riskScore;
+      const level = score <= 33 ? "low" : score <= 66 ? "caution" : "high";
+      const word = level === "low" ? "Low risk" : level === "caution" ? "Caution" : "High risk";
+      pillText.innerHTML = view.toolbarScore(score, level) + "<small>" + escapeHtml(tr(word)) + "</small>";
+    } else if (tab === "unsupported") {
+      pillText.textContent = tr(websiteMode ? "Check this website" : "Not a listing page");
+    } else {
+      pillText.textContent = tr(PILL_WORDS[tab] || "Safely");
+    }
+  }
+  toolbar.addEventListener("mouseenter", updatePill);
+
+  function closePanel(): void {
     panelVisible = false;
-    toolbar.classList.remove("safely-toolbar-expanded");
     panel.classList.remove("safely-visible");
   }
 
@@ -801,33 +847,16 @@ interface PendingTabRegistration {
     toolbarExpanded = true;
     toolbar.classList.add("safely-toolbar-expanded");
   });
-  toolbar.addEventListener("mouseleave", (e: MouseEvent) => {
+  // The mouse leaving only closes the pill. An open panel stays open
+  // (the pill with it, toolbar.css) until the button, the × or a click
+  // outside closes it, as on WhatsApp.
+  toolbar.addEventListener("mouseleave", () => {
     if (intentionallyClosed) return;
-    if (e.relatedTarget && panel.contains(e.relatedTarget as Node)) return;
-    collapseTimer = setTimeout(collapseToolbar, 200);
+    toolbarExpanded = false;
+    toolbar.classList.remove("safely-toolbar-expanded");
   });
-  panel.addEventListener("mouseenter", () => {
-    clearTimeout(collapseTimer);
-  });
-  panel.addEventListener("mouseleave", (e: MouseEvent) => {
-    if (e.relatedTarget && toolbar.contains(e.relatedTarget as Node)) return;
-    collapseTimer = setTimeout(collapseToolbar, 200);
-  });
-  toolbar.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (intentionallyClosed) {
-      intentionallyClosed = false;
-      toolbarExpanded = true;
-      toolbar.classList.add("safely-toolbar-expanded");
-    }
-  });
-
-  // Clicking "Safely" label collapses and locks until mouse leaves.
-  collapseBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    intentionallyClosed = true;
-    collapseToolbar();
-  });
+  // A click on the button opens or closes the panel (core/fab.ts, which
+  // also tells a click from a drag).
   closeBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     closePanel();
@@ -919,13 +948,7 @@ interface PendingTabRegistration {
     if (data && scanStartedAt) {
       data.scanSeconds = Math.max(1, Math.round((Date.now() - scanStartedAt) / 1000));
     }
-    // The round button shows the score with a dot in the level's colour
-    // (the same rule as tabs/risk.ts: up to 33 low, up to 66 caution).
-    const view = (window as any).__safelyView;
-    if (data && view && iconSlots.risk && typeof data.riskScore === "number") {
-      const score = data.riskScore;
-      iconSlots.risk.innerHTML = view.toolbarScore(score, score <= 33 ? "low" : score <= 66 ? "caution" : "high");
-    }
+    updatePill();
   });
 
   window.addEventListener("safely-analysis-finished", (e: any) => {

@@ -5,7 +5,11 @@
 #safely-root {
     all: initial;
     position: fixed;
-    top: 90%;
+    /* A 0x0 point at the round button's bottom corner. Its place is set
+       by ts/core/fab.ts (the button can be dragged); this is the start,
+       the bottom right. */
+    top: auto;
+    bottom: 56px;
     right: 19px;
     z-index: 2147483647;
     font-family:

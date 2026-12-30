@@ -66,6 +66,7 @@
         "js/core/api.js",
         "js/core/panel-subscription-logic.js",
         "js/core/view.js",
+        "js/core/fab.js",
         "js/core/panel.js",
         "js/tabs/risk.js",
         "js/tabs/intelligence.js",
@@ -93,6 +94,7 @@
         "js/core/i18n.js",
         "js/core/panel-subscription-logic.js",
         "js/core/view.js",
+        "js/core/fab.js",
         "js/chat/whatsapp.js"
       ],
       "run_at": "document_idle"

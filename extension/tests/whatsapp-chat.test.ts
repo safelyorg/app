@@ -40,6 +40,8 @@ beforeAll(async () => {
   // The shared result parts first (core/view.ts), as in manifest.json.
   const view = "../ts/core/view.ts";
   await import(/* @vite-ignore */ view);
+  const fab = "../ts/core/fab.ts";
+  await import(/* @vite-ignore */ fab);
   const script = "../ts/chat/whatsapp.ts";
   await import(/* @vite-ignore */ script);
 });
@@ -235,7 +237,7 @@ describe("the flow", () => {
   it("opens like the listing panel and asks to sign in when signed out", async () => {
     (fakeChrome.storage.local as any).get = vi.fn().mockResolvedValue({});
     // the round button, the toolbar and the panel of the listing panel
-    expect(document.querySelector("#safely-root #safely-toolbar .safely-toolbar-letter")).not.toBeNull();
+    expect(document.querySelector("#safely-root #safely-toolbar .safely-fab-logo")).not.toBeNull();
     expect(document.querySelector("#safely-panel .safely-panel-header .safely-lang-btn")).not.toBeNull();
     click("#sfc-open");
     await settle();

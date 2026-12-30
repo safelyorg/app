@@ -1,7 +1,10 @@
 #safely-panel {
     position: absolute;
-    bottom: 30px;
-    right: 2px;
+    /* Above the round button by default, from its right edge
+       (ts/core/fab.ts flips it below, or to the right of a button on the
+       left half of the page). */
+    bottom: 48px;
+    right: 0;
     width: 380px;
     background: var(--bg);
     border-radius: 28px;
@@ -23,6 +26,25 @@
     opacity: 1;
     transform: none;
     pointer-events: all;
+}
+/* Button on the left half: the panel opens to its right. */
+.safely-fab-left #safely-panel {
+    right: auto;
+    left: 0;
+    transform-origin: bottom left;
+}
+/* No room above the button: the panel opens below it. */
+.safely-panel-below #safely-panel {
+    bottom: auto;
+    top: 8px;
+    transform: translateY(-14px) scale(0.97);
+    transform-origin: top right;
+}
+.safely-fab-left.safely-panel-below #safely-panel {
+    transform-origin: top left;
+}
+.safely-panel-below #safely-panel.safely-visible {
+    transform: none;
 }
 
 /* ── Header ── */

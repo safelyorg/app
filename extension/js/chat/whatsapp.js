@@ -275,9 +275,9 @@
             '<div class="safely-checking" id="sfc-checking"></div>' +
             '<div class="safely-tabs-area" id="sfc-area"><div class="safely-tab-content" id="sfc-body"></div></div>' +
             "</div>" +
-            '<div id="safely-toolbar"><img class="safely-toolbar-letter" src="' +
-            logo +
-            '" alt="Safely" /><div class="safely-toolbar-inner">' +
+            '<div id="safely-toolbar" role="button" aria-label="Safely">' +
+            window.__safelyFab.LOGO +
+            '<div class="safely-toolbar-inner"><span class="safely-pill-text" id="sfc-pill"></span>' +
             '<div class="safely-toolbar-icon" id="sfc-open" title="">' +
             ICON_CHAT +
             "</div>" +
@@ -317,11 +317,18 @@
     let collapseTimer;
     function openPanel() {
         panelVisible = true;
-        panel.classList.add("safely-visible");
         if (dot.classList.contains("safely-dot-done"))
             setDot("");
         refresh();
         refreshUsage();
+        // Opens where the button is; with no room, the button glides to the
+        // bottom right first (core/fab.ts).
+        fab.place().then(() => {
+            // The pill stays open while the panel is (toolbar.css).
+            updateToolbar();
+            if (panelVisible)
+                panel.classList.add("safely-visible");
+        });
     }
     function closePanel() {
         panelVisible = false;
@@ -348,45 +355,34 @@
             collapseTimer = setTimeout(collapseToolbar, 200);
     });
     panel.addEventListener("mouseenter", () => clearTimeout(collapseTimer));
-    toolbar.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (intentionallyClosed) {
-            intentionallyClosed = false;
-            toolbarExpanded = true;
-            toolbar.classList.add("safely-toolbar-expanded");
-        }
+    // The round button (core/fab.ts): drag it anywhere; a click (not a
+    // drag) opens or closes the panel.
+    const fab = window.__safelyFab.init({
+        root,
+        toolbar,
+        panel,
+        onClick: () => (panelVisible ? closePanel() : openPanel()),
+        onDragStart: () => closePanel(),
     });
-    openIcon.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (panelVisible)
-            closePanel();
-        else
-            openPanel();
-    });
-    // After a result the score sits on the button; a tap opens the panel.
-    scoreIcon.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (panelVisible)
-            closePanel();
-        else
-            openPanel();
-    });
-    // The chat icon until there is a result, then the score.
+    const pill = root.querySelector("#sfc-pill");
+    // The pill's words on hover: the score and level once there is a
+    // result, otherwise "Check this chat". (The hidden chat / score icons
+    // still say which one applies.)
     function updateToolbar() {
         const done = view === "result" && !!check && typeof check.risk_score === "number";
         openIcon.style.display = done ? "none" : "flex";
         scoreIcon.style.display = done ? "flex" : "none";
         if (done && check) {
             const score = check.risk_score;
-            scoreIcon.innerHTML = V().toolbarScore(score, check.risk_level || (score <= 33 ? "low" : score <= 66 ? "caution" : "high"));
+            const level = check.risk_level || (score <= 33 ? "low" : score <= 66 ? "caution" : "high");
+            scoreIcon.innerHTML = V().toolbarScore(score, level);
             scoreIcon.title = tr("Result");
+            pill.innerHTML = V().toolbarScore(score, level) + "<small>" + esc(tr(LEVEL_LABEL[level] || "High risk")) + "</small>";
+        }
+        else {
+            pill.textContent = tr(view === "checking" ? "Checking…" : "Check this chat");
         }
     }
-    root.querySelector("#sfc-collapse").addEventListener("click", (e) => {
-        e.stopPropagation();
-        intentionallyClosed = true;
-        collapseToolbar();
-    });
     // A click on WhatsApp closes the panel (like on a marketplace).
     document.addEventListener("click", (e) => {
         // The path is kept from the moment of the click: a button the panel
