@@ -3,6 +3,10 @@
 //! (site/templates/vendor_form.html). The page is the same file for
 //! every link; it reads the link from the address.
 
+use crate::handlers::chat_checks::{
+    get_chat_check, post_chat_again, post_chat_answer, post_chat_asked, post_chat_messages,
+    post_chat_report, post_chat_run, post_chat_start,
+};
 use crate::handlers::vendors::{
     delete_vendor, get_document, get_form, get_vendor, get_vendor_pdf, get_vendors, post_archive,
     post_ask, post_cancel, post_check_account, post_confirm_code, post_decision, post_document,
@@ -61,5 +65,17 @@ pub fn vendors_routes() -> Router<Pool<Postgres>> {
             "/api/v1/vendor-form/{token}/document",
             post(post_document).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
         )
+        // Chat checks from WhatsApp Web (handlers/chat_checks.rs).
+        .route("/api/v1/chat-checks", post(post_chat_start))
+        .route("/api/v1/chat-checks/{id}", get(get_chat_check))
+        .route(
+            "/api/v1/chat-checks/{id}/messages",
+            post(post_chat_messages),
+        )
+        .route("/api/v1/chat-checks/{id}/answer", post(post_chat_answer))
+        .route("/api/v1/chat-checks/{id}/asked", post(post_chat_asked))
+        .route("/api/v1/chat-checks/{id}/run", post(post_chat_run))
+        .route("/api/v1/chat-checks/{id}/report", post(post_chat_report))
+        .route("/api/v1/chat-checks/{id}/again", post(post_chat_again))
         .route_service("/v/{token}", ServeFile::new(FORM_PAGE))
 }

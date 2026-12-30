@@ -43,6 +43,11 @@
 -- archived_at: the team owner archived it (hidden from the list, in the
 -- Archived tab; can be brought back). Links canceled or expired for 30
 -- days are archived by themselves. NULL = in the list.
+-- source: 'form' (the form link) or 'chat' (checked from a WhatsApp Web
+-- chat with the Safely extension, services/features/chat_checks.rs).
+-- chat: for a chat check only: the chat's name, the questions asked and
+-- skipped, where each answer was found, and the chat's messages from
+-- when the check started (at most 300). Deleted with the check.
 CREATE TABLE IF NOT EXISTS onboarding_checks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     kind TEXT NOT NULL DEFAULT 'vendor' CHECK (kind IN ('vendor', 'merchant')),
@@ -80,7 +85,9 @@ CREATE TABLE IF NOT EXISTS onboarding_checks (
     reminder_sent_at TIMESTAMPTZ,
     scan_counted BOOLEAN NOT NULL DEFAULT FALSE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    archived_at TIMESTAMPTZ
+    archived_at TIMESTAMPTZ,
+    source TEXT NOT NULL DEFAULT 'form' CHECK (source IN ('form', 'chat')),
+    chat JSONB NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_onboarding_checks_owner ON onboarding_checks(team_owner_id, kind, created_at DESC);

@@ -1233,6 +1233,19 @@ function vendorLinkPanel(d) {
     const linkOpen = ["invited", "opened", "more_info"].includes(d.status);
     const closed = ["expired", "canceled"].includes(d.status);
     const waitingScans = d.status === "no_scans" || d.status === "checking";
+    // A WhatsApp chat check has no form link: its answers are collected
+    // in the chat, and Check is pressed in the extension.
+    if (d.source === "chat" && linkOpen) {
+        return ('<div class="' +
+            V_PANEL +
+            '"><div class="' +
+            V_PANEL_TITLE +
+            '">' +
+            vEsc(vt("dash.vendors.chat_title", "WhatsApp chat check")) +
+            '</div><div class="mt-2 text-[12.5px] text-muted">' +
+            vEsc(vt("dash.vendors.chat_waiting", "The answers are collected in the WhatsApp chat. Press Check in the Safely extension to see the result here.")) +
+            "</div></div>");
+    }
     if (vendorIsFree(d) || (!linkOpen && !closed && !waitingScans))
         return "";
     const until = linkOpen ? d.expires_on || "" : "";
@@ -1393,7 +1406,9 @@ function vendorFacts(d) {
     if (site)
         facts.push(fact(vt("dash.vendors.field.website", "Website"), new URL(site).hostname.replace(/^www\./, "")));
     facts.push(fact(vt("dash.vendors.invited_by", "Invited by"), d.invited_by_you ? vt("dash.vendors.you", "You") : d.invited_by || "—"));
-    if (d.sent_on)
+    if (d.source === "chat")
+        facts.push(fact(vt("dash.vendors.from", "From"), vt("dash.vendors.from_chat", "WhatsApp chat")));
+    else if (d.sent_on)
         facts.push(fact(vt("dash.vendors.form_sent", "Form sent"), d.sent_on));
     else
         facts.push(fact(vt("dash.vendors.link_until", "Link works until"), d.expires_on));
@@ -1416,7 +1431,11 @@ function vendorFacts(d) {
             : "") +
         '<div class="grid grid-cols-2 gap-x-3 gap-y-3.5 mt-4 pt-4 border-t border-line">' +
         facts.join("") +
-        "</div></div>");
+        "</div>" +
+        // A check from a WhatsApp chat: the reply-time chart, filled in by
+        // loadVendorChatChart (as in the extension's panel).
+        '<div data-vendor-chat-chart></div>' +
+        "</div>");
 }
 // The web search's rows, as a scan saves them. Older vendor results
 // only kept the pages found: those are turned into the same rows.
@@ -1977,6 +1996,73 @@ function routeVendorsFromAddress() {
 }
 // One vendor's page, at its own address (/vendors/<id>). `push`: add
 // the address to the browser's history (not when following Back).
+// A check made from a WhatsApp chat (extension, chat_checks.rs): how
+// fast the business answered each question, where a scan shows "Safely
+// visits by month", and how many it answered, you skipped, or it never
+// answered. Nothing for a form check (the server answers "not found").
+function vendorReplyChart(state) {
+    const questions = Array.isArray(state && state.questions) ? state.questions : [];
+    const timed = questions.filter((q) => typeof q.reply_minutes === "number");
+    const line = '<div class="text-[12px] text-muted mt-3">' +
+        vEsc(vt("dash.vendors.chat.answer_line", "{a} answered · {s} skipped · {u} not answered")
+            .replace("{a}", String(state.answered || 0))
+            .replace("{s}", String(state.skipped || 0))
+            .replace("{u}", String(state.unanswered || 0))) +
+        "</div>";
+    const minutes = (n) => n < 1 ? vt("dash.vendors.chat.under_minute", "under 1 min") : vt("dash.vendors.chat.minutes", "{n} min").replace("{n}", String(n));
+    let chart = "";
+    if (timed.length) {
+        const most = Math.max(1, ...timed.map((q) => q.reply_minutes));
+        const average = Math.round(timed.reduce((sum, q) => sum + q.reply_minutes, 0) / timed.length);
+        chart =
+            '<div class="d-bars">' +
+                timed
+                    .map((q) => {
+                    const n = q.reply_minutes;
+                    return ("<i" +
+                        (n === most ? ' class="is-now"' : "") +
+                        ' title="' +
+                        vEsc(String(q.label || q.field) + ": " + minutes(n)) +
+                        '" style="height:' +
+                        Math.max(4, Math.round((n / most) * 42)) +
+                        'px"></i>');
+                })
+                    .join("") +
+                '</div><div class="d-bars-label"><span>' +
+                vEsc(vt("dash.vendors.chat.reply_time", "Reply time per question")) +
+                "</span><span>" +
+                vEsc(vt("dash.vendors.chat.average", "Average reply: {time}").replace("{time}", minutes(average))) +
+                "</span></div>";
+    }
+    return ('<div class="mt-4 pt-4 border-t border-line">' +
+        chart +
+        line +
+        (timed.length
+            ? ""
+            : '<div class="text-[11.5px] text-muted mt-1.5">' +
+                vEsc(vt("dash.vendors.chat.no_times", "Reply times show for questions asked during the check: with Put in chat, or the same question pasted in the chat. Answers typed in yourself have no reply time.")) +
+                "</div>") +
+        "</div>");
+}
+async function loadVendorChatChart(id) {
+    const auth = window.safelyAuth;
+    if (!auth)
+        return;
+    try {
+        const res = await fetch(API_BASE + "/chat-checks/" + encodeURIComponent(id), { headers: auth.authHeader() });
+        if (!res.ok)
+            return;
+        const state = await res.json();
+        if (vendorOpenId !== id)
+            return;
+        const slot = document.querySelector("[data-vendor-chat-chart]");
+        if (slot)
+            slot.innerHTML = vendorReplyChart(state);
+    }
+    catch (e) {
+        // A form check, or the internet dropped: no chart.
+    }
+}
 async function openVendor(id, push = true) {
     const body = vendorsBody();
     if (!body)
@@ -1991,6 +2077,7 @@ async function openVendor(id, push = true) {
         vendorOpenDetail = d;
         body.innerHTML = buildVendorDetail(d);
         window.scrollTo(0, 0);
+        loadVendorChatChart(id);
     }
     catch (e) {
         console.error("Safely: failed to open the vendor", e);

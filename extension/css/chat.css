@@ -1,0 +1,207 @@
+/* Safely on WhatsApp Web (ts/chat/whatsapp.ts). The panel uses the
+   listing panel's own styles (base.css, panel_shell.css, toolbar.css,
+   risk_tab.css, intelligence_tab.css); these are the few parts only the
+   chat check has: the question card, the answer box and the quote. */
+
+/* The question to ask next: the supplier card's look. */
+#safely-root .sfc-ask .safely-supplier-name {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.4;
+}
+#safely-root .sfc-ask .safely-outcome {
+    margin-top: 12px;
+}
+#safely-root .sfc-ask-foot {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--mute);
+}
+#safely-root .sfc-ask-foot .safely-link {
+    flex-shrink: 0;
+    font-size: 12px;
+}
+
+/* The chat being checked, on the start screen. */
+#safely-root .sfc-chat {
+    margin-bottom: 14px;
+    text-align: left;
+}
+
+/* Questions not answered yet: a lighter title, like "not found" rows. */
+#safely-root .sfc-row-quiet .safely-row-title {
+    color: var(--ink-2);
+    font-weight: 500;
+}
+
+/* Where an answer came from. */
+#safely-root .sfc-quote {
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    color: var(--mute);
+    overflow-wrap: anywhere;
+}
+
+/* Typing an answer. */
+#safely-root .sfc-type .safely-outcome {
+    margin-top: 8px;
+}
+#safely-root .sfc-input {
+    display: block;
+    width: 100%;
+    height: 40px;
+    margin-top: 10px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 11px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13.5px;
+    outline: none;
+}
+#safely-root .sfc-input:focus {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+/* "Check now" / "Open in dashboard" under the list. */
+#safely-root .sfc-run {
+    margin-top: 16px;
+}
+
+/* A score of 100 keeps inside the ring. */
+#safely-root .sfc-ring-wide .safely-ring-number {
+    font-size: 23px;
+}
+
+/* The business under the score card. */
+#safely-root .sfc-who {
+    margin-top: 12px;
+}
+#safely-root .sfc-see-all {
+    margin-top: 10px;
+}
+
+/* "Verified" / "AI-read" next to a merchant check's title. */
+#safely-root .sfc-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 10.5px;
+    font-weight: 600;
+    vertical-align: 1px;
+}
+
+/* The first heading at the top of a tab. */
+#safely-root .sfc-first {
+    margin-top: 2px;
+}
+/* "Open in dashboard" in the line at the bottom of the Risk tab. */
+#safely-root .sfc-foot-link {
+    font-size: 11.5px;
+    color: var(--faint);
+}
+#safely-root .sfc-foot-link:hover {
+    color: var(--ink);
+}
+
+/* Reply time per question (where a scan shows Safely visits by month),
+   and the answered / skipped / not answered line under it. */
+#safely-root .sfc-answer-line {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--mute);
+}
+#safely-root .sfc-chart .safely-bars + .safely-bars-label + .sfc-answer-line {
+    border-top: none;
+    padding-top: 0;
+    margin-top: 8px;
+}
+#safely-root .sfc-chart-note {
+    margin-top: 6px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--faint);
+}
+
+/* Before the check: the chat at the top, then every question. */
+#safely-root .sfc-who-top {
+    margin-bottom: 14px;
+}
+#safely-root .sfc-q-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+#safely-root .sfc-q-head .safely-heading {
+    margin-top: 0;
+}
+#safely-root .sfc-q-count {
+    font-size: 12px;
+    color: var(--mute);
+}
+#safely-root .sfc-q-note {
+    margin: -4px 0 10px;
+    font-size: 12px;
+    color: var(--mute);
+}
+#safely-root .sfc-q .safely-row-head {
+    cursor: default;
+}
+#safely-root .sfc-q-link {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 12.5px;
+}
+#safely-root .sfc-q-below {
+    padding: 0 14px 14px 46px;
+}
+#safely-root .sfc-q-text {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-2);
+}
+#safely-root .sfc-q-wait {
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: var(--mute);
+}
+#safely-root .sfc-q-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+#safely-root .sfc-q-btn {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+}
+#safely-root .sfc-q-actions .sfc-q-link {
+    margin-left: 4px;
+}
+#safely-root .sfc-q-below .sfc-type .safely-outcome {
+    margin-top: 8px;
+}
+
+/* After a result: Check again / Start over. */
+#safely-root .sfc-again {
+    margin-top: 14px;
+}
+#safely-root .sfc-over {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 12.5px;
+}

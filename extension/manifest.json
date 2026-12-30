@@ -69,6 +69,28 @@
         "js/tabs/intelligence.js",
         "js/tabs/protect.js"
       ],
+      "run_at": "document_idle",
+      "exclude_matches": [
+        "https://web.whatsapp.com/*"
+      ]
+    },
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "css": [
+        "css/base.css",
+        "css/panel_shell.css",
+        "css/toolbar.css",
+        "css/risk_tab.css",
+        "css/intelligence_tab.css",
+        "css/chat.css"
+      ],
+      "js": [
+        "js/core/i18n.js",
+        "js/core/panel-subscription-logic.js",
+        "js/chat/whatsapp.js"
+      ],
       "run_at": "document_idle"
     },
     {

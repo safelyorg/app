@@ -965,6 +965,10 @@ pub struct CheckRow {
     pub updated_at: DateTime<Utc>,
     /// Hidden from the list (Archived tab); None = in the list.
     pub archived_at: Option<DateTime<Utc>>,
+    /// "form" (the form link) or "chat" (a WhatsApp chat check in the
+    /// extension, chat_checks.rs). A chat check never expires.
+    #[sqlx(default)]
+    pub source: String,
 }
 
 async fn load(pool: &Pool<Postgres>, id: Uuid) -> Result<CheckRow, VendorError> {
@@ -1297,6 +1301,7 @@ pub async fn vendor_list(
                 "invited_on": r.created_at.format("%Y-%m-%d").to_string(),
                 "sent_on": r.submitted_at.map(|d| d.format("%Y-%m-%d").to_string()),
                 "expires_on": r.expires_at.format("%Y-%m-%d").to_string(),
+                "source": r.source,
                 "invited_by": by_email,
                 "invited_by_name": by_name,
                 "invited_by_you": r.invited_by == Some(viewer),
@@ -1389,7 +1394,8 @@ pub async fn delete_check(
 /// even before the background job marks it.
 fn shown_status(r: &CheckRow, now: DateTime<Utc>) -> String {
     let open = matches!(r.status.as_str(), "invited" | "opened" | "more_info");
-    if open && r.expires_at < now {
+    // A chat check never expires: its answers stay for the next visit.
+    if open && r.expires_at < now && r.source != "chat" {
         "expired".to_string()
     } else {
         r.status.clone()
@@ -1488,6 +1494,7 @@ pub async fn vendor_detail(
         "sent_on": r.submitted_at.map(|d| d.format("%Y-%m-%d").to_string()),
         "checked_on": r.checked_at.map(|d| d.format("%Y-%m-%d").to_string()),
         "expires_on": r.expires_at.format("%Y-%m-%d").to_string(),
+        "source": r.source,
         "reminder_sent": r.reminder_sent_at.is_some(),
         "watching": watching,
         "reported_by_you": reported_by_you,
@@ -1862,6 +1869,32 @@ pub async fn report_vendor(
     req: ReportRequest,
 ) -> Result<(), VendorError> {
     let r = load_for_team(pool, viewer, id).await?;
+    report_row(pool, viewer, r, req).await
+}
+
+/// The same report for a check made from a WhatsApp chat in the
+/// extension (chat_checks.rs): any plan, Free too, like reporting a
+/// marketplace seller from the extension.
+pub async fn report_chat_check(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    id: Uuid,
+    req: ReportRequest,
+) -> Result<(), VendorError> {
+    let (owner, _) = plan_of(pool, viewer).await?;
+    let r = load(pool, id).await?;
+    if r.team_owner_id != owner {
+        return Err(VendorError::NotFound);
+    }
+    report_row(pool, viewer, r, req).await
+}
+
+async fn report_row(
+    pool: &Pool<Postgres>,
+    viewer: Uuid,
+    r: CheckRow,
+    req: ReportRequest,
+) -> Result<(), VendorError> {
     if r.submitted_at.is_none() {
         return Err(VendorError::WrongStatus);
     }
@@ -4528,7 +4561,8 @@ pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
         "UPDATE onboarding_checks SET status = CASE WHEN result IS NOT NULL THEN 'ready' ELSE 'expired' END,
                 ask_fields = CASE WHEN result IS NOT NULL THEN '[]'::jsonb ELSE ask_fields END,
                 updated_at = NOW()
-         WHERE status IN ('invited', 'opened', 'more_info') AND expires_at < NOW()",
+         WHERE status IN ('invited', 'opened', 'more_info') AND expires_at < NOW()
+           AND source = 'form'",
     )
     .execute(pool)
     .await;
@@ -4538,7 +4572,7 @@ pub async fn run_vendor_jobs(pool: &Pool<Postgres>) -> usize {
     let _ = query(
         "UPDATE onboarding_checks SET archived_at = NOW()
          WHERE archived_at IS NULL AND status IN ('canceled', 'expired')
-           AND updated_at < NOW() - INTERVAL '30 days'",
+           AND updated_at < NOW() - INTERVAL '30 days' AND source = 'form'",
     )
     .execute(pool)
     .await;

@@ -2,6 +2,7 @@ pub mod analyze;
 pub mod auth;
 pub mod billing;
 pub mod blogs;
+pub mod chat_checks;
 pub mod dashboard;
 pub mod domain_age;
 pub mod fraud_reports;
