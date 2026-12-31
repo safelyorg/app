@@ -1128,7 +1128,8 @@ function vendorCardTitle(c: VendorCardData): string {
 
 // What adds to the score: the same points as the backend
 // (vendors.rs score_for): a warning +25, a "check" +8 (a merchant's
-// from card_info), a sanctions match sets 100.
+// from card_info), a sanctions match (the company, the owner or the
+// bank account name) sets 100.
 const VENDOR_SANCTIONS = "Sanctions lists";
 interface VendorPoint {
   title: string;
@@ -1147,9 +1148,14 @@ function vendorPoints(d: VendorDetail): { list: VendorPoint[]; sanctioned: boole
     else if (kind === "caution") list.push({ title, points: 8, kind });
   };
   // A merchant's card points come from the backend (merchants.json).
-  d.result.cards.forEach((c) => add(c.type, vendorCardTitle(c), d.card_info?.[c.key]?.points));
+  d.result.cards.forEach((c) => {
+    // The owner's or the bank account holder's name on the lists (Dec 30).
+    if ((c.key === "owner_sanctions" || c.key === "holder_sanctions") && c.type === "bad") sanctioned = true;
+    add(c.type, vendorCardTitle(c), d.card_info?.[c.key]?.points);
+  });
   d.result.records.forEach((r) => {
-    if (r.type === "bad" && r.label === VENDOR_SANCTIONS) sanctioned = true;
+    // A match is a "caution" card (sanctions.rs); older results say "bad".
+    if ((r.type === "bad" || r.type === "caution") && r.label === VENDOR_SANCTIONS) sanctioned = true;
     add(r.type, translateSignalLabel(r.label));
   });
   list.sort((a, b) => b.points - a.points);

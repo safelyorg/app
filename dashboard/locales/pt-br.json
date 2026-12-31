@@ -149,6 +149,8 @@
   "dash.value.normal": "Normal",
   "dash.value.original": "Original",
   "dash.value.candidates_found": "Candidatos encontrados",
+  "dash.value.similar_names_found_online": "Nomes parecidos encontrados online",
+  "dash.value.found_online": "Encontrado online",
   "dash.value.scam_mentions_found": "Menções a golpe encontradas",
   "dash.value.no_presence_found": "Nenhuma presença encontrada",
   "dash.value.checked_by_alibaba": "Checado pelo Alibaba",

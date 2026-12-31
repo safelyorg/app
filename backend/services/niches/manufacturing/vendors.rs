@@ -2788,7 +2788,8 @@ pub async fn build_result(
     }
     cards.extend(online_reviews_card(&review_rows, website.as_deref()));
     let web_searched = matches!(web, WebSearch::Done(..));
-    let (online, presence, social_candidates) = web_cards(&mut cards, web, &name, country);
+    let (online, presence, social_candidates) =
+        web_cards(&mut cards, web, &name, country, website.as_deref());
     cards.extend(phone);
     if let Some(p) = answers.get("phone") {
         cards.extend(phone_country_card(p, country));
@@ -3124,6 +3125,30 @@ pub fn fill_missing_cards(
 /// Another vendor gave the same bank account number. In the team: its
 /// name; in other teams: only how many (their vendors stay private).
 /// A different company with the same account is a strong warning.
+/// "your checks of Apple LLC, Test Cafe LLC" and "2 checks of other
+/// Safely customers": each of your names once (any case), and "checks",
+/// since the list can hold both vendors and merchants (Dec 31: "your
+/// vendor(s) Apple LLC, Apple Inc., Apple LLC" for merchant checks).
+fn other_checks_parts(others: &[(bool, String)]) -> Vec<String> {
+    let mut mine: Vec<&str> = Vec::new();
+    for (is_mine, name) in others {
+        if *is_mine && !mine.iter().any(|m| m.eq_ignore_ascii_case(name.trim())) {
+            mine.push(name.trim());
+        }
+    }
+    let elsewhere = others.iter().filter(|(m, _)| !*m).count();
+    let mut parts = Vec::new();
+    if !mine.is_empty() {
+        parts.push(format!("your checks of {}", mine.join(", ")));
+    }
+    match elsewhere {
+        0 => {}
+        1 => parts.push("1 check of another Safely customer".to_string()),
+        n => parts.push(format!("{n} checks of other Safely customers")),
+    }
+    parts
+}
+
 async fn same_account_cards(
     pool: &Pool<Postgres>,
     check_id: Uuid,
@@ -3170,19 +3195,7 @@ async fn same_account_cards(
             "No other vendor on Safely gave this bank account.".to_string(),
         )];
     }
-    let mine: Vec<&str> = others
-        .iter()
-        .filter(|(m, _)| *m)
-        .map(|(_, n)| n.as_str())
-        .collect();
-    let elsewhere = others.len() - mine.len();
-    let mut parts = Vec::new();
-    if !mine.is_empty() {
-        parts.push(format!("your vendor(s) {}", mine.join(", ")));
-    }
-    if elsewhere > 0 {
-        parts.push(format!("{elsewhere} vendor(s) of other Safely customers"));
-    }
+    let parts = other_checks_parts(&others);
     vec![card(
         "same_account",
         "Bank account used by another vendor",
@@ -3237,22 +3250,7 @@ async fn same_email_cards(
             "No other vendor check on Safely used this email for another company name.".to_string(),
         )];
     }
-    let mut mine: Vec<&str> = others
-        .iter()
-        .filter(|(m, _)| *m)
-        .map(|(_, n)| n.as_str())
-        .collect();
-    mine.dedup();
-    let elsewhere = others.iter().filter(|(m, _)| !*m).count();
-    let mut parts = Vec::new();
-    if !mine.is_empty() {
-        parts.push(format!("your vendor(s) {}", mine.join(", ")));
-    }
-    if elsewhere > 0 {
-        parts.push(format!(
-            "{elsewhere} vendor check(s) of other Safely customers"
-        ));
-    }
+    let parts = other_checks_parts(&others);
     vec![card(
         "same_email",
         "Email used for another company",
@@ -3520,11 +3518,14 @@ pub struct OnlineLink {
 /// The "Online presence" and "Scam warnings online" cards, and the
 /// pages found (for the buyer to open). A search that did not run says
 /// "Not checked" with the reason - never "None found".
+pub const SIMILAR_NAMES_ONLINE: &str = "Similar names found online";
+
 fn web_cards(
     cards: &mut Vec<VendorCard>,
     web: WebSearch,
     company: &str,
     country: Option<&str>,
+    website: Option<&str>,
 ) -> (Vec<OnlineLink>, Vec<Presence>, Vec<PlatformCheckResult>) {
     let not_checked = |cards: &mut Vec<VendorCard>, why: &str| {
         for (key, label) in [
@@ -3591,13 +3592,32 @@ fn web_cards(
         }
     }
 
+    // Pages found by name only may be other companies with the same name
+    // ("Test Cafe LLC"): "Found online" (good) only when a page shows the
+    // vendor's own website; otherwise "Similar names found online", a note
+    // (Dec 30).
+    let own_site = website.and_then(normalize_domain);
+    let shows_own_site = own_site.as_deref().is_some_and(|d| {
+        online
+            .iter()
+            .any(|l| l.url.to_lowercase().contains(d) || l.title.to_lowercase().contains(d))
+    });
+    let found_online = || {
+        if shows_own_site {
+            ("Found online".to_string(), "good".to_string())
+        } else {
+            (SIMILAR_NAMES_ONLINE.to_string(), "info".to_string())
+        }
+    };
     // Scam mentions are counted once, on their own card.
     let (value, kind) = if signal.value == SCAM_MENTIONS_FOUND {
         if online.is_empty() {
             ("No presence found".to_string(), "caution".to_string())
         } else {
-            ("Found online".to_string(), "good".to_string())
+            found_online()
         }
+    } else if !online.is_empty() && signal.value != "No presence found" {
+        found_online()
     } else {
         (signal.value.clone(), signal.signal_type.clone())
     };
@@ -3606,7 +3626,14 @@ fn web_cards(
     } else {
         let mut places: Vec<&str> = online.iter().map(|l| l.platform.as_str()).collect();
         places.dedup();
-        format!("Found on {}.", places.join(", "))
+        if shows_own_site {
+            format!("Found on {}.", places.join(", "))
+        } else {
+            format!(
+                "Pages with this name were found on {}. They may belong to another company with the same name: open them and check they show this company's website, phone or address.",
+                places.join(", ")
+            )
+        }
     };
     // Pages found only for a same-name company in another country
     // ("Mirian Solutions, Inc." in the USA for a vendor in Pakistan) do
@@ -4989,7 +5016,7 @@ mod tests {
     fn a_web_search_that_did_not_run_is_not_checked() {
         let mut cards = Vec::new();
         assert!(
-            web_cards(&mut cards, WebSearch::Off, "Acme", None)
+            web_cards(&mut cards, WebSearch::Off, "Acme", None, None)
                 .0
                 .is_empty()
         );
@@ -5043,6 +5070,7 @@ mod tests {
             ),
             "Acme",
             None,
+            None,
         );
         assert_eq!(online.len(), 1);
         assert_eq!(online[0].platform, "LinkedIn");
@@ -5054,10 +5082,80 @@ mod tests {
             }]
         );
         let find = |k: &str| cards.iter().find(|c| c.key == k).unwrap().clone();
-        // Scam mentions count once, on their own card.
-        assert_eq!(find("social_presence").kind, "good");
+        // Scam mentions count once, on their own card. Pages found by
+        // name only: a note, they may be another company (Dec 30).
+        assert_eq!(find("social_presence").value, SIMILAR_NAMES_ONLINE);
+        assert_eq!(find("social_presence").kind, "info");
         assert_eq!(find("web_warnings").kind, "bad");
         assert_eq!(find("web_warnings").value, "2 found");
+    }
+
+    #[test]
+    fn other_checks_name_each_company_once() {
+        let others = vec![
+            (true, "Apple LLC".to_string()),
+            (true, "Apple Inc.".to_string()),
+            (true, "apple llc".to_string()),
+            (true, "Test Cafe LLC".to_string()),
+            (false, "Other Co".to_string()),
+        ];
+        assert_eq!(
+            other_checks_parts(&others),
+            vec![
+                "your checks of Apple LLC, Apple Inc., Test Cafe LLC".to_string(),
+                "1 check of another Safely customer".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn found_online_needs_a_page_with_the_vendors_own_website() {
+        use crate::services::features::osint::SocialCandidateLink;
+        let row = |url: &str, title: &str| PlatformCheckResult {
+            platform: "Facebook".into(),
+            variant_searched: "Acme".into(),
+            found: true,
+            candidates: vec![SocialCandidateLink {
+                platform: "Facebook".into(),
+                title: title.into(),
+                url: url.into(),
+                rating: None,
+                rating_count: None,
+            }],
+            scam_mention: false,
+        };
+        let signal = || Signal {
+            label: "Social presence check".into(),
+            sub: "1 of 1 platform checks found a real, candidate result.".into(),
+            value: "Candidates found".into(),
+            signal_type: "good".into(),
+            category: "external_intelligence".into(),
+            check_type: "existence".into(),
+        };
+        let presence = |website: Option<&str>, title: &str| {
+            let mut cards = Vec::new();
+            web_cards(
+                &mut cards,
+                WebSearch::Done(signal(), vec![row("https://facebook.com/acme", title)]),
+                "Acme",
+                None,
+                website,
+            );
+            cards
+                .into_iter()
+                .find(|c| c.key == "social_presence")
+                .unwrap()
+        };
+        let own = presence(Some("https://www.acme.com/"), "Acme | acme.com");
+        assert_eq!(
+            (own.value.as_str(), own.kind.as_str()),
+            ("Found online", "good")
+        );
+        let other = presence(Some("https://www.acme.com/"), "Acme Cafe Lisbon");
+        assert_eq!(other.value, SIMILAR_NAMES_ONLINE);
+        assert_eq!(other.kind, "info");
+        assert!(other.detail.contains("another company with the same name"));
+        assert_eq!(presence(None, "Acme").value, SIMILAR_NAMES_ONLINE);
     }
 
     fn page(url: &str, title: &str, text: &str) -> WebPage {

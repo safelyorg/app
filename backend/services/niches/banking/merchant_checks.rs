@@ -10,7 +10,7 @@
 
 use crate::models::analysis::Signal;
 use crate::services::data_collection::public_records::sanctions;
-use crate::services::data_collection::public_records::usa::SecEin;
+use crate::services::data_collection::public_records::usa::{SecEin, same_full_name};
 use crate::services::niches::manufacturing::vendors::VendorCard;
 
 /// The first two digits the IRS gives EINs (IRS: "How EINs are assigned
@@ -63,30 +63,6 @@ pub fn ein_problem(text: &str) -> Option<&'static str> {
 /// SEC's EIN" (a red warning: someone may be using a listed company's
 /// name). Otherwise the format only: "Valid format" (a note) or "Not a
 /// real EIN" (a warning).
-/// A company name for comparing whole names, legal form included:
-/// "Apple Inc." and "APPLE, INC" are the same; "Apple LLC" is not.
-fn full_name_key(name: &str) -> String {
-    let mut words: Vec<String> = Vec::new();
-    for word in name
-        .to_lowercase()
-        .replace(['.', ','], "")
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-    {
-        let word = match word {
-            "incorporated" => "inc",
-            "corporation" => "corp",
-            "company" => "co",
-            "limited" => "ltd",
-            "the" => continue,
-            "and" => "&",
-            w => w,
-        };
-        words.push(word.to_string());
-    }
-    words.join(" ")
-}
-
 /// The EIN card. `merchant` is the business name the merchant gave: the
 /// SEC's EIN is compared only when it is the listed company's whole name,
 /// legal form included (Dec 30: a private "Sunrise LLC" was matched with
@@ -123,7 +99,7 @@ pub fn ein_card(
             cik,
             ein: Some(theirs),
         })) => {
-            let same_company = merchant.is_some_and(|m| full_name_key(m) == full_name_key(name));
+            let same_company = merchant.is_some_and(|m| same_full_name(m, name));
             if *theirs != typed && !same_company {
                 return merchant_card(
                     "ein",
@@ -250,6 +226,15 @@ pub fn to_merchant(text: &str) -> String {
         .replace("supplier", "merchant")
         .replace("before you pay", "before you approve")
         .replace("Before you pay", "Before you approve")
+        // The sanctions text is written for a buyer (Dec 30).
+        .replace(
+            "do not pay or ship anything until you have checked it",
+            "do not approve this merchant until you have checked it",
+        )
+        .replace(
+            "Paying a sanctioned company",
+            "Doing business with a sanctioned company",
+        )
 }
 
 /// The outside records' texts (sanctions, GLEIF, SEC...) in a bank's
@@ -371,6 +356,16 @@ mod tests {
             "Not checked"
         );
         assert_eq!(owner_sanctions_card(None, None).value, "Not given");
+    }
+
+    #[test]
+    fn sanctions_text_speaks_of_approving() {
+        let text = to_merchant(
+            "It may be a different company with the same name, but do not pay or ship anything until you have checked it on the official list (x). Paying a sanctioned company can be against the law.",
+        );
+        assert!(text.contains("do not approve this merchant until you have checked it"));
+        assert!(text.contains("Doing business with a sanctioned company can be against the law."));
+        assert!(!text.contains("pay or ship"));
     }
 
     #[test]

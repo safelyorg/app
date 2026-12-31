@@ -42,6 +42,38 @@ use std::{
 pub const LABEL: &str = "US stock market (SEC)";
 pub const LISTED: &str = "Listed company";
 pub const NOT_LISTED: &str = "Not on the stock market";
+/// A listed company has a similar name, but not the same full name
+/// ("Apple LLC" next to "Apple Inc."): most likely another company.
+pub const SIMILAR_LISTED: &str = "Similar name listed";
+
+/// A company name for comparing whole names, legal form included:
+/// "Apple Inc." and "APPLE, INC" are the same; "Apple LLC" is not.
+pub fn full_name_key(name: &str) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for word in name
+        .to_lowercase()
+        .replace(['.', ','], "")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        let word = match word {
+            "incorporated" => "inc",
+            "corporation" => "corp",
+            "company" => "co",
+            "limited" => "ltd",
+            "the" => continue,
+            "and" => "&",
+            w => w,
+        };
+        words.push(word.to_string());
+    }
+    words.join(" ")
+}
+
+/// True when both are the same full company name, legal form included.
+pub fn same_full_name(a: &str, b: &str) -> bool {
+    full_name_key(a) == full_name_key(b)
+}
 
 const TICKERS_URL: &str = "https://www.sec.gov/files/company_tickers.json";
 
@@ -131,6 +163,16 @@ pub fn sec_card(
     found: &[ListedCompany],
 ) -> Option<Signal> {
     let (value, signal_type, sub) = match found.first() {
+        // Only the name without its legal form matches (Dec 30: "Apple
+        // LLC" was shown as the listed "Apple Inc.").
+        Some(c) if !same_full_name(company_name, &c.name) => (
+            SIMILAR_LISTED,
+            "info",
+            format!(
+                "\"{company_name}\" itself is not on the US stock market, but a listed company has a similar name: \"{}\" (SEC number {}). It is most likely a different company. If the seller says it is part of \"{}\", check that its website and email are that company's own.",
+                c.name, c.cik, c.name
+            ),
+        ),
         Some(c) => {
             let codes = if c.tickers.is_empty() {
                 String::new()
@@ -225,6 +267,19 @@ async fn download(email: &str) -> Option<ListedIndex> {
 async fn current_index(email: &str) -> Option<Arc<ListedIndex>> {
     let held = INDEX.read().ok().and_then(|i| i.clone());
     let fresh = held.as_ref().is_some_and(|(t, _)| t.elapsed() < MAX_AGE);
+    // Another check is downloading the list right now and none is held
+    // yet: wait for it (Dec 30: a merchant's EIN check ran next to the
+    // "US stock market" card on a fresh server, found no list and quietly
+    // skipped the EIN comparison).
+    if held.is_none() && DOWNLOADING.load(Ordering::SeqCst) {
+        for _ in 0..120 {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            if !DOWNLOADING.load(Ordering::SeqCst) {
+                break;
+            }
+        }
+        return INDEX.read().ok().and_then(|i| i.clone()).map(|(_, i)| i);
+    }
     if fresh || DOWNLOADING.load(Ordering::SeqCst) || !may_download_now() {
         return held.map(|(_, i)| i);
     }
@@ -285,7 +340,10 @@ pub async fn sec_ein(company_name: Option<&str>) -> Option<Option<SecEin>> {
         return None;
     }
     let email = contact_email()?;
-    let index = current_index(&email).await?;
+    let Some(index) = current_index(&email).await else {
+        eprintln!("Safely: SEC list not ready, EIN not compared");
+        return None;
+    };
     let Some(company) = find(&index, name).first().cloned() else {
         return Some(None);
     };
@@ -298,12 +356,32 @@ pub async fn sec_ein(company_name: Option<&str>) -> Option<Option<SecEin>> {
         "https://data.sec.gov/submissions/CIK{:010}.json",
         company.cik
     );
-    let response = client.get(url).send().await.ok()?;
+    // Every way this can fail is logged (Dec 30: a merchant's EIN was
+    // not compared and the log said nothing).
+    let response = match client.get(&url).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Safely: SEC company details not reached ({url}): {e}");
+            return None;
+        }
+    };
     if !response.status().is_success() {
-        eprintln!("Safely: SEC company details answered {}", response.status());
+        eprintln!(
+            "Safely: SEC company details answered {} ({url})",
+            response.status()
+        );
         return None;
     }
-    let answer: Value = response.json().await.ok()?;
+    let answer: Value = match response.json().await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("Safely: SEC company details could not be read ({url}): {e}");
+            return None;
+        }
+    };
+    if ein_in(&answer).is_none() {
+        eprintln!("Safely: SEC company details have no EIN ({url})");
+    }
     Some(Some(SecEin {
         name: company.name.clone(),
         cik: company.cik,
@@ -355,6 +433,17 @@ mod tests {
         assert!(card.sub.contains("stock code AAPL"));
         assert!(card.sub.contains("CIK=320193"));
         assert!(card.sub.contains("website and email are the company's own"));
+
+        // Same name without the legal form only: a note (Dec 30).
+        let card = sec_card("Apple LLC", Some("Texas, USA"), find(&index, "Apple LLC")).unwrap();
+        assert_eq!(
+            (card.value.as_str(), card.signal_type.as_str()),
+            (SIMILAR_LISTED, "info")
+        );
+        assert!(card.sub.contains("most likely a different company"));
+        assert!(same_full_name("APPLE, INC.", "Apple Inc"));
+        assert!(same_full_name("Acme Incorporated", "Acme Inc."));
+        assert!(!same_full_name("Apple LLC", "Apple Inc."));
 
         let card = sec_card("Acme Tools LLC", Some("Texas, USA"), &[]).unwrap();
         assert_eq!(

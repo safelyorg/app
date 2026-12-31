@@ -632,6 +632,63 @@ fn is_court_record_page(url: &str) -> bool {
 }
 
 /// True for a page of a "scam or legit?" checker site.
+/// Safety advice, not a complaint: "recognize and avoid phishing and
+/// other scams" (Apple's own help page counted as a scam mention for
+/// "Apple Inc.", Dec 30). Only general advice wording: "how to protect
+/// yourself from the Acme scam" is still a warning about Acme.
+const SCAM_ADVICE_PHRASES: &[&str] = &[
+    "recognize and avoid",
+    "avoid scams",
+    "avoid fraud",
+    "avoiding scams",
+    "how to avoid scams",
+    "how to spot a scam",
+    "how to spot scams",
+    "how to recognize scams",
+    "how to identify scams",
+    "tips to avoid",
+    "common scams",
+    "other scams",
+    "scam awareness",
+    "report a scam",
+    "report scams",
+    "como evitar golpes",
+    "dicas para evitar",
+    "golpes comuns",
+];
+
+/// True when the text gives general advice about scams.
+pub fn is_scam_advice(text: &str) -> bool {
+    let text = text.to_lowercase();
+    SCAM_ADVICE_PHRASES.iter().any(|p| text.contains(p))
+}
+
+/// True when the page is on the company's own website: a part of the
+/// address is its name without the legal form ("support.apple.com" for
+/// "Apple Inc.", "goldensteelmills.com" for "Golden Steel Mills"). A
+/// company warning its own customers about scams is not a scam mention
+/// (Dec 30).
+pub fn is_company_own_page(url: &str, company: &str) -> bool {
+    let Some(core) =
+        crate::services::data_collection::public_records::sanctions::compared_name(company)
+    else {
+        return false;
+    };
+    let joined: String = core.chars().filter(|c| c.is_alphanumeric()).collect();
+    let dashed = core.split_whitespace().collect::<Vec<_>>().join("-");
+    let host = url
+        .to_lowercase()
+        .split("://")
+        .last()
+        .unwrap_or("")
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or("")
+        .to_string();
+    host.split('.')
+        .any(|label| label == joined || label == dashed)
+}
+
 fn is_scam_checker_page(url: &str, text: &str) -> bool {
     let url = url.to_lowercase();
     SCAM_CHECKER_SITES.iter().any(|s| url.contains(s))
@@ -1503,6 +1560,15 @@ async fn run_query_batch(
                     // itself talks about a scam or a complaint, close to
                     // the company's name.
                     if scam_mention {
+                        // The company's own page, or general safety
+                        // advice, is not a warning about the company.
+                        if is_company_own_page(&r.link, &variant) || is_scam_advice(&haystack) {
+                            eprintln!(
+                                "Safely: scam mention skipped (company's own page or safety advice): {}",
+                                r.link
+                            );
+                            continue;
+                        }
                         let near = if web_scam_row && is_court_record_page(&r.link) {
                             scam_word_near_name(&haystack, &variant)
                         } else if web_scam_row {
@@ -2051,6 +2117,40 @@ mod web_scam_tests {
             review_page_domain("https://www.trustpilot.com/categories/seo"),
             None
         );
+    }
+
+    #[test]
+    fn the_companys_own_page_and_safety_advice_are_not_scam_mentions() {
+        assert!(is_company_own_page(
+            "https://support.apple.com/en-us/102568",
+            "Apple Inc."
+        ));
+        assert!(is_company_own_page(
+            "https://www.goldensteelmills.com/scam-warning",
+            "Golden Steel Mills"
+        ));
+        assert!(is_company_own_page(
+            "https://golden-steel-mills.com/",
+            "Golden Steel Mills Ltd"
+        ));
+        assert!(!is_company_own_page(
+            "https://www.ripoffreport.com/report/apple-inc/nationwide",
+            "Apple Inc."
+        ));
+        assert!(!is_company_own_page(
+            "https://apple-refund-help.top/",
+            "Apple Inc."
+        ));
+        assert!(is_scam_advice(
+            "Recognize and avoid social engineering schemes ... other scams. copyright 2026 apple inc."
+        ));
+        // A warning about the company itself still counts.
+        assert!(!is_scam_advice(
+            "How to protect yourself from the Acme scam"
+        ));
+        assert!(!is_scam_advice(
+            "Golden Steel Mills scam - they never delivered"
+        ));
     }
 
     #[test]
