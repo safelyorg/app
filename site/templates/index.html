@@ -51,7 +51,7 @@
             </style></noscript
         >
         <link rel="stylesheet" href="css/ui.css?v=20261231a" />
-        <link rel="stylesheet" href="css/home.css?v=20261231b" />
+        <link rel="stylesheet" href="css/home.css?v=20261231d" />
         <link rel="stylesheet" href="css/signin.css?v=20261231a" />
         <style>.modal-ov{position:fixed;inset:0;opacity:0;pointer-events:none}</style>
         <link rel="preload" href="css/modals.css?v=20261006a" as="style" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="css/modals.css?v=20261006a" /></noscript>
@@ -173,66 +173,58 @@
                     <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg><span data-i18n="home.hi3">Websites</span></li>
                     <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg><span data-i18n="home.hi4">Sanctions</span></li>
                     <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5" /></svg><span data-i18n="home.hi5">Scam reports</span></li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg><span data-i18n="home.hi6">WhatsApp chats</span></li>
                 </ul>
             </div>
 
             <!-- the Safely dashboard, as an example (made-up suppliers) -->
             <div class="device" aria-hidden="true">
                 <span class="cpeek cpeek-device" aria-hidden="true"><svg viewBox="0 0 80 80"><defs><radialGradient id="pk-dev" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#c2c7ff"/><stop offset="1" stop-color="#4a55d6"/></radialGradient></defs><circle cx="40" cy="44" r="34" fill="url(#pk-dev)"/><ellipse cx="28" cy="38" rx="10" ry="11" fill="#fff"/><ellipse cx="52" cy="38" rx="10" ry="11" fill="#fff"/><circle cx="25" cy="43" r="5.5" fill="#121316"/><circle cx="49" cy="43" r="5.5" fill="#121316"/><circle cx="27" cy="41" r="1.8" fill="#fff"/><circle cx="51" cy="41" r="1.8" fill="#fff"/></svg></span>
-                <div class="screen">
-                    <div class="side">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12h7M9 16h5" /></svg>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V4h11l-2 4 2 4H5" /></svg>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>
-                    </div>
-                    <div class="screen-main">
-                        <div class="g3">
-                            <div class="ask">
-                                <div class="ask-top"><img src="/images/mascot.svg" alt="" width="48" height="48" /><span class="serif" data-i18n="home.ask">Who are you paying today?</span></div>
-                                <div class="ask-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" /><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" /></svg><span data-i18n="home.d.paste">Paste a supplier link, or open their page</span><b>→</b></div>
-                                <div class="quick"><span><i style="background: #7f88ee"></i><span data-i18n="home.d.check_sup">Check supplier</span></span><span><i style="background: #3ed9a6"></i><span data-i18n="home.d.check_web">Check website</span></span><span><i style="background: #ffb937"></i><span data-i18n="home.d.watch">Watch supplier</span></span><span><i style="background: #ff6656"></i><span data-i18n="home.d.report">Report a scam</span></span></div>
-                            </div>
-                            <div>
-                                <div class="counts">
-                                    <div class="count safe card"><div class="l">✓ <span data-i18n="home.d.safe">Safe</span></div><b>14</b><small data-i18n="home.d.suppliers">suppliers</small></div>
-                                    <div class="count caution card"><div class="l">! <span data-i18n="home.d.caution">Caution</span></div><b>5</b><small data-i18n="home.d.suppliers">suppliers</small></div>
-                                    <div class="count risk card"><div class="l">✕ <span data-i18n="hero.stage.verdict">High risk</span></div><b>3</b><small data-i18n="home.d.suppliers">suppliers</small></div>
-                                </div>
-                                <div class="chart card">
-                                    <div class="chart-top"><b data-i18n="home.d.month">Checks this month</b><span><span style="color: #3ed9a6">●</span> <span data-i18n="home.d.safe">Safe</span> <span style="color: #ff6656; margin-left: 6px">●</span> <span data-i18n="home.d.risky">Risky</span></span></div>
-                                    <svg viewBox="0 0 300 80"><path d="M0 70 C40 70 50 20 90 20 S140 60 170 55 230 15 300 25" fill="none" stroke="#3ED9A6" stroke-width="2.5" /><path d="M0 75 C50 74 80 50 120 58 S200 70 240 48 280 55 300 52" fill="none" stroke="#FF9D8F" stroke-width="2.5" /><path d="M0 79h300" stroke="#EEE" stroke-width="1" /></svg>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="hello dots">
-                                    <div><small data-i18n="home.d.hey">Hey, I'm Safely!</small><b data-i18n="home.d.icheck">I check before you pay.</b></div>
-                                    <svg viewBox="0 0 64 34"><circle cx="16" cy="17" r="14.5" fill="#fff" stroke="#111" stroke-width="2.4" /><circle cx="20" cy="19" r="6.5" fill="#111" /><circle cx="48" cy="17" r="14.5" fill="#fff" stroke="#111" stroke-width="2.4" /><circle cx="52" cy="19" r="6.5" fill="#111" /></svg>
-                                </div>
-                                <div class="where card">
-                                    <b data-i18n="home.d.where">Where Safely checks</b><small data-i18n="home.d.where_d">Open a supplier page, the check starts by itself</small>
-                                    <div class="letters"><i style="background: #fff1e6; color: #ff6a00">A</i><i style="background: #ffe9e6; color: #d7372b">M</i><i style="background: #e9eafd; color: #4a55d6">G</i><i style="background: #e3f6ef; color: #0b7a55">T</i><i style="background: #fff4d6; color: #9a6400">E</i><i style="background: #e4f2ff; color: #1f6fd1">K</i><i style="background: #111; color: #fff; font-size: 11px">+4</i></div>
-                                </div>
-                            </div>
+                <!-- The real dashboard's Home (Dec 2026 look), with made-up suppliers -->
+                <div class="screen dsh">
+                    <div class="dsh-side">
+                        <div class="dsh-brand"><img src="/images/black_logo.png" alt="" width="26" height="26" /><b>Safely</b></div>
+                        <div class="dsh-nav">
+                            <span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="home.d2.nav_home">Home</span></span>
+                            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span data-i18n="home.d2.nav_checks">Checks</span></span>
+                            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c1-4 4-6 7-6s6 2 7 6M17 11l2 2 3-4"/></svg><span data-i18n="home.d2.nav_vendors">Vendors</span><i>1</i></span>
+                            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="home.d2.nav_watching">Watching</span></span>
+                            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg><span data-i18n="home.d2.nav_reports">Scam reports</span></span>
                         </div>
-                        <div class="g3">
-                            <div class="col">
-                                <div class="col-h"><b data-i18n="home.d.review">To review</b><span>2</span></div>
-                                <div class="sup card"><span class="ring r">88</span><div><b>Shenzhen Bright LED Co.</b><div class="pills"><span class="pill bad" data-i18n="hero.stage.verdict">High risk</span><span class="pill grey">Alibaba</span></div></div></div>
-                                <div class="sup card"><span class="ring y">41</span><div><b>Ningbo Home Kitchenware</b><div class="pills"><span class="pill warn" data-i18n="home.d.caution">Caution</span><span class="pill grey">Made-in-China</span></div></div></div>
+                        <div class="dsh-ext">
+                            <img src="/images/mascot.svg" alt="" width="44" height="44" />
+                            <b data-i18n="home.d2.ext_t">Get the extension</b>
+                            <small data-i18n="home.d2.ext_d">Safely checks each seller right on the listing page, in about 10 seconds.</small>
+                            <span class="dsh-ext-btn" data-i18n="home.d2.ext_btn">Add to Chrome — Free</span>
+                        </div>
+                    </div>
+                    <div class="dsh-main">
+                        <div class="dsh-head">
+                            <div>
+                                <small><b data-i18n="home.d2.hello">Good morning, Ana</b> · <span data-i18n="home.d2.day">Thursday</span></small>
+                                <div class="dsh-title"><span data-i18n="home.d2.title_a">Who are you paying</span> <em data-i18n="home.d2.title_b">today?</em></div>
                             </div>
-                            <div class="col">
-                                <div class="col-h"><b data-i18n="home.d.watching">Watching</b><span>2</span></div>
-                                <div class="sup card"><span class="ring g">12</span><div><b>Guangzhou Weave Textiles</b><div class="pills"><span class="pill good" data-i18n="home.d.safe">Safe</span><span class="pill grey" data-i18n="home.d.weekly">Rechecked weekly</span></div></div></div>
-                                <div class="sup card"><span class="ring g">9</span><div><b>Lisbon Tools Lda</b><div class="pills"><span class="pill good" data-i18n="home.d.safe">Safe</span><span class="pill grey" data-i18n="home.d.nochange">No changes</span></div></div></div>
+                            <div class="dsh-btns"><span class="dsh-btn" data-i18n="home.d2.add">Add to Chrome →</span><span class="dsh-btn dark"><i></i><span data-i18n="home.d2.form">Send a vendor form</span></span></div>
+                        </div>
+                        <div class="dsh-sum">
+                            <div>
+                                <small data-i18n="home.d2.last30">Last 30 days</small>
+                                <p><span data-i18n="home.d2.sum_a">22 checks.</span> <em data-i18n="home.d2.sum_b">8 need a look</em> <span data-i18n="home.d2.sum_c">before you pay.</span></p>
+                                <div class="dsh-stk"><span class="g"><i>✓</i><span data-i18n="home.d2.safe">14 safe</span></span><span class="y"><i>!</i><span data-i18n="home.d2.caution">5 caution</span></span><span class="r"><i>!</i><span data-i18n="home.d2.high">3 high risk</span></span></div>
                             </div>
-                            <div class="col">
-                                <div class="col-h"><b data-i18n="home.d.done">Done today</b><span>3</span></div>
-                                <div class="act"><i style="background: #d7f7ec; color: #0b7a55">✓</i><div><b>Lisbon Tools Lda</b> <span data-i18n="home.d.approved">approved</span><small data-i18n="home.d.act1">Decision · 4:32 pm</small></div></div>
-                                <div class="act"><i style="background: #ffe1dc; color: #c12e22">!</i><div><b>unknown_seller_92</b> <span data-i18n="home.d.reported">reported</span><small data-i18n="home.d.act2">Scam report · 1:10 pm</small></div></div>
-                                <div class="act"><i style="background: #e9eafd; color: #4a55d6">↓</i><div><span data-i18n="home.d.pdf">PDF report for</span> <b>Shenzhen Bright LED</b><small data-i18n="home.d.act3">Download · 11:05 am</small></div></div>
+                            <img src="/images/mascot.svg" alt="" width="120" height="120" class="dsh-mascot" />
+                        </div>
+                        <div class="dsh-grid">
+                            <div class="dsh-card dsh-look">
+                                <div class="dsh-look-h"><b data-i18n="home.d2.look">Needs a look</b><small data-i18n="home.d2.look_d">high and caution, newest first</small><span data-i18n="home.d2.all">All checks →</span></div>
+                                <div class="dsh-row"><span class="dsh-sc r">88</span><div><b>Shenzhen Bright LED Co.</b><small>Alibaba · LED strip 5050</small></div><span class="dsh-tag r" data-i18n="home.d2.t_high">High risk</span></div>
+                                <div class="dsh-row"><span class="dsh-sc y">45</span><div><b>Ningbo Home Kitchenware</b><small>Made-in-China · Steel pans</small></div><span class="dsh-tag y" data-i18n="home.d2.t_caution">Caution</span></div>
+                                <div class="dsh-row"><span class="dsh-sc r">71</span><div><b>Yiwu Star Gifts</b><small>TradeWheel · Gift mugs</small></div><span class="dsh-tag r" data-i18n="home.d2.t_high">High risk</span></div>
+                            </div>
+                            <div class="dsh-col">
+                                <div class="dsh-card dsh-mini"><span class="dsh-ico p"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><div><b data-i18n="home.d2.w_t">Watching 2 suppliers</b><small data-i18n="home.d2.w_d">1 changed</small></div><span class="dsh-go">→</span></div>
+                                <div class="dsh-card dsh-mini"><span class="dsh-ico s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5"/></svg></span><div><b data-i18n="home.d2.f_t">Vendor forms</b><small data-i18n="home.d2.f_d">1 ready to review · 1 waiting for answers</small></div><span class="dsh-go">→</span></div>
+                                <div class="dsh-where"><span data-i18n="home.d2.where_a">Open a supplier page on</span> <b>Alibaba, Made-in-China</b> <span data-i18n="home.d2.where_b">and 8 more. The check starts by itself.</span></div>
                             </div>
                         </div>
                     </div>
@@ -419,6 +411,44 @@
                         <li><span class="n">03</span><span><b data-i18n="sites.l3.t">The website itself</b><small data-i18n="sites.l3.d">Domain age, lookalike names, security certificate, history</small></span></li>
                         <li><span class="n">04</span><span><b data-i18n="sites.l4.t">The rest of the web</b><small data-i18n="sites.l4.d">Reviews, scam reports, social pages and copied photos</small></span></li>
                     </ul>
+                </div>
+            </div>
+
+            <!-- chats: WhatsApp now, more chat apps later -->
+            <div class="frow flip" id="chats">
+                <div class="copy reveal">
+                    <span class="eyebrow" data-i18n="chats.badge">Live now · WhatsApp chats</span>
+                    <h3 data-i18n="chats.title">Check a supplier <span class="serif">right in the chat</span></h3>
+                    <p data-i18n="chats.sub">Talking to a supplier on WhatsApp Web? Open the Safely panel in the chat. It lists the questions that matter, you send each one with one tap, and Safely reads the answers and checks them like a vendor form.</p>
+                    <a href="https://chromewebstore.google.com/detail/safely/bmjdfmkocaaeephfpokmpffhlogmjlnf" class="btn btn-sun" target="_blank" rel="noopener"><span data-i18n="chats.btn">Try it on a chat</span> →</a>
+                    <ul class="wlist">
+                        <li><span class="n">01</span><span><b data-i18n="chats.l1.t">The questions that matter</b><small data-i18n="chats.l1.d">Company name, website, company number, bank details</small></span></li>
+                        <li><span class="n">02</span><span><b data-i18n="chats.l2.t">One tap to send</b><small data-i18n="chats.l2.d">Safely sends a message only when you tap send</small></span></li>
+                        <li><span class="n">03</span><span><b data-i18n="chats.l3.t">Answers read for you</b><small data-i18n="chats.l3.d">Picked from the supplier's own replies, not yours</small></span></li>
+                        <li><span class="n">04</span><span><b data-i18n="chats.l4.t">The same full check</b><small data-i18n="chats.l4.d">Registers, sanctions, scam reports and one clear score</small></span></li>
+                    </ul>
+                    <div class="chat-apps">
+                        <span class="chat-app live"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg><span>WhatsApp</span><em data-i18n="chats.live">Live</em></span>
+                        <span class="chat-app soon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="chats.more">More chat apps</span><em data-i18n="chats.soon">Soon</em></span>
+                    </div>
+                </div>
+                <div class="scene peri dots reveal d1" aria-hidden="true">
+                    <div class="wa card">
+                        <div class="wa-top"><span class="wa-av">N</span><div><b>Nova Trading</b><small data-i18n="chats.m.online">online</small></div></div>
+                        <div class="wa-msgs">
+                            <div class="wa-b in" data-i18n="chats.m.in1">Hello! Best price for 2,000 pcs. Pay 100% today and we ship tomorrow.</div>
+                            <div class="wa-b out" data-i18n="chats.m.out1">What is your company's full registered name?</div>
+                            <div class="wa-b in" data-i18n="chats.m.in2">Nova Trading Co., Ltd.</div>
+                        </div>
+                    </div>
+                    <div class="panel card wa-panel">
+                        <div class="wa-ph"><b data-i18n="chats.m.title">Questions</b><span class="wa-count"><span data-i18n="chats.m.count">2/9 answers in</span><i><u style="width: 22%"></u></i></span></div>
+                        <div class="wa-q done"><i>✓</i><span data-i18n="chats.m.q1">Company name</span><em data-i18n="chats.m.answered">Answered</em></div>
+                        <div class="wa-q wait"><i>…</i><span data-i18n="chats.m.q2">Website address</span><em data-i18n="chats.m.waiting">Waiting</em></div>
+                        <div class="wa-q"><i></i><span data-i18n="chats.m.q3">Company number</span><b class="wa-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></b></div>
+                        <div class="wa-q"><i></i><span data-i18n="chats.m.q4">Bank account name</span><b class="wa-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></b></div>
+                    </div>
+                    <div class="tilt t-a dark"><div class="k" data-i18n="chats.m.tag">WARNING SIGN</div><div style="margin-top: 6px; font-size: 14px" data-i18n="chats.m.tag_d">Asks for 100% payment before shipping</div></div>
                 </div>
             </div>
 
@@ -870,7 +900,7 @@
                     </div>
                 </div>
                 <div class="foot-bottom">
-                    <span data-i18n="footer.copyright">© 2027 Safely. All rights reserved.</span>
+                    <span data-i18n="footer.copyright">© 2026 Safely. All rights reserved.</span>
                     <span class="links">
                         <a href="#m-privacy" data-i18n="footer.privacy">Privacy</a>
                         <a href="#m-terms" data-i18n="footer.terms_short">Terms</a>

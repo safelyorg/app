@@ -51,7 +51,10 @@ async fn rows(pool: &Pool<Postgres>, user_id: Uuid, who: Option<String>) -> Stri
     get_history_html(
         State(pool.clone()),
         headers,
-        Query(HistoryHtmlQuery { who }),
+        Query(HistoryHtmlQuery {
+            who,
+            archived: None,
+        }),
     )
     .await
     .expect("expected the history rows")
