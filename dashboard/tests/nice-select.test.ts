@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 import { loadScript } from "./load-script";
 
 // Our own dropdown (ts/nice_select.ts): every <select class="vd-select">
@@ -9,9 +9,27 @@ const SELECT =
   '<select id="sort" class="vd-select"><option value="newest">Newest first</option>' +
   '<option value="risk">Highest risk first</option><option value="name">Name</option></select>';
 
+// The script watches the page for new dropdowns. When the test file ends,
+// the page is closed, and that change would wake the watcher after the
+// page is gone ("document is not defined"). So each watcher is kept here
+// and switched off at the end.
+const watchers: MutationObserver[] = [];
+
 beforeAll(async () => {
+  const Real = window.MutationObserver;
+  (window as any).MutationObserver = class extends Real {
+    constructor(cb: MutationCallback) {
+      super(cb);
+      watchers.push(this);
+    }
+  };
   document.body.innerHTML = '<div id="area">' + SELECT + '</div><select id="plain"><option>Plain</option></select>';
   await loadScript("ts/nice_select.ts");
+  (window as any).MutationObserver = Real;
+});
+
+afterAll(() => {
+  watchers.forEach((w) => w.disconnect());
 });
 
 const box = () => document.querySelector("#area .ns") as HTMLElement;
