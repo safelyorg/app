@@ -3,7 +3,7 @@
     /* Above the round button by default, from its right edge
        (ts/core/fab.ts flips it below, or to the right of a button on the
        left half of the page). */
-    bottom: 48px;
+    bottom: 36px;
     right: 0;
     width: 380px;
     background: var(--bg);

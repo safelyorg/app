@@ -189,3 +189,68 @@
     margin: 0 !important;
     line-height: 1 !important;
 }
+
+/* ── The white sticker, soft (31 Dec, approved on the design canvas):
+   a white round button that hugs the logo (28px, the logo drawn 26px:
+   about 3px from the logo's ring to the edge),
+   a black logo, a soft grey edge and shadow, so it shows on light and
+   dark pages. The panel sits 8px above it (panel_shell.css) and fab.ts
+   SIZE matches. ── */
+#safely-toolbar {
+    min-width: 28px;
+    max-width: 28px;
+    height: 28px;
+    gap: 7px;
+    color: var(--ink);
+    background: #ffffff;
+    box-shadow:
+        0 0 0 1px rgba(18, 19, 22, 0.12),
+        0 10px 24px -6px rgba(0, 0, 0, 0.45);
+}
+#safely-toolbar:hover {
+    box-shadow:
+        0 0 0 1px rgba(18, 19, 22, 0.14),
+        0 16px 30px -8px rgba(0, 0, 0, 0.5);
+}
+#safely-toolbar.safely-toolbar-expanded,
+#safely-panel.safely-visible ~ #safely-toolbar {
+    padding-right: 12px;
+}
+.safely-fab-logo {
+    width: 28px;
+    height: 28px;
+}
+/* The logo fills the whole round end; its own drawing keeps the small
+   margin (fab.ts viewBox), so it sits exactly in the middle even on
+   screens scaled to 125% or 150%, where a 1px gap could round to one
+   side. */
+.safely-fab-logo svg {
+    width: 28px;
+    height: 28px;
+}
+.safely-pill-text {
+    font-weight: 600;
+    color: var(--ink);
+}
+.safely-pill-text small {
+    font-weight: 500;
+    color: var(--mute);
+}
+.safely-pill-text .safely-tb-score {
+    color: var(--ink);
+}
+.safely-fab-dragging #safely-toolbar.safely-toolbar-expanded {
+    max-width: 28px;
+}
+.safely-fab-dragging #safely-toolbar {
+    box-shadow:
+        0 0 0 1px rgba(18, 19, 22, 0.12),
+        0 24px 44px -12px rgba(0, 0, 0, 0.6);
+}
+.safely-status-dot {
+    bottom: 18px;
+    border-color: #ffffff;
+}
+.safely-fab-left .safely-status-dot {
+    left: 17px;
+}

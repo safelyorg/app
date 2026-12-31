@@ -105,6 +105,9 @@ interface ChatCheckState {
   // How long to wait after the last new message before reading the
   // chat (several messages in a row are read together).
   const READ_AFTER_MS = 2500;
+  // The new look (31 Dec): like the website, questions that flow up, the
+  // mascot. False brings back the list and the earlier result screen.
+  const NEW_LOOK = true;
   // Messages already in the chat when the check starts that are read
   // (the answers may be there already).
   const FIRST_READ = 20;
@@ -428,6 +431,8 @@ interface ChatCheckState {
     '<span class="safely-status-dot" id="sfc-dot" aria-hidden="true"></span>';
   document.body.appendChild(root);
   const panel = root.querySelector("#safely-panel") as HTMLElement;
+  // The character peeking over the panel (core/view.ts).
+  if (NEW_LOOK && (window as any).__safelyView && (window as any).__safelyView.attachMascot) (window as any).__safelyView.attachMascot(root, panel);
   const toolbar = root.querySelector("#safely-toolbar") as HTMLElement;
   const area = root.querySelector("#sfc-area") as HTMLElement;
   const body = root.querySelector("#sfc-body") as HTMLElement;
@@ -924,7 +929,9 @@ interface ChatCheckState {
       '<div class="safely-sheet" role="dialog" aria-modal="true">' +
       '<div class="safely-sheet-grab"></div>' +
       '<div id="safely-report-form">' +
-      '<div class="safely-sheet-top"><div class="safely-sheet-title">' +
+      '<div class="safely-sheet-top">' +
+      (NEW_LOOK && V().mascotSvg ? '<span class="safely-sheet-mascot">' + V().mascotSvg("angry") + "</span>" : "") +
+      '<div class="safely-sheet-title">' +
       esc(tr(merchant ? "Report this merchant" : "Report this vendor")) +
       '</div><div class="safely-close-btn" data-sfc-sheet="close" title="' +
       esc(tr("Close")) +
@@ -1359,8 +1366,7 @@ interface ChatCheckState {
   // a small line ("Sent · waiting", then the answer in green); the next
   // one rises from below. Nothing is removed: every line can be asked
   // again, and older lines scroll into view with the mouse wheel. Switch: false brings
-  // back the list and the earlier result screen.
-  const NEW_LOOK = true;
+  // back the list and the earlier result screen (NEW_LOOK, at the top).
   // Sizes in px (css/chat.css .sfc-card heights match).
   const FLOW_ROW = 54; // a small line, with its gap
   const FLOW_CARD = 144; // the question to ask now
@@ -1434,9 +1440,9 @@ interface ChatCheckState {
       V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp") +
       '<div class="sfc-prog"><div class="sfc-big"><span class="sfc-big-n">0</span><small>/' +
       c.questions.length +
-      "</small></div><p>" +
+      '</small></div><p><span class="sfc-prog-k">' +
       esc(tr("answers in.")) +
-      '<br><span class="sfc-prog-sub"></span></p></div><div class="sfc-segs">' +
+      '</span><br><span class="sfc-prog-sub"></span></p></div><div class="sfc-segs">' +
       c.questions.map(() => "<i></i>").join("") +
       '</div><div class="sfc-stage">' +
       c.questions.map((q, i) => flowCard(q, i, c.questions.length)).join("") +

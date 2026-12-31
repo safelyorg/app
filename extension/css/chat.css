@@ -591,3 +591,72 @@
 .safely-tabs-area.sfc-area-flow {
     max-height: min(640px, calc(100vh - 130px));
 }
+
+/* ── Premium with a cartoon touch (31 Dec; result.css has the rest) ── */
+.sfc-prog {
+    align-items: flex-end;
+}
+#safely-root .sfc-big {
+    font-size: 48px;
+    line-height: 0.85;
+}
+#safely-root .sfc-prog-k {
+    font-family: var(--serif) !important;
+    font-style: italic;
+    font-size: 19px;
+    color: var(--peri);
+}
+.sfc-segs i {
+    height: 5px;
+}
+.sfc-segs i.sfc-wt {
+    background: #aeb4fb;
+}
+.sfc-tag {
+    border-radius: 8px;
+    font-weight: 600;
+    box-shadow:
+        0 8px 16px -8px rgba(30, 35, 90, 0.3),
+        0 1px 2px rgba(18, 19, 22, 0.08);
+    transform: rotate(-4deg);
+}
+.sfc-mini.sfc-wt .sfc-tag {
+    transform: rotate(3deg);
+}
+.sfc-mini.sfc-sk .sfc-tag {
+    transform: rotate(-2deg);
+}
+/* Send: a white dot in place of the plane, like the website's button. */
+#safely-root .sfc-send svg {
+    display: none;
+}
+#safely-root .sfc-send::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25);
+}
+#safely-root .sfc-send.sfc-sent-ok::before {
+    background: #0b3b2b;
+    box-shadow: none;
+}
+/* Check this business: black with a yellow dot. */
+#safely-root .sfc-flow .sfc-run {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font-weight: 600 !important;
+}
+#safely-root .sfc-flow .sfc-run::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: #ffb937;
+    box-shadow: 0 0 0 3px rgba(255, 185, 55, 0.28);
+}

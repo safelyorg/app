@@ -181,6 +181,8 @@ interface PendingTabRegistration {
   (window as any).__safelyRoot = root;
   const panel = document.getElementById("safely-panel") as HTMLElement;
   const toolbar = document.getElementById("safely-toolbar") as HTMLElement;
+  // The character peeking over the panel (core/view.ts).
+  if ((window as any).__safelyView && (window as any).__safelyView.attachMascot) (window as any).__safelyView.attachMascot(root, panel);
   const statusDot = document.getElementById("safely-status-dot") as HTMLElement;
 
   // ── Status dot on the floating button ──

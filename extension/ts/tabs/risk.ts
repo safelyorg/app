@@ -435,7 +435,9 @@ interface ReportSubmission {
       '<div class="safely-sheet" role="dialog" aria-modal="true">' +
       '<div class="safely-sheet-grab"></div>' +
       '<div id="safely-report-form">' +
-      '<div class="safely-sheet-top"><div class="safely-sheet-title">' +
+      '<div class="safely-sheet-top">' +
+      (NEW_LOOK && V().mascotSvg ? '<span class="safely-sheet-mascot">' + V().mascotSvg("angry") + "</span>" : "") +
+      '<div class="safely-sheet-title">' +
       escapeHtml(tr("Report this supplier")) +
       '</div><div class="safely-close-btn" data-safely-close title="' +
       escapeHtml(tr("Close")) +

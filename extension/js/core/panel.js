@@ -156,6 +156,9 @@
     window.__safelyRoot = root;
     const panel = document.getElementById("safely-panel");
     const toolbar = document.getElementById("safely-toolbar");
+    // The character peeking over the panel (core/view.ts).
+    if (window.__safelyView && window.__safelyView.attachMascot)
+        window.__safelyView.attachMascot(root, panel);
     const statusDot = document.getElementById("safely-status-dot");
     let dotState = "";
     function setStatusDot(state) {

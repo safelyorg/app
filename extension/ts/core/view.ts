@@ -38,6 +38,8 @@ interface SafelyViewReason {
     '<svg class="safely-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const SHIELD =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9.5C7.5 20.5 4 17 4 12V7z"/></svg>';
+  const CHIP_TICK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const ARROW =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>';
 
@@ -266,7 +268,16 @@ interface SafelyViewReason {
       emph(o.say) +
       '</div></div></div><div class="safely-chips">' +
       o.chips
-        .map((c) => '<span class="safely-chip safely-chip-' + esc(c[0]) + '"><i></i>' + esc(c[1]) + "</span>")
+        .map(
+          (c) =>
+            '<span class="safely-chip safely-chip-' +
+            esc(c[0]) +
+            '"><i>' +
+            (c[0] === "fine" ? CHIP_TICK : "!") +
+            "</i>" +
+            esc(c[1]) +
+            "</span>",
+        )
         .join("") +
       "</div></div>"
     );
@@ -445,7 +456,10 @@ interface SafelyViewReason {
   // server answers once, at the end); the last one waits for the answer.
   function loading(o: { lead: string; name: string; sub: string; steps: string[]; hint: string; of: string }): string {
     return (
-      '<div class="safely-load"><div class="safely-load-top"><div class="safely-orbit"><i class="safely-orbit-r1"></i><i class="safely-orbit-arc"></i><i class="safely-orbit-core"></i></div>' +
+      '<div class="safely-load"><div class="safely-load-top">' +
+      (MASCOT
+        ? '<div class="safely-load-mascot">' + mascotSvg("search") + "</div>"
+        : '<div class="safely-orbit"><i class="safely-orbit-r1"></i><i class="safely-orbit-arc"></i><i class="safely-orbit-core"></i></div>') +
       '<div class="safely-load-head"><div class="safely-load-title">' +
       esc(o.lead) +
       " <em>" +
@@ -491,6 +505,101 @@ interface SafelyViewReason {
         .replace("{a}", String(Math.min(at + 1, steps.length)))
         .replace("{t}", String(steps.length));
     }
+  }
+
+  // ── The mascot (31 Dec): the website's round blue character with big
+  // eyes. It peeks over the top of the panel, its eyes follow the mouse;
+  // it holds a magnifier while a check runs and frowns on the report
+  // sheet. Switch: false brings back the ring on the waiting screen and
+  // no character. ──
+  const MASCOT = true;
+  let mascotId = 0;
+  function mascotSvg(mood: "look" | "search" | "angry"): string {
+    const id = "safely-mg" + ++mascotId;
+    const angry = mood === "angry";
+    const from = angry ? "#ffb3a8" : "#b8beff";
+    const to = angry ? "#e2473a" : "#4a55d6";
+    return (
+      '<svg class="safely-mascot safely-mascot-' +
+      mood +
+      '" viewBox="0 0 80 80" aria-hidden="true"><defs><radialGradient id="' +
+      id +
+      '" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="' +
+      from +
+      '"/><stop offset="1" stop-color="' +
+      to +
+      '"/></radialGradient></defs><circle cx="' +
+      (mood === "search" ? 38 : 40) +
+      '" cy="' +
+      (mood === "search" ? 40 : 44) +
+      '" r="' +
+      (mood === "search" ? 32 : 34) +
+      '" fill="url(#' +
+      id +
+      ')"/>' +
+      (angry ? '<path d="M17 29 L32 33 M63 29 L48 33" stroke="#121316" stroke-width="4" stroke-linecap="round"/>' : "") +
+      '<ellipse cx="28" cy="40" rx="10" ry="11" fill="#fff"/><ellipse cx="52" cy="40" rx="10" ry="11" fill="#fff"/>' +
+      '<g class="safely-mascot-eyes"><circle cx="28" cy="42" r="5.5" fill="#121316"/><circle cx="52" cy="42" r="5.5" fill="#121316"/>' +
+      '<circle cx="30" cy="40" r="1.8" fill="#fff"/><circle cx="54" cy="40" r="1.8" fill="#fff"/></g>' +
+      (mood === "search"
+        ? '<circle cx="62" cy="61" r="9" fill="rgba(255,255,255,.85)" stroke="#121316" stroke-width="3.5"/><path d="M68.5 67.5 L75 74" stroke="#121316" stroke-width="5" stroke-linecap="round"/>'
+        : "") +
+      "</svg>"
+    );
+  }
+
+  // Puts the peeking mascot behind the panel's top edge, and keeps it
+  // there while the panel moves, grows or changes. Hidden while the panel
+  // is closed or opens below its button, during a check (the waiting
+  // screen has its own) and under the report sheet.
+  function attachMascot(root: HTMLElement | null, panel: HTMLElement | null): void {
+    if (!MASCOT || !root || !panel || root.querySelector(".safely-peek")) return;
+    const peek = document.createElement("div");
+    peek.className = "safely-peek";
+    peek.innerHTML = mascotSvg("look");
+    root.insertBefore(peek, panel);
+    const eyes = peek.querySelector<SVGGElement>(".safely-mascot-eyes");
+    let queued = false;
+    const place = () => {
+      queued = false;
+      const busy =
+        !!panel.querySelector(".safely-checking.safely-visible") || !!panel.querySelector(".safely-sheet-wrap.safely-open");
+      const show = panel.classList.contains("safely-visible") && !root.classList.contains("safely-panel-below") && !busy;
+      peek.classList.toggle("safely-peek-on", show);
+      if (!show) return;
+      peek.style.top = panel.offsetTop - 44 + "px";
+      peek.style.left = panel.offsetLeft + panel.offsetWidth - 100 + "px";
+    };
+    const later = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(place);
+    };
+    try {
+      new ResizeObserver(later).observe(panel);
+    } catch (_) {
+      /* old browser: the class changes below still place it */
+    }
+    new MutationObserver(later).observe(panel, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
+    new MutationObserver(later).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+    window.addEventListener("resize", later);
+    // The eyes follow the mouse a little (not with Reduce Motion).
+    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+    let eyeQueued = false;
+    document.addEventListener("mousemove", (e) => {
+      if (!eyes || eyeQueued || (still && still.matches) || !peek.classList.contains("safely-peek-on")) return;
+      eyeQueued = true;
+      requestAnimationFrame(() => {
+        eyeQueued = false;
+        const box = peek.getBoundingClientRect();
+        const dx = e.clientX - (box.left + box.width / 2);
+        const dy = e.clientY - (box.top + box.height / 2);
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const k = Math.min(1, len / 160) * 3;
+        eyes.style.transform = "translate(" + ((dx / len) * k).toFixed(2) + "px," + ((dy / len) * k).toFixed(2) + "px)";
+      });
+    });
+    later();
   }
 
   // The glow at the top of the panel takes the level's colour (or the
@@ -572,5 +681,7 @@ interface SafelyViewReason {
     loading,
     loadingStep,
     glow,
+    mascotSvg,
+    attachMascot,
   };
 })();

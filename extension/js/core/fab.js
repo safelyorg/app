@@ -19,7 +19,7 @@
     if (window.__safelyFab)
         return;
     const STORAGE_KEY = "safely_fab_position";
-    const SIZE = 40;
+    const SIZE = 28; // the round button (css/toolbar.css, 31 Dec: was 40)
     const MARGIN = 8;
     const GAP = 8;
     // Where the button starts: the bottom right.
@@ -193,6 +193,6 @@
     }
     // The Safely logo for the button, drawn in the text colour (white on
     // the ink button).
-    const LOGO = '<span class="safely-fab-logo"><svg viewBox="0 0 100 100" aria-hidden="true"><mask id="safely-fab-mask"><rect width="100" height="100" fill="#fff"/><circle cx="41.5" cy="36" r="10.5" fill="#000"/></mask><circle cx="50" cy="50" r="36.5" fill="none" stroke="currentColor" stroke-width="9"/><circle cx="50" cy="50" r="21.5" fill="currentColor" mask="url(#safely-fab-mask)"/></svg></span>';
+    const LOGO = '<span class="safely-fab-logo"><svg viewBox="-4 -4 108 108" aria-hidden="true"><mask id="safely-fab-mask"><rect width="100" height="100" fill="#fff"/><circle cx="41.5" cy="36" r="10.5" fill="#000"/></mask><circle cx="50" cy="50" r="36.5" fill="none" stroke="currentColor" stroke-width="9"/><circle cx="50" cy="50" r="21.5" fill="currentColor" mask="url(#safely-fab-mask)"/></svg></span>';
     window.__safelyFab = { init, LOGO };
 })();
