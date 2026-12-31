@@ -55,7 +55,22 @@ export function mountFakePanel(tabIds: string[]): void {
 // Runs one of the extension's real scripts ("../ts/tabs/risk"). They
 // are plain browser scripts, not modules, so the path is passed as a
 // plain string - TypeScript can't type an import of a non-module.
-export function runScript(path: string): Promise<unknown> {
+//
+// The panel and the tabs use two shared files that the manifest loads
+// before them: core/view.ts (the result screen, window.__safelyView) and
+// core/fab.ts (the floating button, window.__safelyFab). They are loaded
+// here first, in the same order as in the browser.
+const NEEDS_SHARED_VIEW = /core\/panel|tabs\/(risk|intelligence|protect)/;
+
+// The paths are kept in a list, not written inside import(): the editor
+// would otherwise try to read these plain scripts as modules ("is not a
+// module").
+const SHARED_VIEW_FILES = ["../ts/core/view", "../ts/core/fab"];
+
+export async function runScript(path: string): Promise<unknown> {
+  if (NEEDS_SHARED_VIEW.test(path)) {
+    for (const file of SHARED_VIEW_FILES) await import(/* @vite-ignore */ file);
+  }
   return import(/* @vite-ignore */ path);
 }
 
@@ -111,4 +126,21 @@ export function showResult(data: any): void {
 
 export function signal(label: string, value: string, type: string, sub = ""): any {
   return { label, value, type, sub };
+}
+
+// The details under a result (tabs/intelligence.ts). The panel no longer
+// has a Details tab (the details are on the dashboard), but the code
+// that builds them is kept and shared: window.__safelyDetailsHtml().
+// This draws them into one element, fresh on every call, the way the
+// result screen would.
+export function detailsArea(): HTMLElement {
+  let el = document.getElementById("safely-details-test");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "safely-details-test";
+    (document.getElementById("safely-panel") || document.body).appendChild(el);
+  }
+  const build = (window as any).__safelyDetailsHtml;
+  el.innerHTML = build ? build() : "";
+  return el;
 }

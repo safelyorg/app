@@ -7,6 +7,7 @@ import {
   signal,
   supplierData,
   tab,
+  detailsArea,
 } from "./tab-helpers";
 
 // These tests load the real tabs/intelligence.ts (the "Details" tab)
@@ -19,16 +20,27 @@ beforeAll(async () => {
   await runScript("../ts/tabs/intelligence");
 });
 
-const details = () => tab("intelligence");
+const details = () => detailsArea();
 const text = () => details().textContent || "";
 
+// A section's list: under a heading ("Before you pay"), or inside a
+// group that opens and closes ("Needs a look", "Online presence").
 function section(heading: string): HTMLElement {
   const h = Array.from(details().querySelectorAll(".safely-heading")).find(
     (el) => el.textContent === heading,
   );
-  if (!h) throw new Error("no section " + heading);
-  return h.nextElementSibling as HTMLElement;
+  if (h) return h.nextElementSibling as HTMLElement;
+  const f = group(heading);
+  if (!f) throw new Error("no section " + heading);
+  return f.querySelector(".safely-fold-body > .safely-rows") as HTMLElement;
 }
+
+// The group itself, and the number or words on its closed line.
+function group(title: string): HTMLElement | null {
+  const t = Array.from(details().querySelectorAll(".safely-fold-title")).find((el) => el.textContent === title);
+  return t ? (t.closest(".safely-fold") as HTMLElement) : null;
+}
+const groupValue = (title: string) => group(title)?.querySelector(".safely-fold-value")?.textContent;
 
 // A B2B scan: these labels only come from the supplier checks.
 const B2B = signal("Company profile completeness", "Complete", "good");
@@ -44,10 +56,12 @@ describe("Details tab - counts and lists", () => {
         ],
       }),
     );
-    const counts = details().querySelectorAll(".safely-count");
-    expect(counts[0].textContent).toBe("2need a look");
-    expect(counts[0].classList.contains("safely-count-hot")).toBe(true);
-    expect(counts[1].textContent).toBe("1looks fine");
+    // "All 3 checks", then "Needs a look · 2" (open) and "Looks fine · 1".
+    expect(text()).toContain("All 3 checks");
+    expect(groupValue("Needs a look")).toBe("2");
+    expect(group("Needs a look")?.classList.contains("safely-open")).toBe(true);
+    expect(groupValue("Looks fine")).toBe("1");
+    expect(group("Looks fine")?.classList.contains("safely-open")).toBe(false);
   });
 
   it("puts problems under 'Needs a look' with a ! mark", () => {
@@ -57,7 +71,7 @@ describe("Details tab - counts and lists", () => {
     expect(rows[0].querySelector(".safely-mark-flag")?.textContent).toBe("!");
   });
 
-  it("shows 2 fine checks, hides the rest under 'Show more'", () => {
+  it("keeps the fine checks in their own closed group", () => {
     showResult(
       supplierData({
         signals: ["A", "B", "C", "D", "E"].map((l) => signal(l, "ok", "good")),
@@ -65,18 +79,16 @@ describe("Details tab - counts and lists", () => {
     );
     const list = section("Looks fine");
     expect(list.querySelectorAll(".safely-row")).toHaveLength(5);
-    expect(list.querySelectorAll(".safely-row.safely-extra")).toHaveLength(3);
-    expect(list.querySelector("[data-safely-more]")?.textContent).toBe("Show 3 more");
+    expect(groupValue("Looks fine")).toBe("5");
+    // The whole group opens at once: no "Show more" inside it.
+    expect(list.querySelector("[data-safely-more]")).toBeNull();
+    expect(group("Looks fine")?.classList.contains("safely-open")).toBe(false);
   });
 
-  it("has no 'Show more' with 2 or fewer fine checks", () => {
-    showResult(supplierData({ signals: [signal("A", "ok", "good"), signal("B", "ok", "good")] }));
-    expect(section("Looks fine").querySelector("[data-safely-more]")).toBeNull();
-  });
-
-  it("shows info checks as fine, with an 'i' mark", () => {
+  it("puts notes in their own group, with an 'i' mark, not under 'Looks fine'", () => {
     showResult(supplierData({ signals: [signal("Founded", "Not provided", "info")] }));
-    const row = section("Looks fine").querySelector(".safely-row") as HTMLElement;
+    expect(group("Looks fine")).toBeNull();
+    const row = section("Notes").querySelector(".safely-row") as HTMLElement;
     expect(row.querySelector(".safely-mark-ok")?.textContent).toBe("i");
   });
 
@@ -119,6 +131,7 @@ describe("Details tab - online presence", () => {
     candidates: urls.map((url) => ({ platform, title: url, url })),
   });
 
+  // The details are drawn when the scan has checks (a B2B check here).
   it("is hidden when nothing was searched", () => {
     showResult(supplierData());
     expect(text()).not.toContain("Online presence");
@@ -127,6 +140,7 @@ describe("Details tab - online presence", () => {
   it("shows one row per platform with its link count, in a fixed order", () => {
     showResult(
       supplierData({
+        signals: [B2B],
         socialCandidates: [
           found("LinkedIn", ["https://linkedin.com/a"]),
           found("Facebook", ["https://facebook.com/a", "https://facebook.com/b"]),
@@ -143,6 +157,7 @@ describe("Details tab - online presence", () => {
   it("counts the same link found under two names only once", () => {
     showResult(
       supplierData({
+        signals: [B2B],
         socialCandidates: [
           found("Facebook", ["https://facebook.com/a"]),
           found("Facebook", ["https://facebook.com/a"]),
@@ -154,7 +169,7 @@ describe("Details tab - online presence", () => {
   });
 
   it("opens links in a new tab", () => {
-    showResult(supplierData({ socialCandidates: [found("Facebook", ["https://facebook.com/a"])] }));
+    showResult(supplierData({ signals: [B2B], socialCandidates: [found("Facebook", ["https://facebook.com/a"])] }));
     const link = details().querySelector("a.safely-link-out") as HTMLAnchorElement;
     expect(link.target).toBe("_blank");
     expect(link.rel).toContain("noopener");
@@ -163,6 +178,7 @@ describe("Details tab - online presence", () => {
   it("shows 3 platforms and hides the rest under 'Show more'", () => {
     showResult(
       supplierData({
+        signals: [B2B],
         socialCandidates: ["Facebook", "LinkedIn", "TikTok", "Instagram"].map((p) =>
           found(p, ["https://" + p.toLowerCase() + ".com/a"]),
         ),
@@ -176,6 +192,7 @@ describe("Details tab - online presence", () => {
   it("lists every platform with nothing found on one line, always shown", () => {
     showResult(
       supplierData({
+        signals: [B2B],
         socialCandidates: [
           found("Facebook", ["https://facebook.com/a"]),
           found("Reddit", []),
@@ -250,14 +267,18 @@ describe("Details tab - Before you pay", () => {
     showResult(supplierData({ signals: [B2B] }));
     const first = () => section("Before you pay").querySelector(".safely-row") as HTMLElement;
 
-    // panel.ts flips the row first; the tab only remembers it.
-    first().classList.add("safely-ticked");
-    (first().querySelector("[data-safely-tick]") as HTMLElement).click();
+    // panel.ts flips the row first; the details only remember it.
+    const row = first();
+    row.classList.add("safely-ticked");
+    (row.querySelector("[data-safely-tick]") as HTMLElement).click();
 
+    // first() draws the details again, as a redraw does.
     window.dispatchEvent(new CustomEvent("safely-lang-changed"));
     expect(first().classList.contains("safely-ticked")).toBe(true);
     expect(first().querySelector("[data-safely-tick]")?.getAttribute("aria-checked")).toBe("true");
 
+    // A new scan: tabs/risk.ts clears the ticks (__safelyClearTicks).
+    (window as any).__safelyClearTicks();
     showResult(supplierData({ analysisId: "analysis-2", signals: [B2B] }));
     expect(first().classList.contains("safely-ticked")).toBe(false);
   });

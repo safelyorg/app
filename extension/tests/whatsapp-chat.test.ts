@@ -559,6 +559,34 @@ describe("the flow", () => {
     expect((document.getElementById("sfc-score") as HTMLElement).style.display).toBe("none");
   });
 
+  it("a new message the server did not save is sent again a little later", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // The server fails once (a slow read, a dropped connection).
+      replies["POST /chat-checks/c2/messages"] = { status: 500, text: "{}" };
+      const list = document.querySelector("#main .list") as HTMLElement;
+      list.insertAdjacentHTML(
+        "beforeend",
+        '<div data-id="false_111@c.us_D4" class="message-in"><div class="copyable-text" data-pre-plain-text="[10:40, 12/17/2026] Sunrise: ">' +
+          '<span class="selectable-text">Our site is sunrise.example</span></div></div>',
+      );
+      const posts = () =>
+        sent.filter((m) => m.url.endsWith("/chat-checks/c2/messages") && JSON.parse(m.body).messages.some((x: any) => x.id.endsWith("_D4")));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(posts()).toHaveLength(1);
+      // Then it works: the same message goes again, on its own, after 4 s.
+      replies["POST /chat-checks/c2/messages"] = { status: 200, text: JSON.stringify({ ...state(), id: "c2" }) };
+      await vi.advanceTimersByTimeAsync(4100);
+      expect(posts()).toHaveLength(2);
+      // Saved now: not sent a third time.
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(posts()).toHaveLength(2);
+    } finally {
+      document.querySelector('[data-id="false_111@c.us_D4"]')?.remove();
+      vi.useRealTimers();
+    }
+  });
+
   it("asks to choose a setup when none is chosen", async () => {
     // Signing in again forgets the setup that was read (storage change).
     replies["GET /me"] = { status: 200, text: JSON.stringify({ checks_for: null, sees_both: false }) };

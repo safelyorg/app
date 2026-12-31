@@ -168,12 +168,19 @@
         const where = isWebsite(pageData) ? tr("Website") : platform;
         return V().who(sellerName(pageData), [kind, where].filter(Boolean).join(" \u00b7 "));
     }
-    function buildActions() {
+    // On a high-risk supplier "I'll walk away" is the strong (dark)
+    // button; otherwise "I'll go ahead" is.
+    function buildActions(pageData) {
+        const high = !hasTooLittleInformation(pageData) && wasm.risk_level(pageData.riskScore || 0) === "high";
         return ('<div class="safely-outcome" id="safely-outcome-buttons">' +
-            '<button type="button" class="safely-btn safely-btn-go" id="safely-outcome-proceed">' +
+            '<button type="button" class="safely-btn ' +
+            (high ? "safely-btn-line" : "safely-btn-go") +
+            '" id="safely-outcome-proceed">' +
             escapeHtml(tr("I'll go ahead")) +
             "</button>" +
-            '<button type="button" class="safely-btn safely-btn-line" id="safely-outcome-abort">' +
+            '<button type="button" class="safely-btn ' +
+            (high ? "safely-btn-go" : "safely-btn-line") +
+            '" id="safely-outcome-abort">' +
             escapeHtml(tr("I'll walk away")) +
             "</button></div>" +
             '<div class="safely-outcome-done" id="safely-outcome-confirmed">' +
@@ -280,7 +287,7 @@
             serious: tr("Serious"),
             more: (n) => (n === 1 ? tr("plus 1 more looks fine") : tr("plus {n} more look fine", { n })),
         });
-        const end = buildActions() + buildEnd(pageData);
+        const end = buildActions(pageData) + buildEnd(pageData);
         if (isFreeResult(pageData))
             return V().sheet([{ id: "why", label: tr("Why"), html: whyHtml + buildLock() }], end);
         const steps = window.__safelyPaySteps ? window.__safelyPaySteps() : [];
@@ -318,7 +325,7 @@
             buildScoreCard(pageData) +
             buildWhy(pageData) +
             buildStep(pageData) +
-            buildActions() +
+            buildActions(pageData) +
             (isFreeResult(pageData) ? buildLock() : "") +
             details +
             buildEnd(pageData));

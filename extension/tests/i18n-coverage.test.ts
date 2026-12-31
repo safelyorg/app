@@ -5,7 +5,8 @@ import { readText, runScript } from "./tab-helpers";
 // Every text the panel shows must have a Portuguese version, so a PT
 // buyer never sees a stray English line. Loads the real core/i18n.ts.
 
-const SAME_IN_PORTUGUESE = ["Status", "1 link", "{n} links"];
+// Words that are the same in Portuguese ("site" and "online" are used as is).
+const SAME_IN_PORTUGUESE = ["Status", "1 link", "{n} links", "1 site", "{n} sites", "Online"];
 
 let i18n: any;
 

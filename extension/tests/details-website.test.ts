@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { installSharedGlobals, mountFakePanel, runScript, showResult, signal, supplierData, tab } from "./tab-helpers";
+import { detailsArea, installSharedGlobals, mountFakePanel, runScript, showResult, signal, supplierData, tab } from "./tab-helpers";
 
 // The Details tab's "Scam warnings online" section (the whole-web
 // Google search and complaint sites), and the "Before you pay" steps of
@@ -13,12 +13,19 @@ beforeAll(async () => {
   await runScript("../ts/tabs/intelligence");
 });
 
-const details = () => tab("intelligence");
+const details = () => detailsArea();
 
+// A section's list: under a heading ("Before you pay"), or inside a
+// group that opens and closes ("Scam warnings online").
 function section(heading: string): HTMLElement | null {
   const h = Array.from(details().querySelectorAll(".safely-heading")).find((el) => el.textContent === heading);
-  return h ? (h.nextElementSibling as HTMLElement) : null;
+  if (h) return h.nextElementSibling as HTMLElement;
+  const t = Array.from(details().querySelectorAll(".safely-fold-title")).find((el) => el.textContent === heading);
+  return t ? (t.closest(".safely-fold")!.querySelector(".safely-fold-body > .safely-rows") as HTMLElement) : null;
 }
+
+// The details are drawn when the scan has checks.
+const ANY_CHECK = signal("Company profile completeness", "Complete", "good");
 
 function rowTitles(list: HTMLElement | null): string[] {
   return Array.from(list ? list.querySelectorAll(".safely-row-title") : []).map(
@@ -40,6 +47,7 @@ describe("Scam warnings online", () => {
   it("lists the Google and complaint-site links in their own section, not under Online presence", () => {
     showResult(
       supplierData({
+        signals: [ANY_CHECK],
         socialCandidates: [
           search("LinkedIn", [["Acme | LinkedIn", "https://linkedin.com/company/acme"]]),
           search("Google search", [
@@ -59,12 +67,14 @@ describe("Scam warnings online", () => {
   });
 
   it("says so when the searches ran and found nothing", () => {
-    showResult(supplierData({ socialCandidates: [search("Google search", []), search("Complaint sites", [])] }));
+    showResult(
+      supplierData({ signals: [ANY_CHECK], socialCandidates: [search("Google search", []), search("Complaint sites", [])] }),
+    );
     expect(section("Scam warnings online")!.textContent).toBe("No scam warnings found for this name");
   });
 
   it("is not shown when the searches did not run", () => {
-    showResult(supplierData({ socialCandidates: [search("Facebook", [])] }));
+    showResult(supplierData({ signals: [ANY_CHECK], socialCandidates: [search("Facebook", [])] }));
     expect(section("Scam warnings online")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { installSharedGlobals, mountFakePanel, runScript, showResult, signal, supplierData, tab } from "./tab-helpers";
+import { detailsArea, installSharedGlobals, mountFakePanel, runScript, showResult, signal, supplierData, tab } from "./tab-helpers";
 
 // The "Outside records" section of the Details tab (tabs/intelligence.ts).
 
@@ -10,8 +10,21 @@ beforeAll(async () => {
   await runScript("../ts/tabs/intelligence");
 });
 
-const details = () => tab("intelligence");
-const outside = () => details().querySelector(".safely-outside") as HTMLElement | null;
+const details = () => detailsArea();
+// The "Outside records" heading and the groups that follow it, each one
+// opening and closing ("Official lists · 1 needs a look").
+function outsideGroups(): HTMLElement[] {
+  const h = Array.from(details().querySelectorAll(".safely-heading")).find((el) => el.textContent === "Outside records");
+  const groups: HTMLElement[] = [];
+  let el = h ? h.nextElementSibling : null;
+  while (el && el.classList.contains("safely-fold")) {
+    groups.push(el as HTMLElement);
+    el = el.nextElementSibling;
+  }
+  return groups;
+}
+const outsideText = () => outsideGroups().map((g) => g.textContent).join(" ");
+const groupTitle = (g: Element) => g.querySelector(".safely-fold-title")?.textContent;
 
 function withSub(label: string, value: string, type: string, sub: string) {
   return { ...signal(label, value, type), sub };
@@ -20,7 +33,8 @@ function withSub(label: string, value: string, type: string, sub: string) {
 describe("Details tab - outside records", () => {
   it("is left out when there are no outside records", () => {
     showResult(supplierData({ signals: [signal("Phone", "Missing", "caution")] }));
-    expect(outside()).toBeNull();
+    expect(outsideGroups()).toHaveLength(0);
+    expect(details().textContent).not.toContain("Outside records");
   });
 
   it("keeps outside records out of the main lists and counts", () => {
@@ -33,14 +47,13 @@ describe("Details tab - outside records", () => {
         ],
       }),
     );
-    const counts = details().querySelectorAll(".safely-count");
-    expect(counts[0].textContent).toBe("1needs a look");
-    const main = Array.from(details().querySelectorAll(":scope > .safely-rows, .safely-rows"))
-      .filter((el) => !el.closest(".safely-outside"))
-      .map((el) => el.textContent)
-      .join(" ");
-    expect(main).not.toContain("BBB rating");
-    expect(outside()?.textContent).toContain("BBB rating");
+    // "All 1 checks": only the listing's own check; the records have their own groups.
+    const area = details();
+    expect(area.textContent).toContain("All 1 checks");
+    const needs = Array.from(area.querySelectorAll(".safely-fold")).find((g) => groupTitle(g) === "Needs a look")!;
+    expect(needs.querySelector(".safely-fold-value")?.textContent).toBe("1");
+    expect(needs.textContent).not.toContain("BBB rating");
+    expect(outsideText()).toContain("BBB rating");
   });
 
   it("puts records in groups, warnings first, notes last", () => {
@@ -54,16 +67,17 @@ describe("Details tab - outside records", () => {
         ],
       }),
     );
-    const subs = Array.from(outside()!.querySelectorAll(".safely-subheading")).map((el) => el.textContent);
-    expect(subs).toEqual(["Official lists", "Trade shows and chambers"]);
-    const firstGroup = outside()!.querySelector(".safely-subheading + .safely-rows")!;
+    const groups = outsideGroups();
+    expect(groups.map(groupTitle)).toEqual(["Official lists", "Trade shows and chambers"]);
+    // The closed line says how the group went.
+    expect(groups[0].querySelector(".safely-fold-value")?.textContent).toBe("1 needs a look");
+    expect(groups[1].querySelector(".safely-fold-value")?.textContent).toBe("Clear");
+    const firstGroup = groups[0].querySelector(".safely-fold-body > .safely-rows")!;
     const titles = Array.from(firstGroup.querySelectorAll(".safely-row-title")).map(
       (el) => el.firstChild?.textContent,
     );
     expect(titles[0]).toBe("EU VAT number");
     expect(titles[titles.length - 1]).toBe("Company number");
-    // No count line: each row speaks for itself.
-    expect(outside()!.querySelector(".safely-section-summary")).toBeNull();
     // A check that found nothing still shows, as a note at the end.
     const notFound = Array.from(firstGroup.querySelectorAll(".safely-row")).pop()!;
     expect(notFound.querySelector(".safely-mark-ok")?.textContent).toBe("i");
@@ -82,10 +96,11 @@ describe("Details tab - outside records", () => {
         ],
       }),
     );
-    const btn = outside()!.querySelector("a.safely-source-btn") as HTMLAnchorElement;
+    const group = outsideGroups()[0];
+    const btn = group.querySelector("a.safely-source-btn") as HTMLAnchorElement;
     expect(btn.href).toBe("https://www.bbb.org/us/ny/acme-123");
     expect(btn.textContent).toBe("Open on bbb.org");
-    expect(outside()!.textContent).not.toContain("https://");
-    expect(outside()!.textContent).not.toContain("Profile");
+    expect(group.textContent).not.toContain("https://");
+    expect(group.textContent).not.toContain("Profile");
   });
 });

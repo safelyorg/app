@@ -37,7 +37,19 @@ afterEach(() => {
 
 const risk = () => tab("risk");
 const text = () => risk().textContent || "";
-const ringNumber = () => risk().querySelector(".safely-ring-number")?.textContent;
+// The result screen (core/view.ts stage): the score in the dial, the
+// level next to it, the sentence, and chips "1 fine · 1 warning".
+const ringNumber = () => risk().querySelector(".safely-dial-num b")?.textContent;
+const level = () => risk().querySelector(".safely-vd-level")?.textContent;
+// The chip's words, without its small icon ("!").
+const chips = () =>
+  Array.from(risk().querySelectorAll(".safely-chip")).map((el) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelector("i")?.remove();
+    return copy.textContent;
+  });
+// The reason cards under "Why" (at most 3, problems first).
+const cards = () => Array.from(risk().querySelectorAll(".safely-cards .safely-card")) as HTMLElement[];
 
 describe("Risk tab - score card", () => {
   it("shows the score and Low risk with no warning signs", () => {
@@ -45,9 +57,9 @@ describe("Risk tab - score card", () => {
       supplierData({ riskScore: 12, signals: [signal("Account age", "About 11 years", "good")] }),
     );
     expect(ringNumber()).toBe("12");
-    expect(risk().querySelector(".safely-level")?.textContent).toBe("Low risk");
+    expect(level()).toBe("Low risk");
     expect(text()).toContain("No warning signs found.");
-    expect(text()).toContain("All 1 checks look fine.");
+    expect(chips()).toEqual(["1 fine", "0 warnings", "0 serious"]);
   });
 
   it("never says 'no warning signs' while a check needs a look", () => {
@@ -59,12 +71,12 @@ describe("Risk tab - score card", () => {
     );
     expect(text()).not.toContain("No warning signs found.");
     expect(text()).toContain("No serious warning signs.");
-    expect(text()).toContain("1 of 2 checks needs a look.");
+    expect(chips()).toEqual(["1 fine", "1 warning", "0 serious"]);
   });
 
   it("shows High risk and tells the buyer not to pay yet", () => {
     showResult(supplierData({ riskScore: 80 }));
-    expect(risk().querySelector(".safely-level")?.textContent).toBe("High risk");
+    expect(level()).toBe("High risk");
     expect(text()).toContain("Don't pay this supplier yet.");
   });
 
@@ -75,13 +87,13 @@ describe("Risk tab - score card", () => {
         riskFactors: [{ name: "not_enough_information", severity: "soft", description: "x" }],
       }),
     );
-    expect(risk().querySelector(".safely-level")?.textContent).toBe("Not enough information");
+    expect(level()).toBe("Not enough information");
     expect(text()).toContain("Check this supplier carefully yourself");
   });
 });
 
 describe("Risk tab - What we found", () => {
-  it("shows at most 3 rows, the most serious problem first and open", () => {
+  it("shows at most 3 reasons, the most serious problem first", () => {
     showResult(
       supplierData({
         riskScore: 70,
@@ -100,14 +112,15 @@ describe("Risk tab - What we found", () => {
         ],
       }),
     );
-    const rows = risk().querySelectorAll(".safely-rows .safely-row");
-    expect(rows).toHaveLength(3);
-    expect(rows[0].textContent).toContain("Advance payment request");
-    expect(rows[0].textContent).toContain("Serious");
-    expect(rows[0].classList.contains("safely-open")).toBe(true);
-    expect(rows[1].textContent).toContain("Worth noting");
-    expect(rows[2].textContent).toContain("Account age");
-    expect(rows[2].classList.contains("safely-open")).toBe(false);
+    // 2 problems, then the first fine check with "plus 1 more looks fine".
+    const list = cards();
+    expect(list).toHaveLength(3);
+    expect(list[0].textContent).toContain("Advance payment request");
+    expect(list[0].textContent).toContain("Serious");
+    expect(list[1].textContent).toContain("Worth noting");
+    expect(list[2].classList.contains("safely-card-ok")).toBe(true);
+    expect(list[2].textContent).toContain("Account age");
+    expect(list[2].textContent).toContain("plus 1 more looks fine");
   });
 
   it("uses the flagged checks when there are no risk factors", () => {
@@ -119,10 +132,10 @@ describe("Risk tab - What we found", () => {
         ],
       }),
     );
-    const rows = risk().querySelectorAll(".safely-rows .safely-row");
-    expect(rows[0].textContent).toContain("Phone");
-    expect(rows[0].querySelector(".safely-mark-flag")).not.toBeNull();
-    expect(rows[1].querySelector(".safely-mark-ok svg")).not.toBeNull();
+    const list = cards();
+    expect(list[0].textContent).toContain("Phone");
+    expect(list[0].querySelector(".safely-tag-flag")).not.toBeNull();
+    expect(list[1].classList.contains("safely-card-ok")).toBe(true);
   });
 
   it("does not list 'not enough information' as a finding", () => {
@@ -140,24 +153,14 @@ describe("Risk tab - What we found", () => {
   });
 });
 
-describe("Risk tab - supplier card", () => {
-  it("shows the company's age and the report count", () => {
-    showResult(supplierData({ fraudReportCount: 2 }));
-    // "About 11 years" comes from the founding year: the company's age,
-    // not how long it has been on ThomasNet.
-    expect(text()).toContain("Company age");
-    expect(text()).not.toContain("On ThomasNet for");
-    expect(text()).toContain("About 11 years");
-    expect(text()).toContain("Reports on Safely");
-    expect(risk().querySelector(".safely-facts")?.textContent).toContain("2");
-  });
-
-  it("shows years on the platform when no founding year is known", () => {
-    showResult(supplierData({ seller: { accountAge: "2 years" } }));
-    expect(text()).toContain("On ThomasNet for");
-    expect(text()).not.toContain("Company age");
-    showResult(supplierData({ seller: { accountAge: "Founded this year" } }));
-    expect(text()).toContain("Company age");
+// The supplier card (company age, reports, visits chart) left the panel
+// in the new design (30 Dec): it is on the dashboard's result page now.
+describe("Risk tab - only what is needed to decide", () => {
+  it("leaves the supplier facts and the visits chart to the dashboard", () => {
+    showResult(supplierData({ fraudReportCount: 2, seller: { monthlyActivity: [1, 0, 3] } }));
+    expect(risk().querySelector(".safely-facts")).toBeNull();
+    expect(risk().querySelector(".safely-bars")).toBeNull();
+    expect(risk().querySelector("[data-safely-url]")).not.toBeNull();
   });
 
   it("hides rows Safely doesn't know", () => {
@@ -165,13 +168,6 @@ describe("Risk tab - supplier card", () => {
     expect(text()).not.toContain("Phone");
     expect(text()).not.toContain("Last active");
     expect(text()).not.toContain("Status");
-  });
-
-  it("hides the visits chart when there were no visits", () => {
-    showResult(supplierData({ seller: { monthlyActivity: [0, 0, 0] } }));
-    expect(risk().querySelector(".safely-bars")).toBeNull();
-    showResult(supplierData({ seller: { monthlyActivity: [1, 0, 3] } }));
-    expect(risk().querySelector(".safely-bars")).not.toBeNull();
   });
 });
 
@@ -326,12 +322,11 @@ describe("Risk tab - go ahead / walk away", () => {
 
   it("makes 'I'll walk away' the strong button on a high-risk supplier", () => {
     showResult(supplierData({ riskScore: 90 }));
-    expect(
-      risk().querySelector("#safely-outcome-abort")?.classList.contains("safely-btn-dark"),
-    ).toBe(true);
+    const strong = (id: string) => risk().querySelector(id)?.classList.contains("safely-btn-go");
+    expect(strong("#safely-outcome-abort")).toBe(true);
+    expect(strong("#safely-outcome-proceed")).toBe(false);
     showResult(supplierData({ riskScore: 10 }));
-    expect(
-      risk().querySelector("#safely-outcome-abort")?.classList.contains("safely-btn-dark"),
-    ).toBe(false);
+    expect(strong("#safely-outcome-abort")).toBe(false);
+    expect(strong("#safely-outcome-proceed")).toBe(true);
   });
 });

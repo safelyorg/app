@@ -48,6 +48,9 @@ async function loadPanel(): Promise<void> {
 
 const dot = () => document.getElementById("safely-status-dot") as HTMLElement;
 const toolbar = () => document.getElementById("safely-toolbar") as HTMLElement;
+// The panel opens after the floating button has found its place
+// (core/fab.ts: at once, or after a short glide home).
+const settle = () => vi.advanceTimersByTimeAsync(400);
 const finish = (detail: any = {}) =>
   window.dispatchEvent(new CustomEvent("safely-analysis-finished", { detail }));
 
@@ -82,6 +85,7 @@ describe("panel - status dot", () => {
     await loadPanel();
     finish();
     (document.querySelector('[data-open="risk"]') as HTMLElement).click();
+    await settle();
     expect(dot().className).toBe("safely-status-dot");
     expect(toolbar().title).toBe("");
   });
@@ -89,6 +93,7 @@ describe("panel - status dot", () => {
   it("stays clear when the result arrives while the panel is open", async () => {
     await loadPanel();
     (document.querySelector('[data-open="risk"]') as HTMLElement).click();
+    await settle();
     finish();
     expect(dot().className).toBe("safely-status-dot");
   });
@@ -111,24 +116,48 @@ describe("panel - status dot", () => {
   });
 });
 
+describe("panel - the pill on the button", () => {
+  const pill = () => document.getElementById("safely-pill-text") as HTMLElement;
+
+  it("says Checking… while a check runs", async () => {
+    await loadPanel();
+    toolbar().dispatchEvent(new MouseEvent("mouseenter"));
+    expect(pill().textContent).toBe("Checking…");
+  });
+
+  it("shows the score and the level once the result is in", async () => {
+    await loadPanel();
+    finish();
+    (window as any).__safelyData = { riskScore: 72, signals: [] };
+    window.dispatchEvent(new CustomEvent("safely-data-ready"));
+    toolbar().dispatchEvent(new MouseEvent("mouseenter"));
+    expect(pill().querySelector(".safely-tb-score")?.textContent).toBe("72");
+    expect(pill().querySelector("small")?.textContent).toBe("High risk");
+  });
+});
+
 describe("panel - waiting screen", () => {
   it("lists the steps and moves to the next one over time", async () => {
     await loadPanel();
-    const steps = () => document.querySelectorAll("#safely-checking .safely-step");
+    // The new waiting screen (core/view.ts loading): one part of the bar
+    // per step, and the step now running written above it.
+    const steps = () => document.querySelectorAll("#safely-checking [data-safely-load-step]");
+    const now = () => document.querySelector("#safely-checking .safely-load-now-text")?.textContent;
     expect(steps()).toHaveLength(7);
     expect(steps()[0].classList.contains("safely-now")).toBe(true);
-    expect(document.getElementById("safely-wait-now")?.textContent).toBe("Reading the listing");
+    expect(now()).toBe("Reading the listing");
 
     vi.advanceTimersByTime(1400);
     expect(steps()[0].classList.contains("safely-done")).toBe(true);
-    expect(steps()[0].querySelector("svg")).not.toBeNull();
     expect(steps()[1].classList.contains("safely-now")).toBe(true);
   });
 
   it("never runs past the last step while waiting for the answer", async () => {
     await loadPanel();
     vi.advanceTimersByTime(60_000);
-    expect(document.getElementById("safely-wait-now")?.textContent).toBe("Working out the score");
+    expect(document.querySelector("#safely-checking .safely-load-now-text")?.textContent).toBe(
+      "Working out the score",
+    );
   });
 
   it("goes away when the result arrives", async () => {
@@ -141,7 +170,7 @@ describe("panel - waiting screen", () => {
 });
 
 describe("panel - fonts", () => {
-  it("loads the six packed fonts from the extension", async () => {
+  it("loads the packed fonts from the extension", async () => {
     await loadPanel();
     const files = ((fakeChrome.runtime as any).getURL as any).mock.calls.map((c: any[]) => c[0]);
     expect(files).toEqual(
@@ -152,9 +181,15 @@ describe("panel - fonts", () => {
         "fonts/inter-700.woff2",
         "fonts/inter-800.woff2",
         "fonts/gasoek-one.woff2",
+        // The new look (31 Dec): Inter Tight and Instrument Serif.
+        "fonts/inter-tight-400.woff2",
+        "fonts/inter-tight-500.woff2",
+        "fonts/inter-tight-600.woff2",
+        "fonts/instrument-serif-400.woff2",
+        "fonts/instrument-serif-400-italic.woff2",
       ]),
     );
-    expect((globalThis as any).fetch).toHaveBeenCalledTimes(6);
+    expect((globalThis as any).fetch).toHaveBeenCalledTimes(11);
   });
 });
 

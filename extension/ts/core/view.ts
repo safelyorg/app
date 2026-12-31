@@ -660,7 +660,38 @@ interface SafelyViewReason {
     if (url) window.open(url, "_blank", "noopener");
   });
 
+  // ---- The folded details (tabs/intelligence.ts buildDetails) ----
+  // Only drawn when SHOW_DETAILS_IN_PANEL is switched on in tabs/risk.ts
+  // (off: the details are on the dashboard), and in the tests.
+
+  // A section title ("All 7 checks", "Outside records", "Online").
+  function heading(text: string): string {
+    return '<div class="safely-heading">' + esc(text) + "</div>";
+  }
+
+  // One group that opens and closes: "Needs a look · 2". kind = flag /
+  // ok / info (the colour of its mark). The row-opening code in
+  // core/panel.ts ([data-safely-open]) opens and closes it.
+  function fold(title: string, kind: string, value: string, body: string, open = false): string {
+    return (
+      '<div class="safely-row safely-fold safely-fold-' +
+      esc(kind) +
+      (open ? " safely-open" : "") +
+      '"><button type="button" class="safely-fold-head" data-safely-open aria-expanded="' +
+      (open ? "true" : "false") +
+      '"><span class="safely-fold-title">' +
+      esc(title) +
+      '</span><span class="safely-fold-value">' +
+      esc(value) +
+      '</span></button><div class="safely-fold-body">' +
+      body +
+      "</div></div>"
+    );
+  }
+
   (window as any).__safelyView = {
+    heading,
+    fold,
     esc,
     levelOf,
     who,
