@@ -526,3 +526,34 @@
         animation: none;
     }
 }
+
+/* Cartoon touches (31 Dec): two sparkles on the purple side. */
+.si-right::before,
+.si-right::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    background: no-repeat center / contain
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z' fill='%23ffe066'/%3E%3C/svg%3E");
+    animation: spk-twinkle 3.2s ease-in-out infinite;
+}
+.si-right::before {
+    left: 10%;
+    top: 12%;
+    width: 24px;
+    height: 24px;
+}
+.si-right::after {
+    right: 12%;
+    bottom: 16%;
+    width: 16px;
+    height: 16px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z' fill='%23ffffff'/%3E%3C/svg%3E");
+    animation-delay: -1.6s;
+}
+@media (prefers-reduced-motion: reduce) {
+    .si-right::before,
+    .si-right::after {
+        animation: none;
+    }
+}

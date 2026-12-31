@@ -2483,3 +2483,192 @@
 .lowrisk span span {
     display: inline;
 }
+
+/* ════════════════════════════════════════════════════════════════
+   Cartoon touches (31 Dec, approved design "Safely website — cartoon
+   touches"): the round blue character peeking over things, a
+   hand-drawn underline, sparkles, tilted stickers and number stickers.
+   The premium look stays: same fonts, colours and layout. Uses the
+   rotate property (not transform), so the reveal and bob animations
+   keep working. The shared parts (.cpeek, .spk, tilted tags,
+   sticker numbers) are in ui.css; this file has the home page's own.
+   ════════════════════════════════════════════════════════════════ */
+
+.cpeek-device {
+    top: -74px;
+    right: 14%;
+}
+.cpeek-team {
+    top: -70px;
+    right: 120px;
+    width: 96px;
+    height: 66px;
+}
+.cpeek-team svg {
+    width: 96px;
+    height: 96px;
+}
+.pcard.feat:hover .cpeek-team svg,
+.device:hover .cpeek-device svg {
+    transform: translateY(-6px);
+}
+/* In the yellow "Safely is checking…" picture: it rises from below. */
+.step-pic.p2 {
+    position: relative;
+    overflow: hidden;
+}
+.cpeek-step {
+    right: 18px;
+    bottom: 0;
+    width: 84px;
+    height: 56px;
+}
+.cpeek-step svg {
+    width: 84px;
+    height: 84px;
+}
+.step:hover .cpeek-step svg {
+    transform: translateY(-8px);
+}
+
+/* ── A hand-drawn underline under the serif words ── */
+.hero h1 .serif {
+    position: relative;
+    display: table; /* its own line, only as wide as the word */
+    margin: 0 auto;
+}
+.pricing .h2 .serif {
+    position: relative;
+    display: inline-block;
+}
+.hero h1 .serif::after,
+.pricing .h2 .serif::after {
+    content: "";
+    position: absolute;
+    left: 2%;
+    right: 4%;
+    bottom: -0.1em;
+    height: 0.2em;
+    background: no-repeat center / 100% 100%
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 28' preserveAspectRatio='none'%3E%3Cpath d='M4 18 C 80 4, 150 26, 230 14 S 380 4, 450 16 S 540 20, 556 8' fill='none' stroke='%23ffe066' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E");
+    pointer-events: none;
+}
+.pricing .h2 .serif::after {
+    bottom: -0.05em;
+    height: 0.16em;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 190 20' preserveAspectRatio='none'%3E%3Cpath d='M4 12 C 50 4, 100 18, 186 8' fill='none' stroke='%23ffb937' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* ── Sparkles in the hero (shared .spk in ui.css) ── */
+.spk1 {
+    left: 13%;
+    top: 170px;
+    width: 26px;
+    height: 26px;
+    fill: #ffe066;
+}
+.spk2 {
+    right: 24%;
+    top: 380px;
+    width: 18px;
+    height: 18px;
+    fill: #fff;
+    animation-delay: -1.6s;
+}
+
+/* ── Tilted stickers ── */
+.sec-head .tag {
+    rotate: -3deg;
+}
+.pricing .sec-head .tag {
+    rotate: 2deg;
+}
+.pbadge {
+    rotate: 6deg;
+    border-radius: 10px;
+    box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.45);
+}
+/* Two signal stickers floating in the last black box. */
+.final-box .fin1 {
+    left: 7%;
+    top: 150px;
+    rotate: -7deg;
+}
+.final-box .fin2 {
+    right: 7%;
+    bottom: 120px;
+    rotate: 6deg;
+    animation-delay: -3s;
+}
+
+/* ── Number stickers on the "How it works" cards ── */
+.step {
+    position: relative;
+}
+.step-num {
+    position: absolute;
+    left: -10px;
+    top: -16px;
+    z-index: 2;
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--peri-soft);
+    color: var(--peri);
+    font-family: var(--font-serif, "Instrument Serif", serif);
+    font-style: italic;
+    font-size: 32px;
+    line-height: 1;
+    rotate: -8deg;
+    box-shadow: 0 12px 26px -10px rgba(30, 35, 90, 0.35), 0 1px 2px rgba(18, 19, 22, 0.08);
+}
+.step:nth-child(2) .step-num {
+    rotate: 5deg;
+    background: #fff4d6;
+    color: #9a6400;
+}
+.step:nth-child(3) .step-num {
+    rotate: -4deg;
+    background: var(--mint-soft);
+    color: #0b7a55;
+}
+
+/* ── Black pill buttons get a small coloured dot ── */
+.pcard .btn-sun::before,
+.pcard .btn-dark::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: #3ed9a6;
+    box-shadow: 0 0 0 3px rgba(62, 217, 166, 0.25);
+}
+.feat .btn-sun::before {
+    background: var(--ink);
+    box-shadow: none;
+}
+
+@media (max-width: 1100px) {
+    .final-box .fin1,
+    .final-box .fin2,
+    .spk {
+        display: none;
+    }
+    .cpeek-device {
+        right: 8%;
+    }
+}
+@media (max-width: 800px) {
+    .cpeek-team {
+        right: 30px;
+    }
+    .step-num {
+        width: 44px;
+        height: 44px;
+        font-size: 26px;
+    }
+}

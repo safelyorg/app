@@ -449,7 +449,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("footer.vs_manual", "vs Manual Research"),
     ("footer.vs_reviews", "vs Basic Reviews"),
     ("footer.vs_extensions", "vs Other Extensions"),
-    ("footer.copyright", "© 2026 Safely. All rights reserved."),
+    ("footer.copyright", "© 2027 Safely. All rights reserved."),
     ("footer.privacy", "Privacy"),
     ("footer.terms_short", "Terms"),
     ("footer.contact_short", "Contact"),
