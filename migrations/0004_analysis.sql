@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS analysis (
     risk_factors JSONB,
     social_candidates JSONB,
     team_owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    -- Set when the person archives the check on the Checks page (kept,
+    -- but out of the list and the Home summary). NULL = in the list.
+    archived_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

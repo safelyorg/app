@@ -13,7 +13,7 @@
 use crate::models::history::HistoryItem;
 use crate::services::features::team::plan_holder;
 use serde::Serialize;
-use sqlx::{Error, FromRow, Pool, Postgres, query_as, query_scalar};
+use sqlx::{Error, FromRow, Pool, Postgres, query, query_as, query_scalar};
 use uuid::Uuid;
 
 /// One person the viewer can pick in the History dropdown.
@@ -159,7 +159,8 @@ pub async fn team_history(
                       AND fr.listing_url = l.listing_url
                 ) AS reported,
                 a.user_id AS scanned_by_id,
-                lower(u.email) AS scanned_by
+                lower(u.email) AS scanned_by,
+                (a.archived_at IS NOT NULL) AS is_archived
             FROM analysis a
             JOIN listings l ON a.listing_id = l.id
             JOIN sellers s ON l.seller_id = s.id
@@ -168,6 +169,8 @@ pub async fn team_history(
               AND ($2::uuid IS NULL OR a.user_id = $2)
             ORDER BY s.id, COALESCE(l.listing_id, l.listing_url), a.created_at DESC
         ) sub
+        -- Archived checks (Checks page) are out of team lists too.
+        WHERE NOT is_archived
         ORDER BY created_at DESC
         LIMIT 200
         ",
@@ -266,6 +269,90 @@ pub async fn email_of(pool: &Pool<Postgres>, user_id: Uuid) -> Option<String> {
         .await
         .ok()
         .flatten()
+}
+
+// ---- Archive and delete (the Checks page, 31 Dec) ------------------
+//
+// The Checks page shows one row per listing: the newest scan of it. So
+// archiving or deleting a row does it to all of the person's own scans
+// of that listing (same seller, same listing), or an older scan would
+// take the row's place. Only the person who made a scan can archive or
+// delete it; a teammate's scans are theirs.
+
+/// The person's own scans of the same listings as `ids`, including
+/// `ids` themselves. Ids that are not theirs give nothing.
+async fn own_scans_of_same_listings(
+    pool: &Pool<Postgres>,
+    user_id: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<Uuid>, Error> {
+    query_scalar::<_, Uuid>(
+        "SELECT DISTINCT a2.id
+         FROM analysis a
+         JOIN listings l ON l.id = a.listing_id
+         JOIN listings l2 ON l2.seller_id = l.seller_id
+              AND COALESCE(l2.listing_id, l2.listing_url) = COALESCE(l.listing_id, l.listing_url)
+         JOIN analysis a2 ON a2.listing_id = l2.id AND a2.user_id = $1
+         WHERE a.id = ANY($2) AND a.user_id = $1",
+    )
+    .bind(user_id)
+    .bind(ids)
+    .fetch_all(pool)
+    .await
+}
+
+/// Archives the checks (archive = true) or brings them back (false).
+/// Returns how many scans changed.
+pub async fn set_checks_archived(
+    pool: &Pool<Postgres>,
+    user_id: Uuid,
+    ids: &[Uuid],
+    archive: bool,
+) -> Result<u64, Error> {
+    let scans = own_scans_of_same_listings(pool, user_id, ids).await?;
+    if scans.is_empty() {
+        return Ok(0);
+    }
+    let done = query(
+        "UPDATE analysis
+         SET archived_at = CASE WHEN $3::bool THEN NOW() ELSE NULL END
+         WHERE id = ANY($1) AND user_id = $2",
+    )
+    .bind(&scans)
+    .bind(user_id)
+    .bind(archive)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Deletes a check for good: the person's scans of that listing, with
+/// the facts saved from them (evidence) and their "Go ahead / Walk
+/// away" choices (outcomes). Translations go with the scan (ON DELETE
+/// CASCADE); a watched supplier keeps watching without the scan (ON
+/// DELETE SET NULL). Scam reports are about the seller and stay. The
+/// scan is not given back. False when the check is not theirs.
+pub async fn delete_check(pool: &Pool<Postgres>, user_id: Uuid, id: Uuid) -> Result<bool, Error> {
+    let scans = own_scans_of_same_listings(pool, user_id, &[id]).await?;
+    if scans.is_empty() {
+        return Ok(false);
+    }
+    let mut tx = pool.begin().await?;
+    query("DELETE FROM evidence WHERE analysis_id = ANY($1)")
+        .bind(&scans)
+        .execute(&mut *tx)
+        .await?;
+    query("DELETE FROM outcomes WHERE analysis_id = ANY($1)")
+        .bind(&scans)
+        .execute(&mut *tx)
+        .await?;
+    query("DELETE FROM analysis WHERE id = ANY($1) AND user_id = $2")
+        .bind(&scans)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 #[cfg(test)]

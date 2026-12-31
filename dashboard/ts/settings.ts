@@ -336,9 +336,38 @@ function checksForState(data: any): string {
   return "none";
 }
 
+// The review form's examples follow the setup: a merchant account
+// (a bank) checks merchants, everyone else checks suppliers.
+function setReviewPlaceholders(): void {
+  const merchants = document.body.dataset.checksFor === "merchants";
+  const body = document.getElementById("review-body") as HTMLTextAreaElement | null;
+  if (body) {
+    body.placeholder = merchants
+      ? t("dash.review.body_placeholder_merchant", "How did Safely help you check a merchant?")
+      : t("dash.review.body_placeholder", "How did Safely help you check a supplier?");
+  }
+  const desc = document.getElementById("review-desc");
+  if (desc) {
+    desc.textContent = merchants
+      ? t(
+          "dash.review.desc_merchant",
+          "Tell other banks and payment companies how Safely helped you. Approved reviews are shown on safely.sh.",
+        )
+      : t("dash.review.desc", "Tell other buyers how Safely helped you. Approved reviews are shown on safely.sh.");
+  }
+  const role = document.getElementById("review-role") as HTMLInputElement | null;
+  if (role) {
+    role.placeholder = merchants
+      ? t("dash.review.role_placeholder_merchant", "e.g. Risk team · New York")
+      : t("dash.review.role_placeholder", "e.g. Buyer · São Paulo");
+  }
+}
+window.addEventListener("safely-i18n-ready", setReviewPlaceholders);
+
 function applyChecksFor(data: any): void {
   const state = checksForState(data);
   document.body.dataset.checksFor = state;
+  setReviewPlaceholders();
 
   // A hidden page that is open (for example /vendors after choosing
   // merchants) goes back to Home.

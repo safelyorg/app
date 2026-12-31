@@ -24,10 +24,10 @@
                 document.documentElement.dataset.theme = "light";
             }
         </script>
-        <link rel="stylesheet" href="/dashboard/css/dashboard.css?v=20261230c" />
+        <link rel="stylesheet" href="/dashboard/css/dashboard.css?v=20261231e" />
         <!-- Tailwind, built ahead of time (npm run build:css). Bump ?v= on
              both style files and every script below when any changes. -->
-        <link rel="stylesheet" href="/dashboard/css/tailwind.css?v=20261230c" />
+        <link rel="stylesheet" href="/dashboard/css/tailwind.css?v=20261231e" />
         <style>
             /* The Vendors page (vendors.ts), shown like the other pages. */
             #panel-vendors { display: none; }
@@ -443,6 +443,26 @@
                         </div>
                     </div>
 
+                    <!-- The simple Home (31 Dec): one summary card, the sellers that need
+                         a look, two small cards. home.ts fills it (SIMPLE_HOME switch). -->
+                    <div id="hm-simple" class="hm-simple">
+                        <section class="hm-sum">
+                            <div class="hm-sum-text">
+                                <span id="hm-sum-kicker" class="hm-kicker" data-i18n="dash.home.sum_kicker">Last 30 days</span>
+                                <p id="hm-sum-line" class="hm-sum-line"><span class="skel" style="display:block;height:34px;width:70%"></span></p>
+                                <div id="hm-stickers" class="hm-stickers"></div>
+                            </div>
+                            <img src="/images/mascot.svg" alt="" width="150" height="150" class="hm-sum-mascot" decoding="async" />
+                        </section>
+                        <div class="hm-grid">
+                            <section id="hm-review" class="hm-review"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section>
+                            <div id="hm-side" class="hm-side"></div>
+                        </div>
+                    </div>
+
+                    <!-- The earlier Home (numbers, chart, three lists): shown only when
+                         SIMPLE_HOME is false in home.ts. -->
+                    <div id="hm-classic" hidden>
                     <div class="hm-stats">
                         <div class="hm-card hm-stat has-ico">
                             <span class="stat-ico is-low"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
@@ -494,6 +514,7 @@
                     </div>
 
                     <div id="hm-cols" class="hm-cols"><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section><section class="hm-col"><div class="skel-list" style="padding:6px"><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:70%"></span><span class="skel" style="height:10px;width:45%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:46px;height:46px"></span><div><span class="skel" style="height:12px;width:60%"></span><span class="skel" style="height:10px;width:35%"></span></div></div></div></section></div>
+                    </div>
                 </div>
             </main>
 
@@ -505,7 +526,7 @@
                 <div class="ck">
                     <div class="ck-head">
                         <div>
-                            <h1 class="ck-title" data-i18n="dash.history.page_title">Checks</h1>
+                            <div class="ck-title-row"><h1 class="ck-title" data-i18n="dash.history.page_title">Checks</h1><button type="button" class="ref-btn" data-page-refresh="checks" title="Refresh" aria-label="Refresh" data-i18n="dash.vendors.refresh" data-i18n-attr="title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg></button></div>
                             <p id="history-desc" class="ck-sub" data-i18n="dash.history.page_desc">Every seller you checked with the Safely extension.</p>
                         </div>
                         <!-- Team only: My scans / All team scans / one person (team_history.ts) -->
@@ -557,17 +578,49 @@
                             />
                         </label>
                         <div class="ck-filter">
-                            <label for="risk-all" data-i18n="dash.filter.all">All</label>
-                            <label for="risk-low" data-i18n="dash.filter.low">Low</label>
-                            <label for="risk-caution" data-i18n="dash.filter.caution">Caution</label>
-                            <label for="risk-high" data-i18n="dash.filter.high">High</label>
+                            <label for="risk-all"><span data-i18n="dash.filter.all">All</span> <span id="ck-n-all" class="ck-n"></span></label>
+                            <label for="risk-high"><span data-i18n="dash.filter.high">High</span> <span id="ck-n-high" class="ck-n is-high"></span></label>
+                            <label for="risk-caution"><span data-i18n="dash.filter.caution">Caution</span> <span id="ck-n-caution" class="ck-n is-caution"></span></label>
+                            <label for="risk-low"><span data-i18n="dash.filter.low">Low</span> <span id="ck-n-low" class="ck-n is-low"></span></label>
+                        </div>
+                    </div>
+
+                    <!-- Checks / Archived, and the sort (history.ts) -->
+                    <div class="vd-tabs-row ck-tabs-row">
+                        <div class="vd-tabs">
+                            <button type="button" class="vd-tab is-on" data-check-tab="active"><span data-i18n="dash.filter.all">All</span> <span id="ck-tab-n" class="opacity-70 num"></span></button>
+                            <button type="button" class="vd-tab" data-check-tab="archived"><span data-i18n="dash.vendors.tab_archived">Archived</span></button>
+                        </div>
+                        <label class="vd-sort"><span data-i18n="dash.vendors.sort">Sort</span>
+                            <select id="check-sort" class="vd-select">
+                                <option value="newest" data-i18n="dash.vendors.sort_newest">Newest first</option>
+                                <option value="risk" data-i18n="dash.vendors.sort_risk">Highest risk first</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <!-- Shown when checks are ticked (history.ts) -->
+                    <div id="check-bulk" class="ck-bulk" hidden>
+                        <div class="ck-bulk-row">
+                            <span id="check-bulk-count" class="ck-bulk-count"></span>
+                            <button type="button" id="check-archive" class="ck-bulk-plain" data-i18n="dash.vendors.archive">Archive</button>
+                            <button type="button" id="check-delete" class="ck-bulk-del" data-i18n="dash.vendors.delete">Delete</button>
+                            <button type="button" id="check-unpick" class="ck-bulk-plain" data-i18n="dash.common.cancel">Cancel</button>
+                        </div>
+                        <div id="check-delete-confirm" class="ck-bulk-confirm" hidden>
+                            <p data-i18n="dash.history.delete_warn">This deletes the checks for good. They can't be brought back, and the scans are not given back. Scam reports you sent stay.</p>
+                            <div class="ck-bulk-row">
+                                <button type="button" id="check-delete-yes" class="ck-bulk-yes" data-i18n="dash.vendors.delete_yes">Delete for good</button>
+                                <button type="button" id="check-delete-no" class="ck-bulk-plain" data-i18n="dash.common.cancel">Cancel</button>
+                            </div>
                         </div>
                     </div>
 
                     <div class="ck-card">
                         <table class="ck-table">
                             <colgroup id="history-cols">
-                                <col />
+                                <col id="col-pick" class="ck-col-pick" style="width: 52px" />
+                                <col id="col-seller" />
                                 <col class="cq-b" style="width: 160px" />
                                 <col class="ck-col-risk" style="width: 130px" />
                                 <col class="cq-a" style="width: 120px" />
@@ -575,6 +628,8 @@
                             </colgroup>
                             <thead>
                                 <tr>
+                                    <!-- Tick boxes to delete checks (history.ts) -->
+                                    <th class="ck-pick"><input type="checkbox" id="check-pick-all" data-i18n="dash.vendors.pick_all" data-i18n-attr="aria-label" aria-label="Select all shown" /></th>
                                     <th data-i18n="dash.table.seller">Seller</th>
                                     <!-- Shown on "All team scans" (team_history.ts) -->
                                     <th id="th-who" class="hidden" data-i18n="dash.table.scanned_by">Scanned by</th>
@@ -589,7 +644,7 @@
                                 hx-get="/api/v1/history/html"
                                 hx-trigger="load"
                                 hx-swap="innerHTML"
-                            ><tr><td colspan="6" class="ck-empty-cell"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></td></tr></tbody>
+                            ><tr><td colspan="7" class="ck-empty-cell"><div class="skel-list"><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div><div class="skel-line"><span class="skel skel-round" style="width:44px;height:44px"></span><div><span class="skel" style="height:12px;width:55%"></span><span class="skel" style="height:10px;width:32%"></span></div></div></div></td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -603,7 +658,7 @@
                 <div class="ck">
                     <div class="ck-head">
                         <div>
-                            <h1 class="ck-title" data-i18n="dash.reports.title">Scam reports</h1>
+                            <div class="ck-title-row"><h1 class="ck-title" data-i18n="dash.reports.title">Scam reports</h1><button type="button" class="ref-btn" data-page-refresh="reports" title="Refresh" aria-label="Refresh" data-i18n="dash.vendors.refresh" data-i18n-attr="title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg></button></div>
                             <p class="ck-sub" data-i18n="dash.reports.desc">Every seller you reported. Each report raises the seller's risk score for everyone who checks them.</p>
                         </div>
                     </div>
@@ -673,7 +728,7 @@
                 <div class="ck">
                     <div class="ck-head">
                         <div>
-                            <h1 class="ck-title" data-i18n="dash.watch.title">Watched suppliers</h1>
+                            <div class="ck-title-row"><h1 class="ck-title" data-i18n="dash.watch.title">Watched suppliers</h1><button type="button" class="ref-btn" data-page-refresh="watch" title="Refresh" aria-label="Refresh" data-i18n="dash.vendors.refresh" data-i18n-attr="title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg></button></div>
                             <p id="watch-desc" class="ck-sub"></p>
                         </div>
                     </div>
@@ -691,7 +746,7 @@
                 <div class="ck">
                     <div class="ck-head">
                         <div>
-                            <h1 class="ck-title" data-i18n="dash.nav.watch_merchants_long">Watched merchants</h1>
+                            <div class="ck-title-row"><h1 class="ck-title" data-i18n="dash.nav.watch_merchants_long">Watched merchants</h1><button type="button" class="ref-btn" data-page-refresh="watch-merchants" title="Refresh" aria-label="Refresh" data-i18n="dash.vendors.refresh" data-i18n-attr="title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg></button></div>
                             <p id="watch-merchants-desc" class="ck-sub"></p>
                         </div>
                     </div>
@@ -960,7 +1015,7 @@
                                     <div class="flex items-center justify-between gap-2 px-3 pb-2">
                                         <div class="text-[12px] font-semibold text-muted" data-i18n="dash.settings.upgrade_label">Upgrade for more scans</div>
                                         <!-- Monthly / Yearly switch (init.ts) -->
-                                        <div class="flex gap-0.5 bg-surface2 border border-line rounded-lg p-0.5 flex-shrink-0">
+                                        <div class="flex gap-0.5 bg-surface2 border border-line rounded-full p-1 flex-shrink-0">
                                             <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted transition" data-interval="month" data-i18n="dash.plan.monthly">Monthly</button>
                                             <button type="button" class="billing-interval-btn px-2.5 py-1 rounded-full text-[11px] font-bold text-muted transition" data-interval="year">
                                                 <span data-i18n="dash.plan.yearly">Yearly</span>
@@ -1070,7 +1125,7 @@
                                 <div class="text-[13px] font-semibold" data-i18n="dash.settings.theme">Theme</div>
                                 <div class="text-[12px] text-muted mt-0.5" data-i18n="dash.settings.theme_desc">Light is the default. Your choice is saved on this browser.</div>
                             </div>
-                            <div class="flex gap-0.5 bg-surface2 rounded-lg p-0.5 flex-shrink-0" role="group" aria-label="Theme">
+                            <div class="flex gap-0.5 bg-surface2 rounded-full p-1 flex-shrink-0" role="group" aria-label="Theme">
                                 <button type="button" class="theme-btn px-3 py-1.5 rounded-full text-[12px] font-semibold text-muted transition" data-theme-choice="light" data-i18n="dash.settings.light">Light</button>
                                 <button type="button" class="theme-btn px-3 py-1.5 rounded-full text-[12px] font-semibold text-muted transition" data-theme-choice="dark" data-i18n="dash.settings.dark">Dark</button>
                             </div>
@@ -1084,9 +1139,7 @@
                             <div class="flex items-start justify-between gap-3 mb-5">
                                 <div>
                                     <div class="text-[14px] font-bold" data-i18n="dash.review.title">Share your experience</div>
-                                    <div class="text-[12px] text-muted mt-1 leading-relaxed" data-i18n="dash.review.desc">
-                                        Tell other buyers how Safely helped you. Approved reviews are shown on safely.sh.
-                                    </div>
+                                    <div id="review-desc" class="text-[12px] text-muted mt-1 leading-relaxed">Tell other buyers how Safely helped you. Approved reviews are shown on safely.sh.</div>
                                 </div>
                                 <span id="review-status" class="hidden"></span>
                             </div>
@@ -1118,9 +1171,8 @@
                                         maxlength="80"
                                         placeholder="e.g. Buyer · São Paulo"
                                         class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] outline-none focus:border-brand"
-                                        data-i18n="dash.review.role_placeholder"
-                                        data-i18n-attr="placeholder"
                                     />
+                                    <!-- placeholder follows the setup: suppliers or merchants (settings.ts) -->
                                 </div>
                             </div>
 
@@ -1134,8 +1186,6 @@
                                 maxlength="600"
                                 placeholder="How did Safely help you check a supplier?"
                                 class="w-full px-3 py-2 bg-surface2 border border-line rounded-[14px] text-[13px] leading-relaxed outline-none focus:border-brand resize-y mb-4"
-                                data-i18n="dash.review.body_placeholder"
-                                data-i18n-attr="placeholder"
                             ></textarea>
 
                             <label class="flex items-start gap-2.5 text-[12px] text-muted leading-relaxed cursor-pointer mb-4">
@@ -1428,22 +1478,22 @@
             </div>
         </div>
 
-        <script defer src="/dashboard/js/i18n.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/auth.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/shared.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/install_welcome.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/history.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/profile.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/team.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/settings.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/detail_view.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/team_history.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/watch.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/vendors.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/reviews.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/init.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/nav_fold.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/home.js?v=20261230c"></script>
-        <script defer src="/dashboard/js/nice_select.js?v=20261230c"></script>
+        <script defer src="/dashboard/js/i18n.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/auth.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/shared.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/install_welcome.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/history.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/profile.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/team.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/settings.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/detail_view.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/team_history.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/watch.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/vendors.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/reviews.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/init.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/nav_fold.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/home.js?v=20261231e"></script>
+        <script defer src="/dashboard/js/nice_select.js?v=20261231e"></script>
     </body>
 </html>

@@ -3325,3 +3325,1188 @@ body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants
         transform: rotate(360deg);
     }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   New look (31 Dec, approved design "Safely dashboard — new look"):
+   the website and extension style. Inter Tight titles with a serif
+   italic word, black pill buttons with a small dot, the page you are
+   on as a black pill, soft white cards, score circles with serif
+   numbers and tilted risk stickers. The simple Home is here too
+   (home.ts SIMPLE_HOME). Delete this block to go back.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Side menu: the page you are on is a black pill ── */
+body:has(#view-home:checked) #sidebar label[for="view-home"],
+body:has(#view-history:checked) label[for="view-history"],
+body:has(#view-reports:checked) #sidebar label[for="view-reports"],
+body:has(#view-watch:checked) label[for="view-watch"],
+body:has(#view-vendors:checked) #sidebar label[for="view-vendors"],
+body:has(#view-merchants:checked) #sidebar label[for="view-merchants"],
+body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants"] {
+    color: rgb(var(--c-surface));
+    background: rgb(var(--c-ink));
+    border-radius: 999px;
+}
+body:has(#view-home:checked) #sidebar label[for="view-home"]::before,
+body:has(#view-history:checked) #sidebar label[for="view-history"]::before,
+body:has(#view-reports:checked) #sidebar label[for="view-reports"]::before,
+body:has(#view-watch:checked) #sidebar label[for="view-watch"]::before,
+body:has(#view-vendors:checked) #sidebar label[for="view-vendors"]::before,
+body:has(#view-merchants:checked) #sidebar label[for="view-merchants"]::before,
+body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants"]::before {
+    display: none;
+}
+#sidebar nav > label {
+    border-radius: 999px;
+    font-weight: 500;
+}
+.nav-badge {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+    font-weight: 700;
+}
+
+/* ── Page titles: Inter Tight, a serif italic word ── */
+.hm-title,
+.ck-title {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+}
+.hm-title em {
+    position: relative;
+    font-family: "Instrument Serif", serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: rgb(var(--c-ink));
+}
+/* the yellow hand-drawn underline under "today?" */
+.hm-title em::after {
+    content: "";
+    position: absolute;
+    left: 2%;
+    right: 2%;
+    bottom: -0.12em;
+    height: 0.2em;
+    pointer-events: none;
+    background: no-repeat center / 100% 100%
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 16' preserveAspectRatio='none'%3E%3Cpath d='M3 10 C 40 3, 80 14, 147 6' fill='none' stroke='%23ffb937' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* ── Buttons: black pill with a small dot, white pill ── */
+.hm-btn {
+    border-radius: 999px;
+}
+.hm-btn-dark::before,
+#panel-home.is-simple #hm-form-btn::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    flex: none;
+    margin-right: 9px;
+    border-radius: 50%;
+    background: #3ed9a6;
+    box-shadow: 0 0 0 3px rgba(62, 217, 166, 0.25);
+}
+/* On the simple Home the form is the main button (black), Add to
+   Chrome the second one (white). */
+#panel-home.is-simple #hm-form-btn {
+    display: inline-flex;
+    align-items: center;
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-surface));
+    border-color: rgb(var(--c-ink));
+}
+#panel-home.is-simple #hm-ext-btn {
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    border: 1px solid rgb(var(--c-line));
+}
+#panel-home.is-simple #hm-ext-btn::before {
+    display: none;
+}
+#panel-home.is-simple #hm-form-btn {
+    order: 2;
+}
+
+/* ── The simple Home ── */
+#panel-home.is-simple .hm-mascot,
+#panel-home.is-simple .hm-sub {
+    display: none;
+}
+.hm-simple {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+.hm-simple[hidden] {
+    display: none;
+}
+.hm-sum {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 26px 28px;
+    border-radius: 30px;
+    border: 1px solid rgb(var(--c-line));
+    background:
+        radial-gradient(90% 140% at 100% 0%, var(--hm-caution-bg) 0%, transparent 55%),
+        rgb(var(--c-surface));
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+.hm-sum-text {
+    flex: 1;
+    min-width: 0;
+}
+.hm-kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--hm-caution-fg);
+}
+.hm-sum-line {
+    margin: 6px 0 0;
+    font-family: "Instrument Serif", serif;
+    font-size: clamp(28px, 3.2vw, 40px);
+    line-height: 1.08;
+    color: rgb(var(--c-ink));
+}
+.hm-sum-line em {
+    font-style: italic;
+    color: #c98a12;
+}
+.hm-sum-line em.is-calm {
+    color: #1fae80;
+}
+.hm-stickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+.hm-sticker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 13px 6px 6px;
+    border-radius: 13px;
+    background: rgb(var(--c-surface));
+    box-shadow:
+        0 12px 26px -10px rgba(30, 35, 90, 0.3),
+        0 1px 2px rgba(18, 19, 22, 0.08);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: rgb(var(--c-ink));
+    rotate: -3deg;
+}
+.hm-sticker:nth-child(2) {
+    rotate: 2deg;
+}
+.hm-sticker:nth-child(3) {
+    rotate: -1.5deg;
+}
+.hm-sticker i {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-weight: 800;
+    font-size: 12px;
+}
+.hm-sticker i svg {
+    width: 11px;
+    height: 11px;
+}
+.hm-sticker.is-low i {
+    background: var(--hm-low-bg);
+    color: var(--hm-low-fg);
+}
+.hm-sticker.is-caution i {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+.hm-sticker.is-high i {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}
+.hm-sum-mascot {
+    width: 140px;
+    height: 140px;
+    flex: none;
+    margin: -16px 6px -46px 0;
+    animation: hm-bob 6s ease-in-out infinite;
+}
+@keyframes hm-bob {
+    0%,
+    100% {
+        translate: 0 0;
+    }
+    50% {
+        translate: 0 -6px;
+    }
+}
+.hm-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+}
+.hm-review {
+    padding: 20px 20px 10px;
+    border-radius: 28px;
+    border: 1px solid rgb(var(--c-line));
+    background: rgb(var(--c-surface));
+    box-shadow: var(--shadow);
+}
+.hm-review-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 0 4px 10px;
+}
+.hm-review-head h2 {
+    margin: 0;
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 700;
+    font-size: 21px;
+    letter-spacing: -0.02em;
+}
+.hm-review-head > span {
+    flex: 1;
+    font-size: 13px;
+    color: rgb(var(--c-muted));
+}
+.hm-link {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: rgb(var(--c-ink));
+    cursor: pointer;
+}
+.hm-link:hover {
+    color: rgb(var(--c-peri-deep));
+}
+.hm-line {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    border: none;
+    border-radius: 18px;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.hm-line:hover {
+    background: rgb(var(--c-surface2));
+}
+.hm-score,
+#panel-history .ck-ring {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-family: "Instrument Serif", serif;
+    font-size: 21px;
+    font-weight: 400;
+}
+.hm-score.is-low,
+#panel-history .ck-ring.is-low {
+    background: var(--hm-low-bg);
+    color: var(--hm-low-fg);
+}
+.hm-score.is-caution,
+#panel-history .ck-ring.is-caution {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+.hm-score.is-high,
+#panel-history .ck-ring.is-high {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}
+.hm-line-text {
+    flex: 1;
+    min-width: 0;
+}
+.hm-line-text b {
+    display: block;
+    font-weight: 600;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hm-line-text small {
+    display: block;
+    font-size: 13px;
+    color: rgb(var(--c-muted));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* risk words as small tilted stickers (Home and Checks) */
+.hm-risk,
+#panel-history .ck-risk {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    rotate: -3deg;
+}
+.hm-line:nth-child(odd) .hm-risk,
+#panel-history tr:nth-child(odd) .ck-risk {
+    rotate: 2deg;
+}
+.hm-risk.is-low {
+    background: var(--hm-low-bg);
+    color: var(--hm-low-fg);
+}
+.hm-risk.is-caution {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+.hm-risk.is-high {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}
+.hm-calm {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 8px 18px;
+    color: rgb(var(--c-muted));
+    font-size: 14px;
+}
+.hm-calm p {
+    margin: 0;
+}
+.hm-side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.hm-mini {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 18px;
+    border-radius: 24px;
+    border: 1px solid rgb(var(--c-line));
+    background: rgb(var(--c-surface));
+    box-shadow: var(--shadow);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: translate 0.2s ease, box-shadow 0.2s ease;
+}
+.hm-mini:hover {
+    translate: 0 -2px;
+}
+.hm-mini-ico {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    rotate: -6deg;
+}
+.hm-mini:nth-child(2) .hm-mini-ico {
+    rotate: 5deg;
+}
+.hm-mini-ico svg {
+    width: 20px;
+    height: 20px;
+}
+.hm-mini-ico.is-peri {
+    background: rgb(var(--c-peri-soft));
+    color: rgb(var(--c-peri-deep));
+}
+.hm-mini-ico.is-sun {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+.hm-mini-text {
+    flex: 1;
+    min-width: 0;
+}
+.hm-mini-text b {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+}
+.hm-mini-text small {
+    display: block;
+    font-size: 13px;
+    color: rgb(var(--c-muted));
+}
+.hm-mini-go {
+    font-size: 18px;
+    color: rgb(var(--c-muted));
+}
+.hm-where {
+    margin: 0;
+    padding: 18px;
+    border-radius: 24px;
+    background: #121316;
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 14px;
+    line-height: 1.45;
+}
+.hm-where b {
+    color: #fff;
+}
+@media (max-width: 1100px) {
+    .hm-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 640px) {
+    .hm-sum {
+        padding: 22px 20px;
+    }
+    .hm-sum-mascot {
+        display: none;
+    }
+}
+
+/* ── Checks: the counts sit in the filter pills; the number cards step
+   aside (history.ts still fills them, so deleting this rule brings them
+   back). ── */
+#panel-history .ck-stats {
+    display: none;
+}
+.ck-n {
+    margin-left: 4px;
+    font-weight: 500;
+    color: rgb(var(--c-muted));
+}
+.ck-n.is-high {
+    color: var(--hm-high-fg);
+}
+.ck-n.is-caution {
+    color: var(--hm-caution-fg);
+}
+.ck-n.is-low {
+    color: var(--hm-low-fg);
+}
+.ck-n:empty {
+    display: none;
+}
+
+/* ── Cards everywhere a little rounder and softer ── */
+.ck-card,
+.hm-card,
+.ck-stat {
+    border-radius: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hm-sum-mascot {
+        animation: none;
+    }
+    .hm-mini {
+        transition: none;
+    }
+}
+/* the count inside the black "All" pill */
+body:has(#risk-all:checked) .ck-filter label[for="risk-all"] .ck-n,
+body:has(#risk-low:checked) .ck-filter label[for="risk-low"] .ck-n,
+body:has(#risk-caution:checked) .ck-filter label[for="risk-caution"] .ck-n,
+body:has(#risk-high:checked) .ck-filter label[for="risk-high"] .ck-n {
+    color: inherit;
+    opacity: 0.7;
+}
+
+/* score circles on Vendors, Merchants and Watching: same soft circle
+   with a serif number as Checks and Home */
+#panel-vendors .ck-ring,
+#panel-merchants .ck-ring,
+#panel-watch .ck-ring,
+#panel-watch-merchants .ck-ring {
+    border: none;
+    font-family: "Instrument Serif", serif;
+    font-size: 21px;
+    font-weight: 400;
+}
+#panel-vendors .ck-ring.is-low,
+#panel-merchants .ck-ring.is-low {
+    background: var(--hm-low-bg);
+    color: var(--hm-low-fg);
+}
+#panel-vendors .ck-ring.is-caution,
+#panel-merchants .ck-ring.is-caution {
+    background: var(--hm-caution-bg);
+    color: var(--hm-caution-fg);
+}
+#panel-vendors .ck-ring.is-high,
+#panel-merchants .ck-ring.is-high,
+#panel-watch .ck-ring.is-high,
+#panel-watch-merchants .ck-ring.is-high {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}
+/* letters (no score yet) stay in the sans font */
+#panel-vendors .ck-ring.is-none,
+#panel-merchants .ck-ring.is-none,
+#panel-watch .ck-ring.is-none,
+#panel-watch-merchants .ck-ring.is-none {
+    font-family: Inter, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Settings: the chosen setup gets a black outline instead of purple */
+.checks-option[aria-pressed="true"] {
+    border-color: rgb(var(--c-ink)) !important;
+    background: rgb(var(--c-surface)) !important;
+}
+.checks-option[aria-pressed="true"] .checks-dot {
+    border-color: rgb(var(--c-ink)) !important;
+    background: rgb(var(--c-ink)) !important;
+    box-shadow: inset 0 0 0 3px rgb(var(--c-surface)) !important;
+}
+
+/* the black "Open a supplier page…" card keeps an edge in dark mode */
+:root[data-theme="dark"] .hm-where {
+    background: rgb(var(--c-surface2));
+    border: 1px solid rgb(var(--c-line));
+}
+
+/* ════════════════════════════════════════════════════════════════
+   New look, part 2 (31 Dec): the other pages. Result pages (Checks,
+   Vendors, Merchants), Watching, Scam reports and Settings get the
+   same style as Home: serif numbers, tilted stickers, soft round
+   cards, black pills with a dot, the mascot peeking on top of the
+   score card. Delete this block to go back.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Checks: tick boxes and the delete bar ── */
+.ck-pick {
+    width: 52px;
+    padding-left: 22px !important;
+    padding-right: 0 !important;
+}
+.ck-no-pick .ck-pick {
+    display: none;
+}
+.ck-pick input,
+.vd-pick input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid rgb(var(--c-ink) / 0.28);
+    border-radius: 6px;
+    background: rgb(var(--c-surface));
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, rotate 0.15s ease;
+}
+.ck-pick input:hover,
+.vd-pick input:hover {
+    border-color: rgb(var(--c-ink) / 0.6);
+}
+.ck-pick input:checked,
+.vd-pick input:checked {
+    background: rgb(var(--c-ink));
+    border-color: rgb(var(--c-ink));
+    rotate: -6deg;
+}
+.ck-pick input:checked::after,
+.vd-pick input:checked::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    margin-top: -2px;
+    border-left: 2px solid rgb(var(--c-surface));
+    border-bottom: 2px solid rgb(var(--c-surface));
+    rotate: -45deg;
+}
+#history-rows tr.is-picked > td {
+    background: rgb(var(--c-surface2));
+}
+.ck-bulk {
+    margin: 0 0 14px;
+    padding: 12px 14px 12px 20px;
+    border-radius: 22px;
+    background: #121316;
+    color: #fff;
+    box-shadow: 0 16px 34px -14px rgba(18, 19, 22, 0.55);
+    animation: ck-bulk-in 0.2s ease both;
+}
+.ck-bulk[hidden],
+.ck-bulk-confirm[hidden] {
+    display: none;
+}
+@keyframes ck-bulk-in {
+    from {
+        opacity: 0;
+        translate: 0 -6px;
+    }
+}
+.ck-bulk-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.ck-bulk-count {
+    margin-right: auto;
+    font-size: 14px;
+    font-weight: 700;
+}
+.ck-bulk-del,
+.ck-bulk-yes,
+.ck-bulk-plain {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s ease, scale 0.15s ease;
+}
+.ck-bulk-del,
+.ck-bulk-yes {
+    background: #ff6b5b;
+    color: #fff;
+}
+.ck-bulk-plain {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+}
+.ck-bulk-del:hover,
+.ck-bulk-yes:hover,
+.ck-bulk-plain:hover {
+    opacity: 0.9;
+}
+.ck-bulk-del:active,
+.ck-bulk-yes:active,
+.ck-bulk-plain:active {
+    scale: 0.96;
+}
+.ck-bulk-yes:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+.ck-bulk-confirm {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ck-bulk-confirm p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.82);
+}
+:root[data-theme="dark"] .ck-bulk {
+    background: rgb(var(--c-surface3));
+    border: 1px solid rgb(var(--c-line));
+}
+
+/* ── Vendors / Merchants list: the whole row opens ── */
+.vd-table .vd-row {
+    cursor: pointer;
+}
+.vd-table .vd-row:focus-visible {
+    outline: 2px solid rgb(var(--c-ink));
+    outline-offset: -2px;
+}
+.vd-go {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: rgb(var(--c-muted));
+    font-size: 16px;
+    transition: background 0.15s ease, color 0.15s ease, translate 0.15s ease;
+}
+.vd-row:hover .vd-go {
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-surface));
+    translate: 3px 0;
+}
+
+/* ── Number cards (Vendors, Watching, Scam reports) ── */
+.ck-stat {
+    position: relative;
+    border-radius: 24px;
+    transition: translate 0.2s ease;
+}
+.ck-stat:hover {
+    translate: 0 -2px;
+}
+.ck-num {
+    font-family: "Instrument Serif", serif !important;
+    font-weight: 400 !important;
+    font-size: 46px !important;
+    letter-spacing: -0.01em !important;
+    line-height: 1 !important;
+}
+.stat-ico {
+    border-radius: 12px !important;
+    rotate: -7deg;
+    box-shadow: 0 8px 16px -8px rgba(30, 35, 90, 0.35);
+}
+.ck-stat:nth-child(even) .stat-ico {
+    rotate: 6deg;
+}
+.ck-stat .stat-label {
+    font-weight: 600;
+}
+
+/* ── Page titles everywhere: Inter Tight, tight ── */
+.ck-title,
+.st-title,
+#panel-settings h1 {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+}
+
+/* ── The score card on a result page (Checks, Vendors, Merchants) ── */
+.verdict-card {
+    position: relative;
+    overflow: visible;
+    border-radius: 30px;
+}
+/* the mascot peeking over the top edge, like the extension */
+.verdict-card::before {
+    content: "";
+    position: absolute;
+    top: -34px;
+    right: 34px;
+    width: 64px;
+    height: 64px;
+    background: url("/images/mascot-up.svg") no-repeat center / contain;
+    pointer-events: none;
+    animation: hm-bob 6s ease-in-out infinite;
+}
+.verdict-number {
+    font-family: "Instrument Serif", serif !important;
+    font-weight: 400 !important;
+    font-size: 50px !important;
+    letter-spacing: -0.01em !important;
+    padding-top: 4px;
+}
+.verdict-level,
+.verdict-level.is-calm,
+.verdict-level.is-high {
+    border-radius: 9px;
+    rotate: -3deg;
+    box-shadow: 0 6px 14px -8px rgba(18, 19, 22, 0.3);
+}
+.verdict-say {
+    font-size: 26px !important;
+    line-height: 1.15;
+}
+.vd-points-title {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 700;
+    color: rgb(var(--c-ink));
+}
+
+/* the two count cards ("4 need a look", "0 look fine") */
+.d-count {
+    position: relative;
+    padding: 18px 20px;
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+}
+.d-count b {
+    font-family: "Instrument Serif", serif !important;
+    font-weight: 400 !important;
+    font-size: 46px !important;
+    letter-spacing: -0.01em !important;
+    line-height: 1 !important;
+}
+.d-count small {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+/* section headings ("Needs a look", "Looks fine", "Supplier") */
+.d-heading,
+#panel-history .d-heading,
+.d-subheading {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+}
+
+/* the rows: rounder cards, the round marks become tilted stickers */
+.d-rows {
+    border-radius: 24px !important;
+    overflow: hidden;
+}
+.d-mark {
+    border-radius: 9px !important;
+    rotate: -6deg;
+}
+.d-row:nth-child(even) .d-mark {
+    rotate: 5deg;
+}
+
+/* ── Vendors / Merchants result: the boxes (Your decision, Check an
+   account, Form link) as soft cards with real titles ── */
+.vd-panel {
+    border-radius: 26px !important;
+    padding: 22px 24px !important;
+    box-shadow: var(--shadow);
+}
+.vd-panel-title {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-size: 19px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.025em !important;
+    text-transform: none !important;
+    color: rgb(var(--c-ink)) !important;
+}
+/* Approve (the dark button in "Your decision") gets the green dot */
+#vendor-decision .bg-ink {
+    display: inline-flex;
+    align-items: center;
+}
+#vendor-decision .bg-ink::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #3ed9a6;
+    box-shadow: 0 0 0 3px rgba(62, 217, 166, 0.25);
+}
+
+/* ── Settings: section titles, cards and the plan card ── */
+.st-h {
+    font-family: "Inter Tight", Inter, sans-serif;
+    font-weight: 800 !important;
+    letter-spacing: -0.03em !important;
+    font-size: 20px !important;
+}
+.st-card {
+    border-radius: 26px !important;
+    box-shadow: var(--shadow);
+}
+.st-name {
+    font-family: "Inter Tight", Inter, sans-serif;
+    letter-spacing: -0.035em;
+}
+.st-pill {
+    rotate: -2deg;
+}
+.st-ph {
+    position: relative;
+}
+.checks-option {
+    border-radius: 22px !important;
+    transition: translate 0.2s ease, border-color 0.15s ease;
+}
+.checks-option:hover {
+    translate: 0 -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .verdict-card::before {
+        animation: none;
+    }
+    .ck-stat,
+    .checks-option {
+        transition: none;
+    }
+}
+@media (max-width: 640px) {
+    .verdict-card::before {
+        width: 48px;
+        height: 48px;
+        top: -26px;
+        right: 22px;
+    }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   New look, part 3 (31 Dec): refresh buttons, the Checks tabs and
+   sort, and the cartoon touches from the extension: the mascot
+   peeking from behind the list card, a sparkle by each title, score
+   circles that wiggle on hover, menu icons that tilt.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Round refresh button (an icon only) ── */
+.ck-title-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.ref-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgb(var(--c-line));
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    box-shadow: 0 8px 18px -10px rgba(30, 35, 90, 0.4);
+    cursor: pointer;
+    transition: rotate 0.25s ease, translate 0.2s ease, background 0.15s ease, color 0.15s ease;
+}
+.ref-btn svg {
+    width: 17px;
+    height: 17px;
+}
+.ref-btn:hover {
+    rotate: -20deg;
+    translate: 0 -1px;
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-surface));
+}
+.ref-btn:active {
+    scale: 0.94;
+}
+.ref-btn.is-busy {
+    cursor: default;
+    rotate: 0deg;
+}
+.ref-btn.is-busy svg {
+    animation: vd-spin 0.8s linear infinite;
+}
+.ck-title-row .ref-btn {
+    margin-top: 6px;
+}
+
+/* ── Checks: tabs (All / Archived) and the sort ── */
+.ck-tabs-row {
+    margin-top: 18px;
+}
+.ck-tabs-row.ck-no-archive .vd-tabs {
+    visibility: hidden;
+}
+.ck-bulk [hidden] {
+    display: none;
+}
+
+/* ── The mascot peeking from behind the list card (Checks, Vendors,
+   Merchants: over the tabs row; Watching, Scam reports: over the
+   number cards). The card sits in front, so only the eyes show. ── */
+.vd-tabs-row,
+#panel-reports .ck-stats,
+#panel-watch .ck-stats,
+#panel-watch-merchants .ck-stats {
+    position: relative;
+}
+.vd-tabs-row + .ck-card,
+.vd-tabs-row + .ck-bulk + .ck-card,
+.vd-tabs-row + .hidden + .ck-card,
+#panel-reports .ck-stats + .ck-card,
+#panel-watch .ck-stats + .ck-card,
+#panel-watch-merchants .ck-stats + .ck-card {
+    position: relative;
+    z-index: 1;
+}
+.vd-tabs-row::after,
+#panel-reports .ck-stats::after,
+#panel-watch .ck-stats::after,
+#panel-watch-merchants .ck-stats::after {
+    content: "";
+    position: absolute;
+    right: 46%;
+    bottom: -48px;
+    width: 48px;
+    height: 48px;
+    z-index: 0;
+    background: url("/images/mascot-up.svg") no-repeat center / contain;
+    pointer-events: none;
+    transition: translate 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+}
+#panel-reports .ck-stats::after,
+#panel-watch .ck-stats::after,
+#panel-watch-merchants .ck-stats::after {
+    bottom: -50px;
+}
+/* room for the mascot between the tabs and the list */
+.vd-tabs-row {
+    margin-bottom: 26px;
+}
+#panel-reports .ck-stats,
+#panel-watch .ck-stats,
+#panel-watch-merchants .ck-stats {
+    margin-bottom: 16px;
+}
+/* Checks: the page already has a 20px gap (flex) */
+.ck-tabs-row {
+    margin-bottom: 0 !important;
+}
+/* Watching shows letters, never a score: keep them in the sans font */
+#panel-watch .ck-ring,
+#panel-watch-merchants .ck-ring {
+    font-family: Inter, sans-serif !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+/* it ducks when the black bar is open */
+.vd-tabs-row:has(+ .ck-bulk:not([hidden]):not(.hidden))::after {
+    translate: 0 30px;
+    opacity: 0;
+}
+/* and pops up a little when the list is hovered */
+.vd-tabs-row:has(~ .ck-card:hover)::after,
+#panel-reports .ck-stats:has(+ .ck-card:hover)::after,
+#panel-watch .ck-stats:has(+ .ck-card:hover)::after {
+    translate: 0 -6px;
+}
+/* the result page of a vendor uses the tabs-row class nowhere, but the
+   detail pages have their own mascot on the score card */
+
+/* ── A small yellow sparkle by each page title ── */
+.ck-title-row::before {
+    content: "";
+    position: absolute;
+    left: -18px;
+    top: -6px;
+    width: 16px;
+    height: 16px;
+    background: no-repeat center / contain
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0c1 6 4 10 12 12-8 2-11 6-12 12-1-6-4-10-12-12 8-2 11-6 12-12z' fill='%23ffb937'/%3E%3C/svg%3E");
+    rotate: 12deg;
+    animation: ck-twinkle 3.2s ease-in-out infinite;
+}
+@keyframes ck-twinkle {
+    0%,
+    100% {
+        scale: 1;
+        opacity: 1;
+    }
+    50% {
+        scale: 0.7;
+        opacity: 0.6;
+    }
+}
+
+/* ── Rows: the score circle wiggles on hover, rows lift a hair ── */
+.ck-ring,
+.hm-score {
+    transition: rotate 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.25s ease;
+}
+.ck-table tbody tr:hover .ck-ring,
+.hm-line:hover .hm-score {
+    rotate: -10deg;
+    scale: 1.06;
+}
+.ck-table tbody tr:hover .ck-risk,
+.ck-table tbody tr:hover .ck-tag {
+    rotate: 0deg;
+}
+.ck-table tbody tr {
+    transition: background 0.15s ease;
+}
+
+/* ── Menu: the icon tilts on hover; the black pill gets a soft shadow ── */
+#sidebar nav > label svg {
+    transition: rotate 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#sidebar nav > label:hover svg {
+    rotate: -10deg;
+}
+body:has(#view-home:checked) #sidebar label[for="view-home"],
+body:has(#view-history:checked) label[for="view-history"],
+body:has(#view-reports:checked) #sidebar label[for="view-reports"],
+body:has(#view-watch:checked) label[for="view-watch"],
+body:has(#view-vendors:checked) #sidebar label[for="view-vendors"],
+body:has(#view-merchants:checked) #sidebar label[for="view-merchants"],
+body:has(#view-watch-merchants:checked) #sidebar label[for="view-watch-merchants"] {
+    box-shadow: 0 10px 22px -12px rgba(18, 19, 22, 0.7);
+}
+
+/* ── Filter pills: the chosen one is a black sticker, a bit tilted ── */
+.ck-filter label,
+.ck-filter button {
+    transition: rotate 0.2s ease, background 0.15s ease, color 0.15s ease;
+}
+body:has(#risk-all:checked) .ck-filter label[for="risk-all"],
+body:has(#risk-low:checked) .ck-filter label[for="risk-low"],
+body:has(#risk-caution:checked) .ck-filter label[for="risk-caution"],
+body:has(#risk-high:checked) .ck-filter label[for="risk-high"],
+.ck-filter button.is-on {
+    rotate: -2deg;
+    box-shadow: 0 8px 16px -8px rgba(18, 19, 22, 0.55);
+}
+
+/* ── Vendor / merchant result page: the round letter is a sticker ── */
+.rs-avatar {
+    rotate: -6deg;
+    box-shadow: 0 8px 18px -10px rgba(30, 35, 90, 0.45);
+}
+
+/* ── Settings: the Light/Dark and Monthly/Yearly switches ── */
+.theme-btn,
+.billing-interval-btn {
+    border-radius: 999px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ck-title-row::before {
+        animation: none;
+    }
+    .vd-tabs-row::after,
+    .ref-btn,
+    .ck-ring,
+    .hm-score,
+    #sidebar nav > label svg {
+        transition: none;
+    }
+}
+@media (max-width: 640px) {
+    .vd-tabs-row::after,
+    #panel-reports .ck-stats::after,
+    #panel-watch .ck-stats::after,
+    #panel-watch-merchants .ck-stats::after {
+        display: none;
+    }
+    .ck-title-row::before {
+        display: none;
+    }
+}
+/* mascot height per page, so about 30px (the eyes) shows above the card */
+.vd-tabs-row::after {
+    bottom: -44px;
+}
+.ck-tabs-row::after {
+    bottom: -38px;
+}
+#panel-watch .ck-stats,
+#panel-watch-merchants .ck-stats {
+    margin-bottom: 26px;
+}
+#panel-watch .ck-stats::after,
+#panel-watch-merchants .ck-stats::after {
+    bottom: -44px;
+}

@@ -162,7 +162,8 @@ function setScannedByColumn(on: boolean): void {
     col.className = "cq-a";
     col.style.width = "190px";
     // After Seller, before Platform.
-    cols.insertBefore(col, cols.children[1] || null);
+    const seller = document.getElementById("col-seller");
+    cols.insertBefore(col, (seller && seller.nextSibling) || null);
   } else if (!on && existing) {
     existing.remove();
   }
@@ -176,11 +177,8 @@ function closeHistoryMenu(): void {
 }
 
 function loadHistoryRows(): void {
-  const url = API_BASE + "/history/html" + (historyWho === "me" ? "" : "?who=" + encodeURIComponent(historyWho));
-  const htmx = (window as any).htmx;
-  if (htmx && typeof htmx.ajax === "function") {
-    htmx.ajax("GET", url, { target: "#history-rows", swap: "innerHTML" });
-  }
+  // history.ts builds the address (whose checks, and the Archived tab).
+  reloadHistoryRows();
 }
 
 function pickHistoryWho(who: string): void {

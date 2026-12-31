@@ -31,6 +31,12 @@
         website: "Website",
     };
     const RISKS = ["low", "caution", "high"];
+    // The simple Home (31 Dec): one summary card, the sellers that need a
+    // look and two small cards. False brings back the numbers, the 4-week
+    // chart and the three lists (still in index.html, #hm-classic).
+    const SIMPLE_HOME = true;
+    // The summary card counts the checks of the last this-many days.
+    const SUMMARY_DAYS = 30;
     // How many rows each list on Home shows.
     const ROWS = 3;
     // On / off switch for the updates by themselves.
@@ -39,6 +45,10 @@
     const SLOW_MS = 60000; // otherwise
     const FAST_MAX_MS = 15 * 60 * 1000;
     let checks = null;
+    // The watched list and the vendor / merchant forms, kept from the last
+    // load for the two small cards (null: not loaded or not on this setup).
+    let watchData = null;
+    let formData = null;
     let loading = false;
     let refreshTimer = null;
     // A vendor / merchant check is running, and since when.
@@ -297,6 +307,7 @@
         let list;
         try {
             list = await getJson("/watch?page=" + page);
+            watchData = list;
         }
         catch (e) {
             return lockedColumn(title, t("dash.watch.load_failed", "Could not load the list. Please refresh the page."), view, more);
@@ -358,6 +369,7 @@
         let list;
         try {
             list = await getJson("/vendors?kind=" + kind);
+            formData = list;
         }
         catch (e) {
             return lockedColumn(title, t("dash.watch.load_failed", "Could not load the list. Please refresh the page."), view, more);
@@ -413,6 +425,8 @@
         const run = ++colsRun;
         const m = mode();
         checkingNow = false;
+        watchData = null;
+        formData = null;
         const parts = [Promise.resolve(reviewColumn())];
         if (m !== "none") {
             parts.push(watchColumn());
@@ -424,13 +438,187 @@
             return;
         box.innerHTML = html;
     }
+    /* ---------- the simple Home ---------- */
+    function recentChecks() {
+        const since = Date.now() - SUMMARY_DAYS * 86400000;
+        return (checks || []).filter((c) => new Date(c.created_at).getTime() >= since);
+    }
+    // "19 checks. 2 need a look before you pay." with the counts as stickers.
+    function renderSummary() {
+        const line = document.getElementById("hm-sum-line");
+        const stickers = document.getElementById("hm-stickers");
+        if (!line || !stickers || !checks)
+            return;
+        const list = recentChecks();
+        const count = (level) => list.filter((c) => c.risk_level === level).length;
+        const look = count("high") + count("caution");
+        const merchants = isMerchants();
+        if (!list.length) {
+            line.innerHTML =
+                esc(t("dash.home.sum_empty", "No checks yet.")) +
+                    " <em>" +
+                    esc(t("dash.home.sum_empty_b", "Open a supplier page with the extension.")) +
+                    "</em>";
+            stickers.innerHTML = "";
+            return;
+        }
+        const checksText = (list.length === 1 ? t("dash.home.sum_check_one", "1 check.") : t("dash.home.sum_checks", "{n} checks.")).replace("{n}", String(list.length));
+        const lookText = look
+            ? (look === 1 ? t("dash.home.sum_look_one", "1 needs a look") : t("dash.home.sum_look", "{n} need a look")).replace("{n}", String(look))
+            : t("dash.home.sum_look_none", "Nothing needs a look");
+        const end = look
+            ? merchants
+                ? t("dash.home.sum_end_approve", "before you approve.")
+                : t("dash.home.sum_end_pay", "before you pay.")
+            : ".";
+        line.innerHTML =
+            esc(checksText) + " <em" + (look ? "" : ' class="is-calm"') + ">" + esc(lookText) + "</em>" + (look ? " " : "") + esc(end);
+        const sticker = (cls, mark, text) => '<span class="hm-sticker ' + cls + '"><i>' + mark + "</i>" + esc(text) + "</span>";
+        const tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+        stickers.innerHTML =
+            sticker("is-low", tick, t("dash.home.sum_safe", "{n} safe").replace("{n}", String(count("low")))) +
+                sticker("is-caution", "!", t("dash.home.sum_caution", "{n} caution").replace("{n}", String(count("caution")))) +
+                sticker("is-high", "!", t("dash.home.sum_high", "{n} high risk").replace("{n}", String(count("high"))));
+    }
+    // The sellers that need a look: high and caution, newest first, 3 rows.
+    function renderReview() {
+        const box = document.getElementById("hm-review");
+        if (!box || !checks)
+            return;
+        const risky = checks.filter((c) => c.risk_level === "high" || c.risk_level === "caution");
+        risky.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+        const rows = risky
+            .slice(0, ROWS)
+            .map((c) => {
+            const platform = PLATFORM_NAMES[c.platform] || c.platform;
+            const name = c.seller_name || c.listing_title || platform;
+            const under = [platform, c.seller_name && c.listing_title ? c.listing_title : ""].filter(Boolean).join(" · ");
+            return ('<button type="button" class="hm-line" data-hm-check="' +
+                esc(c.id) +
+                '"><span class="hm-score is-' +
+                esc(c.risk_level) +
+                '">' +
+                esc(c.risk_score) +
+                '</span><span class="hm-line-text"><b>' +
+                esc(name) +
+                "</b><small>" +
+                esc(under) +
+                '</small></span><span class="hm-risk is-' +
+                esc(c.risk_level) +
+                '">' +
+                esc(riskWord(c.risk_level)) +
+                "</span></button>");
+        })
+            .join("");
+        box.innerHTML =
+            '<div class="hm-review-head"><h2>' +
+                esc(t("dash.home.col_review", "Needs a look")) +
+                "</h2><span>" +
+                esc(t("dash.home.review_sub", "high and caution, newest first")) +
+                '</span><button type="button" class="hm-link" data-hm-page="view-history">' +
+                esc(t("dash.home.all_checks", "All checks")) +
+                " →</button></div>" +
+                (rows ||
+                    '<div class="hm-calm"><img src="/images/mascot.svg" alt="" width="56" height="56" decoding="async" /><p>' +
+                        esc(t("dash.home.col_review_empty", "No risky sellers in your checks.")) +
+                        "</p></div>");
+    }
+    // Two small cards (Watching, Vendor / Merchant forms) and one line on
+    // where Safely checks.
+    function renderSide() {
+        const box = document.getElementById("hm-side");
+        if (!box)
+            return;
+        const merchants = isMerchants();
+        const m = mode();
+        const card = (view, cls, icon, title, sub) => '<button type="button" class="hm-mini" data-hm-page="' +
+            view +
+            '"><span class="hm-mini-ico ' +
+            cls +
+            '">' +
+            icon +
+            '</span><span class="hm-mini-text"><b>' +
+            esc(title) +
+            "</b><small>" +
+            esc(sub) +
+            '</small></span><span class="hm-mini-go" aria-hidden="true">→</span></button>';
+        const eye = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+        const form = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5"/></svg>';
+        let html = "";
+        if (m !== "none") {
+            // Watching
+            const wView = merchants ? "view-watch-merchants" : "view-watch";
+            let wTitle;
+            let wSub;
+            if (watchData && !watchData.paid) {
+                wTitle = merchants ? t("dash.nav.watch_merchants_long", "Watched merchants") : t("dash.nav.watch_long", "Watched suppliers");
+                wSub = t("dash.home.mini_watch_locked", "On the Team plan, Safely watches them for you.");
+            }
+            else {
+                const items = (watchData && watchData.items) || [];
+                const n = watchData && typeof watchData.count === "number" ? watchData.count : items.length;
+                const changed = items.filter((i) => i.status === "changed").length;
+                wTitle = (merchants ? t("dash.home.mini_watch_merchants", "Watching {n} merchants") : t("dash.home.mini_watch", "Watching {n} suppliers")).replace("{n}", String(n));
+                wSub = !n
+                    ? merchants
+                        ? t("dash.home.watch_empty_merchant", "No merchants watched yet. Open a merchant and press Watch.")
+                        : t("dash.home.watch_empty", "No suppliers watched yet. Open a check and press Watch.")
+                    : changed
+                        ? t("dash.home.mini_changed", "{n} changed").replace("{n}", String(changed))
+                        : t("dash.watch.status_no_change", "No change");
+            }
+            html += card(wView, "is-peri", eye, wTitle, wSub);
+            // Forms
+            const fView = merchants ? "view-merchants" : "view-vendors";
+            const fTitle = merchants ? t("dash.home.col_merchant_forms", "Merchant forms") : t("dash.home.col_vendor_forms", "Vendor forms");
+            let fSub;
+            if (formData && !formData.paid) {
+                fSub = merchants
+                    ? t("dash.home.mini_merchants_locked", "On the Team plan, Safely checks merchants before you approve.")
+                    : t("dash.home.mini_vendors_locked", "On the Team plan, Safely checks vendors before you pay.");
+            }
+            else {
+                const items = ((formData && formData.items) || []).filter((it) => !it.archived && it.status !== "canceled" && it.status !== "expired");
+                const ready = items.filter((it) => it.status === "ready").length;
+                const waiting = items.filter((it) => it.status === "waiting" || it.status === "sent" || it.status === "invited").length;
+                fSub = !items.length
+                    ? merchants
+                        ? t("dash.home.merchants_empty", "No merchant forms yet. Send one to a merchant to start.")
+                        : t("dash.home.vendors_empty", "No vendor forms yet. Send one to a new supplier to start.")
+                    : [
+                        ready ? t("dash.home.mini_ready", "{n} ready to review").replace("{n}", String(ready)) : "",
+                        waiting ? t("dash.home.mini_waiting", "{n} waiting for answers").replace("{n}", String(waiting)) : "",
+                    ]
+                        .filter(Boolean)
+                        .join(" · ") || t("dash.home.mini_open", "{n} open").replace("{n}", String(items.length));
+            }
+            html += card(fView, "is-sun", form, fTitle, fSub);
+        }
+        // The two biggest first, then how many more.
+        const others = Object.keys(PLATFORM_NAMES).filter((k) => k !== "website" && k !== "alibaba" && k !== "madeinchina");
+        html +=
+            '<p class="hm-where">' +
+                esc(t("dash.home.where_a", "Open a supplier page on")) +
+                " <b>" +
+                esc(PLATFORM_NAMES.alibaba + ", " + PLATFORM_NAMES.madeinchina) +
+                "</b> " +
+                esc(t("dash.home.where_more", "and {n} more. The check starts by itself.").replace("{n}", String(others.length))) +
+                "</p>";
+        box.innerHTML = html;
+    }
     /* ---------- loading ---------- */
     async function renderAll() {
         renderHead();
         renderGreeting();
         renderNumbers();
         renderWeeks();
+        if (SIMPLE_HOME) {
+            renderSummary();
+            renderReview();
+        }
         await renderColumns();
+        if (SIMPLE_HOME)
+            renderSide();
     }
     function stopRefresh() {
         if (refreshTimer !== null)
@@ -519,6 +707,14 @@
         if (!panel)
             return;
         panel.addEventListener("click", onClick);
+        // Which Home shows (SIMPLE_HOME switch).
+        const simple = document.getElementById("hm-simple");
+        const classic = document.getElementById("hm-classic");
+        if (simple)
+            simple.hidden = !SIMPLE_HOME;
+        if (classic)
+            classic.hidden = SIMPLE_HOME;
+        panel.classList.toggle("is-simple", SIMPLE_HOME);
         renderHead();
         renderGreeting();
         // The name arrives from /me a moment later.
@@ -556,8 +752,14 @@
                 return;
             lastMode = mode();
             renderHead();
-            if (checks)
-                renderColumns();
+            if (checks) {
+                renderColumns().then(() => {
+                    if (SIMPLE_HOME) {
+                        renderSummary();
+                        renderSide();
+                    }
+                });
+            }
         }).observe(document.body, { attributes: true, attributeFilter: ["data-checks-for"] });
     }
     if (document.readyState === "loading") {

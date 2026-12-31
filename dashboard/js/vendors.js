@@ -513,13 +513,20 @@ function buildVendorsPage(list) {
         vendorStat(String(c.flagged || 0), vt("dash.vendors.stat_flagged", "high risk"), "high", "high") +
         "</div>";
     // The same bar as History: the title, whose vendors, search, risk.
+    // Each pill shows how many checks it has in the open tab, like Checks.
+    const inTab = list.items.filter((i) => inVendorTab(vendorGroup(i.status), !!i.archived));
+    const riskCount = (risk) => risk === "all" ? inTab.length : inTab.filter((i) => i.risk_level === risk).length;
     const pill = (risk, label) => '<button type="button" data-vendor-risk="' +
         risk +
         '"' +
         (vendorRisk === risk ? ' class="is-on"' : "") +
         ">" +
         vEsc(label) +
-        "</button>";
+        ' <span class="ck-n' +
+        (risk === "all" ? "" : " is-" + risk) +
+        '">' +
+        riskCount(risk) +
+        "</span></button>";
     html +=
         '<div class="ck-tools vd-tools">' +
             '<div class="vd-tools-left"><h2 class="vd-list-title">' +
@@ -536,9 +543,9 @@ function buildVendorsPage(list) {
             '" /></label>' +
             '<div class="ck-filter">' +
             pill("all", t("dash.filter.all", "All")) +
-            pill("low", t("dash.filter.low", "Low")) +
-            pill("caution", t("dash.filter.caution", "Caution")) +
             pill("high", t("dash.filter.high", "High")) +
+            pill("caution", t("dash.filter.caution", "Caution")) +
+            pill("low", t("dash.filter.low", "Low")) +
             "</div></div></div>";
     if (!list.items.length) {
         return (html +
@@ -581,21 +588,20 @@ function buildVendorsPage(list) {
             "</option></select></label></div>";
     if (owner) {
         html +=
-            '<div id="vendor-bulk" class="hidden mb-3 rounded-[20px] border border-line bg-surface px-5 py-3.5">' +
-                '<div class="flex flex-wrap items-center gap-2"><span id="vendor-bulk-count" class="text-[12.5px] font-bold mr-1"></span>' +
-                '<button type="button" data-vendor-archive class="' +
-                V_BTN +
-                '"></button>' +
-                '<button type="button" data-vendor-delete class="px-4 py-2 rounded-full border border-coral/40 text-coral text-[13px] font-bold hover:bg-coral/10 transition">' +
+            // The same black bar as Checks.
+            '<div id="vendor-bulk" class="hidden ck-bulk">' +
+                '<div class="ck-bulk-row"><span id="vendor-bulk-count" class="ck-bulk-count"></span>' +
+                '<button type="button" data-vendor-archive class="ck-bulk-plain"></button>' +
+                '<button type="button" data-vendor-delete class="ck-bulk-del">' +
                 vEsc(vt("dash.vendors.delete", "Delete")) +
-                '</button></div>' +
-                '<div id="vendor-delete-confirm" class="hidden mt-3 pt-3 border-t border-line">' +
-                '<div id="vendor-delete-text" class="text-[12.5px] text-ink leading-relaxed"></div>' +
-                '<div class="flex gap-2 mt-2.5"><button type="button" data-vendor-delete-yes class="px-4 py-2 rounded-full bg-coral text-white text-[13px] font-bold hover:opacity-90 transition">' +
+                '</button><button type="button" data-vendor-unpick class="ck-bulk-plain">' +
+                vEsc(t("dash.common.cancel", "Cancel")) +
+                "</button></div>" +
+                '<div id="vendor-delete-confirm" class="hidden ck-bulk-confirm">' +
+                '<p id="vendor-delete-text"></p>' +
+                '<div class="ck-bulk-row"><button type="button" data-vendor-delete-yes class="ck-bulk-yes">' +
                 vEsc(vt("dash.vendors.delete_yes", "Delete for good")) +
-                '</button><button type="button" data-vendor-delete-no class="' +
-                V_BTN +
-                '">' +
+                '</button><button type="button" data-vendor-delete-no class="ck-bulk-plain">' +
                 vEsc(t("dash.common.cancel", "Cancel")) +
                 "</button></div></div></div>";
     }
@@ -609,7 +615,7 @@ function buildVendorsPage(list) {
             (owner ? '<col style="width:44px" />' : "") +
             "<col />" +
             (allTeam ? '<col class="cq-a" style="width:170px" />' : "") +
-            '<col class="vd-col-status" style="width:170px" /><col class="cq-b" style="width:130px" /><col class="vd-col-open" style="width:96px" /></colgroup>' +
+            '<col class="vd-col-status" style="width:170px" /><col class="cq-b" style="width:150px" /></colgroup>' +
             "<thead><tr>" +
             (owner
                 ? '<th class="vd-pick"><input type="checkbox" data-vendor-pick-all aria-label="' +
@@ -626,13 +632,13 @@ function buildVendorsPage(list) {
             vEsc(t("dash.watch.col_status", "Status")) +
             '</th><th class="cq-b">' +
             vEsc(t("dash.table.risk", "Risk")) +
-            "</th><th></th></tr></thead><tbody>";
+            "</th></tr></thead><tbody>";
     rows.forEach((item) => {
         const who = item.invited_by_you
             ? t("dash.watch.added_by_you", "You")
             : item.invited_by_name || item.invited_by || "—";
         html +=
-            '<tr class="vd-row" data-vendor-row data-vendor-id="' +
+            '<tr class="vd-row" tabindex="0" data-vendor-row data-vendor-id="' +
                 vEsc(item.id) +
                 '" data-vendor-group="' +
                 vendorGroup(item.status) +
@@ -668,11 +674,8 @@ function buildVendorsPage(list) {
                 vendorStatusPill(item.status) +
                 '</td><td class="cq-b">' +
                 vendorRiskPill(item.risk_level, item.risk_score) +
-                '</td><td class="ck-right"><button type="button" data-vendor-open="' +
-                vEsc(item.id) +
-                '" class="vd-open">' +
-                vEsc(t("dash.watch.open", "Open")) +
-                "</button></td></tr>";
+                // The whole row opens the check (no Open button), like Checks.
+                "</td></tr>";
     });
     html +=
         '</tbody></table><div id="vendor-no-match" class="hidden text-center text-muted text-[13.5px] py-12">' +
@@ -851,7 +854,7 @@ function redrawVendorList() {
     const body = vendorsBody();
     if (!body || !vendorList)
         return;
-    const keepInvite = document.getElementById("vendor-invite")?.outerHTML;
+    const keepInvite = inviteBoxHtml();
     body.innerHTML = buildVendorsPage(vendorList);
     const fresh = document.getElementById("vendor-invite");
     if (keepInvite && fresh)
@@ -1047,8 +1050,8 @@ function vendorScoreCard(d) {
 // Free plan: the short page (score, level, top 3 reasons) - no
 // actions, answers, files or full details.
 const vendorIsFree = (d) => d.full_result === false;
-const V_PANEL = "mt-4 bg-surface border border-line rounded-2xl p-4";
-const V_PANEL_TITLE = "text-[11.5px] font-bold uppercase tracking-wide text-muted";
+const V_PANEL = "vd-panel mt-4 bg-surface border border-line rounded-2xl p-4";
+const V_PANEL_TITLE = "vd-panel-title text-[11.5px] font-bold uppercase tracking-wide text-muted";
 // "Your decision": Approve / Reject / Ask for more info, who decided
 // and the note. The note boxes open inside it. Only once there is a
 // result.
@@ -1924,12 +1927,19 @@ function showVendorList() {
         history.pushState(null, "", vendorsPath());
     loadVendors();
 }
+// The round arrow of the refresh buttons.
+const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>';
 // The Refresh button on the list and on one vendor's page: asks the
 // server again and shows the newest status, score and message.
 function vendorRefreshButton() {
-    return ('<button type="button" data-vendor-refresh class="rs-back vd-refresh">' +
-        '<svg class="vd-refresh-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>' +
+    return (
+    // An icon only (the word is for screen readers and the tooltip).
+    '<button type="button" data-vendor-refresh class="ref-btn" title="' +
         vEsc(vt("dash.vendors.refresh", "Refresh")) +
+        '" aria-label="' +
+        vEsc(vt("dash.vendors.refresh", "Refresh")) +
+        '">' +
+        REFRESH_ICON +
         "</button>");
 }
 // The vendor or merchant still has the form, or the check is running:
@@ -2019,7 +2029,13 @@ async function loadVendors() {
         // A choice that is no longer allowed (left the team...): back to mine.
         if (vendorList.who)
             vendorWho = vendorList.who;
+        // An open invite box (Refresh, a team choice) keeps what was typed.
+        const box = document.getElementById("vendor-invite");
+        const keepInvite = box && !box.classList.contains("hidden") ? inviteBoxHtml() : undefined;
         body.innerHTML = buildVendorsPage(vendorList);
+        const fresh = document.getElementById("vendor-invite");
+        if (keepInvite && fresh)
+            fresh.outerHTML = keepInvite;
         filterVendorRows();
         // The count next to Vendors / Merchants in the menu (nav_fold.ts).
         setNavBadge(vendorKind, (vendorList.counts && vendorList.counts.to_review) || 0);
@@ -2167,6 +2183,30 @@ function showVendorLink(link) {
     rememberVendorLink(vendorOpenId, link);
     redrawLinkPanel();
 }
+// The open invite box as HTML, with what was typed in it. The page is
+// drawn again after an invite or a filter change; a copy of the HTML
+// alone would lose the typed values (they live in the fields, not in
+// the HTML), so they are written into it first.
+function inviteBoxHtml() {
+    const box = document.getElementById("vendor-invite");
+    if (!box)
+        return undefined;
+    box.querySelectorAll("input").forEach((el) => {
+        if (el.type === "checkbox" || el.type === "radio") {
+            el.toggleAttribute("checked", el.checked);
+        }
+        else if (el.type !== "file") {
+            el.setAttribute("value", el.value);
+        }
+    });
+    box.querySelectorAll("textarea").forEach((el) => {
+        el.textContent = el.value;
+    });
+    box.querySelectorAll("select").forEach((el) => {
+        Array.from(el.options).forEach((o) => o.toggleAttribute("selected", o.selected));
+    });
+    return box.outerHTML;
+}
 async function sendInvites() {
     const val = (id) => (document.getElementById(id)?.value || "").trim();
     const listMode = !document.querySelector('[data-vendor-panel="list"]')?.classList.contains("hidden");
@@ -2201,7 +2241,9 @@ async function sendInvites() {
         const page = vendorsBody();
         const invite = document.getElementById("vendor-invite");
         if (page && invite) {
-            const keep = invite.outerHTML;
+            // What was typed stays in the form, so a second invite only
+            // needs small changes (inviteBoxHtml).
+            const keep = inviteBoxHtml() || invite.outerHTML;
             page.innerHTML = buildVendorsPage(vendorList);
             const fresh = document.getElementById("vendor-invite");
             if (fresh)
@@ -2477,6 +2519,13 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         // Enter in "Check an account" runs the check.
         body.addEventListener("keydown", (e) => {
+            // Enter on a focused list row opens it.
+            const el = e.target;
+            if (e.key === "Enter" && el.matches && el.matches("tr[data-vendor-row]")) {
+                e.preventDefault();
+                openVendor(el.dataset.vendorId);
+                return;
+            }
             if (e.key === "Enter" && e.target.id === "vendor-account-input") {
                 e.preventDefault();
                 checkVendorAccount();
@@ -2502,6 +2551,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 const label = more.querySelector("span");
                 if (label)
                     label.textContent = all ? t("dash.detail.show_less", "Show less") : more.dataset.more || "";
+                return;
+            }
+            // A click anywhere on a list row opens it, except on its tick box.
+            const listRow = on("data-vendor-row");
+            if (listRow && !target.closest(".vd-pick")) {
+                openVendor(listRow.dataset.vendorId);
                 return;
             }
             const tabPick = on("data-vendor-tab");
@@ -2534,6 +2589,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 deleteVendorChecks();
                 return;
             }
+            if (on("data-vendor-unpick")) {
+                vendorPicked.clear();
+                body.querySelectorAll("input[data-vendor-pick], input[data-vendor-pick-all]").forEach((b) => (b.checked = false));
+                updateVendorBulk();
+                return;
+            }
             if (on("data-vendor-delete-no")) {
                 document.getElementById("vendor-delete-confirm")?.classList.add("hidden");
                 return;
@@ -2551,7 +2612,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const riskPick = on("data-vendor-risk");
             if (riskPick && vendorList) {
                 vendorRisk = riskPick.dataset.vendorRisk || "all";
-                const keepInvite = document.getElementById("vendor-invite")?.outerHTML;
+                const keepInvite = inviteBoxHtml();
                 body.innerHTML = buildVendorsPage(vendorList);
                 const fresh = document.getElementById("vendor-invite");
                 if (keepInvite && fresh)

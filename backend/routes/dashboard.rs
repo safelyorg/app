@@ -1,7 +1,7 @@
 use crate::handlers::dashboard::{
-    delete_account, disconnect_google, get_avatar, get_history, get_history_html, get_history_item,
-    get_history_people, get_me, get_reports, get_reports_html, update_checks_for, update_me,
-    upload_avatar,
+    archive_checks, delete_account, delete_history_item, disconnect_google, get_avatar,
+    get_history, get_history_html, get_history_item, get_history_people, get_me, get_reports,
+    get_reports_html, update_checks_for, update_me, upload_avatar,
 };
 use crate::handlers::pdf::download_evidence_pdf;
 use crate::handlers::watch::{get_watch_list, post_stop_watch, post_watch};
@@ -16,7 +16,12 @@ pub fn dashboard_routes() -> Router<Pool<Postgres>> {
         .route("/api/v1/history", get(get_history))
         .route("/api/v1/history/html", get(get_history_html))
         .route("/api/v1/history/people", get(get_history_people))
-        .route("/api/v1/history/{id}", get(get_history_item))
+        // Checks page: archive / bring back, and delete (31 Dec)
+        .route("/api/v1/history/archive", post(archive_checks))
+        .route(
+            "/api/v1/history/{id}",
+            get(get_history_item).delete(delete_history_item),
+        )
         .route("/api/v1/history/{id}/pdf", get(download_evidence_pdf))
         .route("/api/v1/reports", get(get_reports))
         .route("/api/v1/reports/html", get(get_reports_html))

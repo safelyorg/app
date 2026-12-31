@@ -17,6 +17,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (historyRowsBody) {
         historyRowsBody.addEventListener("click", (e) => {
             const target = e.target;
+            // The tick box (history.ts) does not open the check.
+            if (target.closest(".ck-pick"))
+                return;
             const row = target.closest(".history-row");
             if (row)
                 openDetail(row.dataset.id);
@@ -26,6 +29,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     // inserting the real rows - the rows don't exist yet until then.
     document.body.addEventListener("htmx:afterSwap", (event) => {
         if (event.target.id === "history-rows" || event.target.id === "report-rows") {
+            if (event.target.id === "history-rows")
+                addCheckPicks();
             renderStats();
         }
     });
@@ -35,7 +40,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const listFailed = (target) => {
         if (!target || (target.id !== "history-rows" && target.id !== "report-rows"))
             return;
-        const cols = target.id === "history-rows" ? 6 : 5;
+        const cols = target.id === "history-rows" ? 7 : 5;
         target.innerHTML =
             '<tr><td colspan="' +
                 cols +
@@ -60,6 +65,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 .then((res) => (res.ok ? res.text() : Promise.reject(new Error("status " + res.status))))
                 .then((html) => {
                 target.innerHTML = html;
+                if (id === "history-rows")
+                    addCheckPicks();
                 renderStats();
             })
                 .catch((err) => {

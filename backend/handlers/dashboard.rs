@@ -4,7 +4,8 @@ use crate::services::features::fraud_reports::already_reported;
 use crate::services::features::results::{sees_full_results, trim_to_free};
 use crate::services::features::team::plan_holder;
 use crate::services::features::team_history::{
-    HistoryWho, email_of, history_choices, scan_owner_for_viewer, team_history, team_reports,
+    HistoryWho, delete_check, email_of, history_choices, scan_owner_for_viewer,
+    set_checks_archived, team_history, team_reports,
 };
 use crate::services::features::translation::get_or_create_translation;
 use crate::services::features::watch::is_watched;
@@ -17,7 +18,9 @@ use crate::{
             clean_checks_for, delete_user_account, is_admin, own_checks_for, set_checks_for,
             unlink_google_account,
         },
-        features::history::{get_history_detail, get_user_history, get_user_reports},
+        features::history::{
+            get_history_detail, get_user_history, get_user_history_in, get_user_reports,
+        },
         features::reviews::{detect_image_type, save_review_photo},
         features::signals::platform_display_name,
         features::templates::get_tera,
@@ -73,7 +76,30 @@ struct HistoryRow {
 pub struct HistoryHtmlQuery {
     #[serde(default)]
     pub who: Option<String>,
+    /// "1": the Archived tab (My scans only).
+    #[serde(default)]
+    pub archived: Option<String>,
 }
+
+/// ?archived=1 (or "true") asks for the Archived tab.
+fn wants_archived(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), Some("1") | Some("true"))
+}
+
+/// POST /api/v1/history/archive: {"ids": [...], "archive": true|false}
+#[derive(Debug, Deserialize)]
+pub struct ArchiveChecksRequest {
+    pub ids: Vec<Uuid>,
+    #[serde(default = "archive_default")]
+    pub archive: bool,
+}
+
+fn archive_default() -> bool {
+    true
+}
+
+/// Most checks archived in one go.
+const MAX_ARCHIVE_IDS: usize = 500;
 
 #[derive(Serialize)]
 struct ReportRow {
@@ -139,6 +165,8 @@ pub async fn get_history(
         .map_err(|_| DashboardError::InternalError("Failed to verify session".to_string()))?
         .ok_or(DashboardError::Unauthorized)?;
 
+    // Archived checks are left out (history.rs), so Home's summary
+    // does not count them.
     let items = get_user_history(&pool, user_id)
         .await
         .map_err(|e| DashboardError::InternalError(e.to_string()))?;
@@ -180,12 +208,15 @@ pub async fn get_history_html(
             .into_iter()
             .map(|t| (t.item, t.scanned_by_id, t.scanned_by))
             .collect(),
-        None => get_user_history(&pool, user_id)
-            .await
-            .map_err(|e| DashboardError::InternalError(e.to_string()))?
-            .into_iter()
-            .map(|item| (item, user_id, String::new()))
-            .collect(),
+        None => {
+            // My scans: the list, or the Archived tab (?archived=1).
+            get_user_history_in(&pool, user_id, wants_archived(q.archived.as_deref()))
+                .await
+                .map_err(|e| DashboardError::InternalError(e.to_string()))?
+                .into_iter()
+                .map(|item| (item, user_id, String::new()))
+                .collect()
+        }
     };
 
     let rows: Vec<HistoryRow> = items
@@ -358,6 +389,54 @@ pub async fn get_history_item(
         }
         None => Err(DashboardError::NotFound("Not found".to_string())),
     }
+}
+
+/// POST /api/v1/history/archive
+///
+/// Archives the ticked checks on the Checks page, or brings them back
+/// ("archive": false). Only the person's own scans change (team_history.rs
+/// set_checks_archived); others are skipped.
+pub async fn archive_checks(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Json(req): Json<ArchiveChecksRequest>,
+) -> Result<Json<Value>, DashboardError> {
+    let user_id = extract_user_id(&headers, &pool)
+        .await
+        .map_err(|_| DashboardError::InternalError("Failed to verify session".to_string()))?
+        .ok_or(DashboardError::Unauthorized)?;
+    if req.ids.is_empty() || req.ids.len() > MAX_ARCHIVE_IDS {
+        return Err(DashboardError::BadRequest(
+            "Choose between 1 and 500 checks".to_string(),
+        ));
+    }
+    let changed = set_checks_archived(&pool, user_id, &req.ids, req.archive)
+        .await
+        .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+    Ok(Json(json!({ "success": true, "changed": changed })))
+}
+
+/// DELETE /api/v1/history/{id}
+///
+/// Deletes one check for good (team_history.rs delete_check). Only the
+/// person who made the scan can; anything else is "not found", so it
+/// does not tell whether the scan exists.
+pub async fn delete_history_item(
+    State(pool): State<Pool<Postgres>>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Value>, DashboardError> {
+    let user_id = extract_user_id(&headers, &pool)
+        .await
+        .map_err(|_| DashboardError::InternalError("Failed to verify session".to_string()))?
+        .ok_or(DashboardError::Unauthorized)?;
+    let deleted = delete_check(&pool, user_id, id)
+        .await
+        .map_err(|e| DashboardError::InternalError(e.to_string()))?;
+    if !deleted {
+        return Err(DashboardError::NotFound("Not found".to_string()));
+    }
+    Ok(Json(json!({ "success": true })))
 }
 
 /// GET /api/v1/history/people
@@ -777,7 +856,16 @@ pub async fn disconnect_google(
 
 #[cfg(test)]
 mod tests {
-    use super::website_link;
+    use super::{wants_archived, website_link};
+
+    #[test]
+    fn the_archived_tab_is_asked_for_with_1_or_true() {
+        assert!(wants_archived(Some("1")));
+        assert!(wants_archived(Some(" true ")));
+        assert!(!wants_archived(None));
+        assert!(!wants_archived(Some("0")));
+        assert!(!wants_archived(Some("yes please")));
+    }
 
     #[test]
     fn a_typed_website_becomes_a_safe_link() {

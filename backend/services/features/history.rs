@@ -21,9 +21,23 @@ use uuid::Uuid;
 /// one reported and four not, and this correctly shows that difference,
 /// instead of marking all five as reported the moment any one of them
 /// gets flagged.
+///
+/// Archived checks (Checks page, analysis.archived_at) are left out; the
+/// Archived tab uses get_user_history_in(.., true).
 pub async fn get_user_history(
     pool: &Pool<Postgres>,
     user_id: Uuid,
+) -> Result<Vec<HistoryItem>, Error> {
+    get_user_history_in(pool, user_id, false).await
+}
+
+/// The Checks list (archived = false) or the Archived tab (true). Each
+/// listing's newest scan decides where the listing shows, so a listing
+/// scanned again after it was archived is back in the list.
+pub async fn get_user_history_in(
+    pool: &Pool<Postgres>,
+    user_id: Uuid,
+    archived: bool,
 ) -> Result<Vec<HistoryItem>, Error> {
     query_as::<_, HistoryItem>(
         "
@@ -43,18 +57,21 @@ pub async fn get_user_history(
                     WHERE fr.seller_id = s.id
                       AND fr.user_id = a.user_id
                       AND fr.listing_url = l.listing_url
-                ) AS reported
+                ) AS reported,
+                (a.archived_at IS NOT NULL) AS is_archived
             FROM analysis a
             JOIN listings l ON a.listing_id = l.id
             JOIN sellers s ON l.seller_id = s.id
             WHERE a.user_id = $1
             ORDER BY s.id, COALESCE(l.listing_id, l.listing_url), a.created_at DESC
         ) sub
+        WHERE is_archived = $2
         ORDER BY created_at DESC
         LIMIT 200
         ",
     )
     .bind(user_id)
+    .bind(archived)
     .fetch_all(pool)
     .await
 }
