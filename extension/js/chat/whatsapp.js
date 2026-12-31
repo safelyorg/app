@@ -128,6 +128,57 @@
             "";
         return name.trim().slice(0, 120);
     }
+    // True when the user sent this message (Dec 31: in a real chat every
+    // message was read as the other person's, so a question the user typed
+    // never counted as asked). WhatsApp changes its page often, so several
+    // signs are read, the surest first:
+    // 1. the bubble's class: "message-in" (theirs) or "message-out" (mine);
+    // 2. the sent / delivered / read ticks or the clock (only mine have them);
+    // 3. WhatsApp's id: "true_…" mine, "false_…" theirs;
+    // 4. where the bubble sits: mine are on the right of the chat.
+    function isMine(el, id, textEl, pane) {
+        if (el.closest(".message-in") || el.querySelector(".message-in"))
+            return false;
+        if (el.closest(".message-out") || el.querySelector(".message-out"))
+            return true;
+        const ticks = el.querySelector('[data-icon*="check"], [data-icon*="dblcheck"], [data-icon="msg-time"], [data-icon*="clock"], ' +
+            '[aria-label*="Read" i], [aria-label*="Delivered" i], [aria-label*="Sent" i], ' +
+            '[aria-label*="Lida" i], [aria-label*="Entregue" i], [aria-label*="Enviada" i]');
+        if (ticks)
+            return true;
+        if (id.indexOf("true_") === 0)
+            return true;
+        if (id.indexOf("false_") === 0)
+            return false;
+        // The bubble's place: nearer the right edge than the left one.
+        const box = (textEl || el).getBoundingClientRect();
+        const area = pane.getBoundingClientRect();
+        if (!box.width || !area.width)
+            return false;
+        return area.right - box.right < box.left - area.left;
+    }
+    // A message's own words, and the words of the message it quotes (a
+    // reply). WhatsApp shows the quoted message inside the bubble, above
+    // the reply, as a small box you can click; its words are not the reply.
+    const QUOTE_BOX = '.quoted-mention, [data-testid*="quoted"], [aria-label*="Quoted" i], [aria-label*="Mensagem citada" i], div[role="button"]';
+    function messageText(el) {
+        const all = Array.from(el.querySelectorAll(".selectable-text"));
+        // The outermost text spans only (a span inside another is the same text).
+        const spans = all.filter((x) => !all.some((y) => y !== x && y.contains(x)));
+        const inQuote = (x) => {
+            const box = x.closest(QUOTE_BOX);
+            // A quoted message can also carry its own data-id inside the bubble.
+            return (!!box && el.contains(box)) || x.closest("[data-id]") !== el;
+        };
+        const own = spans.filter((x) => !inQuote(x));
+        const quoted = spans.filter(inQuote);
+        const textEl = own.length ? own[own.length - 1] : spans.length ? spans[spans.length - 1] : null;
+        let quote = "";
+        const quoteEl = quoted[0] || el.querySelector(".quoted-mention");
+        if (quoteEl && quoteEl !== textEl)
+            quote = (quoteEl.innerText || quoteEl.textContent || "").trim();
+        return { textEl, quote };
+    }
     // The open chat's messages that have text, oldest first. A message
     // quoted inside another one is not read twice.
     function readMessages() {
@@ -139,17 +190,15 @@
             if (el.parentElement && el.parentElement.closest("[data-id]"))
                 return;
             const id = el.getAttribute("data-id") || "";
-            const textEl = el.querySelector(".copyable-text .selectable-text") ||
-                el.querySelector(".selectable-text");
-            const text = ((textEl && (textEl.innerText || textEl.textContent)) || "").trim();
-            if (!id || !text)
+            const { textEl, quote } = messageText(el);
+            const own = ((textEl && (textEl.innerText || textEl.textContent)) || "").trim();
+            if (!id || !own)
                 return;
-            // The user's own messages: WhatsApp's id starts with "true_", the
-            // bubble is a "message-out", or it shows the sent / delivered
-            // ticks (only the user's own messages have them).
-            const me = id.indexOf("true_") === 0 ||
-                !!el.closest(".message-out") ||
-                !!el.querySelector('[data-icon="msg-check"], [data-icon="msg-dblcheck"], [data-icon="msg-time"]');
+            // A reply that quotes an earlier message: the quote goes with it, so
+            // Claude sees which question it answers (Dec 31: "Lala land" was read
+            // as the quoted question "what's your company name").
+            const text = quote ? '[replying to: "' + quote.slice(0, 200) + '"] ' + own : own;
+            const me = isMine(el, id, textEl, main);
             const pre = el.querySelector("[data-pre-plain-text]");
             const at = pre ? ((pre.getAttribute("data-pre-plain-text") || "").match(/\[([^\]]+)\]/) || [])[1] || null : null;
             out.push({ id, me, text, at });
@@ -231,11 +280,18 @@
         ["Safely Sans", "fonts/inter-700.woff2", "700"],
         ["Safely Sans", "fonts/inter-800.woff2", "800"],
         ["Safely Display", "fonts/gasoek-one.woff2", "400"],
+        // The website's fonts (31 Dec): Inter Tight for the text, Instrument
+        // Serif for the sentence and the score.
+        ["Safely Tight", "fonts/inter-tight-400.woff2", "400"],
+        ["Safely Tight", "fonts/inter-tight-500.woff2", "500"],
+        ["Safely Tight", "fonts/inter-tight-600.woff2", "600"],
+        ["Safely Serif", "fonts/instrument-serif-400.woff2", "400"],
+        ["Safely Serif", "fonts/instrument-serif-400-italic.woff2", "400", "italic"],
     ];
-    FONTS.forEach(([family, file, weight]) => {
+    FONTS.forEach(([family, file, weight, style]) => {
         fetch(chrome.runtime.getURL(file))
             .then((res) => res.arrayBuffer())
-            .then((data) => new FontFace(family, data, { weight, display: "swap" }).load())
+            .then((data) => new FontFace(family, data, { weight, style: style || "normal", display: "swap" }).load())
             .then((face) => document.fonts.add(face))
             .catch(() => undefined);
     });
@@ -1108,6 +1164,335 @@
         const free = !c.result || c.result.full_result === false;
         return topHtml(c) + (free ? lockHtml() : "") + (SHOW_DETAILS_IN_PANEL ? detailsHtml(c) : "") + endHtml(c);
     }
+    // ════════════════════════════════════════════════════════════════
+    // The new look (31 Dec): like the website, and the questions flow up.
+    // One question at a time in the middle; a sent one moves up and becomes
+    // a small line ("Sent · waiting", then the answer in green); the next
+    // one rises from below. Nothing is removed: every line can be asked
+    // again, and older lines scroll into view with the mouse wheel. Switch: false brings
+    // back the list and the earlier result screen.
+    const NEW_LOOK = true;
+    // Sizes in px (css/chat.css .sfc-card heights match).
+    const FLOW_ROW = 54; // a small line, with its gap
+    const FLOW_CARD = 144; // the question to ask now
+    const FLOW_GAP = 12;
+    const FLOW_PEEK = 46; // how much of the next question shows
+    const FLOW_SHOWN = 2; // small lines shown above the question
+    const FLOW_WHEEL = 36; // wheel distance (px) for one line
+    // Questions done, the newest first (kept while the panel redraws).
+    let doneOrder = [];
+    // Where the wheel has moved the questions (Dec 31: the "+N earlier"
+    // button is gone; the wheel moves the lines instead). Above 0: that many
+    // older lines brought down into view. Below 0: that many later
+    // questions brought up, to read or send one before its turn.
+    let flowScroll = 0;
+    let wheelSum = 0;
+    let flowShown = null; // the state the flow shows
+    function flowCurrent(c) {
+        const open = c.questions.filter((q) => q.state === "open");
+        return open.find((q) => q.field === REQUIRED_FIELD) || open[0] || null;
+    }
+    function flowCard(q, i, total) {
+        const required = q.field === REQUIRED_FIELD;
+        const f = esc(q.field);
+        return ('<div class="sfc-card" data-field="' +
+            f +
+            '"><div class="sfc-full"><div class="sfc-k"><span class="sfc-k-lead"></span><span class="sfc-k-n">' +
+            esc(tr("{a} of {t}", { a: i + 1, t: total })) +
+            '</span></div><div class="sfc-qt">' +
+            esc(q.question) +
+            '</div><div class="sfc-acts"><span class="sfc-why">' +
+            esc(q.label) +
+            "</span>" +
+            (required
+                ? ""
+                : '<button type="button" class="sfc-skip" data-sfc="skip" data-field="' + f + '">' + ICON_SKIP + "<span>" + esc(tr("Skip")) + "</span></button>") +
+            '<button type="button" class="sfc-send" data-sfc="send" data-field="' +
+            f +
+            '">' +
+            ICON_SEND +
+            "<span>" +
+            esc(tr("Send")) +
+            '</span></button></div></div><div class="sfc-mini"><span class="sfc-mdot">' +
+            CHECK_ICON +
+            '</span><div class="sfc-mt"><b>' +
+            esc(q.label) +
+            '</b><span class="sfc-mv"></span></div><span class="sfc-tag"></span><button type="button" class="sfc-again" data-sfc="ask-again" data-field="' +
+            f +
+            '" title="' +
+            esc(tr("Ask again")) +
+            '" aria-label="' +
+            esc(tr("Ask again")) +
+            '">' +
+            ICON_AGAIN +
+            "</button></div></div>");
+    }
+    // The questions' screen, drawn once per check; flowUpdate() then only
+    // moves the cards, so they glide.
+    function flowHtml(c) {
+        const lang = window.__safelyI18n ? window.__safelyI18n.getLang() : "en";
+        return ('<div class="sfc-flow" data-check="' +
+            esc(c.id) +
+            '" data-lang="' +
+            esc(lang) +
+            '">' +
+            V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp") +
+            '<div class="sfc-prog"><div class="sfc-big"><span class="sfc-big-n">0</span><small>/' +
+            c.questions.length +
+            "</small></div><p>" +
+            esc(tr("answers in.")) +
+            '<br><span class="sfc-prog-sub"></span></p></div><div class="sfc-segs">' +
+            c.questions.map(() => "<i></i>").join("") +
+            '</div><div class="sfc-stage">' +
+            c.questions.map((q, i) => flowCard(q, i, c.questions.length)).join("") +
+            '<div class="sfc-card sfc-card-end" data-field=""><div class="sfc-full"><div class="sfc-k"><span class="sfc-k-lead">' +
+            esc(tr("All asked")) +
+            '</span></div><div class="sfc-qt">' +
+            esc(tr("Every question is asked. Check when you're ready.")) +
+            '</div></div></div></div><div class="sfc-q-note"></div><button type="button" class="safely-btn safely-btn-dark safely-btn-full sfc-run" data-sfc="run">' +
+            esc(tr("Check this business")) +
+            '</button><div class="safely-foot sfc-run-foot"></div></div>');
+    }
+    // Moves every card to its place for the check's state.
+    function flowUpdate(c, flow) {
+        flowShown = c;
+        const byField = {};
+        c.questions.forEach((q) => (byField[q.field] = q));
+        // Newly done questions go first; ones opened again leave the list.
+        doneOrder = doneOrder.filter((f) => byField[f] && byField[f].state !== "open");
+        c.questions.forEach((q) => {
+            if (q.state !== "open" && doneOrder.indexOf(q.field) === -1) {
+                doneOrder.unshift(q.field);
+                // Something new happened: back to the question to ask.
+                flowScroll = 0;
+            }
+        });
+        const answered = c.questions.filter((q) => q.state === "answered").length;
+        const must = byField[REQUIRED_FIELD];
+        flow.querySelector(".sfc-big-n").textContent = String(answered);
+        flow.querySelector(".sfc-prog-sub").textContent =
+            must && must.state !== "answered" ? tr("The company name comes first.") : tr("You can check now, or ask more.");
+        flow.querySelectorAll(".sfc-segs i").forEach((seg, i) => {
+            const q = c.questions[i];
+            seg.className = !q ? "" : q.state === "answered" ? "sfc-on" : q.state === "asked" ? "sfc-wt" : q.state === "skipped" ? "sfc-sk" : "";
+        });
+        const noteEl = flow.querySelector(".sfc-q-note");
+        noteEl.textContent = note;
+        noteEl.style.display = note ? "" : "none";
+        const run = flow.querySelector(".sfc-run");
+        run.disabled = !c.can_run;
+        flow.querySelector(".sfc-run-foot").textContent = c.can_run
+            ? tr("Uses 1 scan. You can check before every answer is in.")
+            : tr("Needs the company name · uses 1 scan");
+        const current = flowCurrent(c);
+        const open = c.questions.filter((q) => q.state === "open" && q !== current);
+        const done = doneOrder.filter((f) => byField[f]);
+        const cards = flow.querySelectorAll(".sfc-card");
+        const place = (el, cls, y, opacity, scale = 1, z = "") => {
+            el.className = "sfc-card " + cls + (el.dataset.field ? "" : " sfc-card-end");
+            el.style.transform = "translateY(" + y + "px)" + (scale !== 1 ? " scale(" + scale + ")" : "");
+            el.style.opacity = String(opacity);
+            el.style.zIndex = z;
+        };
+        const stage = flow.querySelector(".sfc-stage");
+        // The newest FLOW_SHOWN lines sit above the question; older ones wait
+        // above the stage and come down with the wheel (flowScroll lines).
+        // Later questions wait below and come up with the wheel (flowScroll
+        // below 0), one whole question per notch.
+        const older = Math.max(0, done.length - FLOW_SHOWN);
+        const later = current ? open.length : 0;
+        flowScroll = Math.max(-later, Math.min(flowScroll, older));
+        const down = Math.max(0, -flowScroll); // later questions brought up
+        const step = FLOW_CARD + FLOW_GAP;
+        const curY = Math.min(done.length, FLOW_SHOWN) * FLOW_ROW;
+        // Browsing later questions: the one brought up sits at the top of the
+        // stage, everything above it fades out.
+        const shift = down ? -curY - down * step : Math.max(0, flowScroll) * FLOW_ROW;
+        cards.forEach((el) => {
+            const field = el.dataset.field || "";
+            const q = byField[field];
+            const at = done.indexOf(field);
+            if (at !== -1) {
+                // Line `at` (0 = the newest) sits `at + 1` rows above the question.
+                const y = curY - (at + 1) * FLOW_ROW + shift;
+                const above = y < -FLOW_ROW / 2 || down > 0;
+                place(el, above ? "sfc-done sfc-above" : "sfc-done", y, above ? 0 : 1);
+            }
+            else if ((current && q === current) || (!current && !field)) {
+                const y = curY + shift;
+                const above = y < -FLOW_CARD / 2 || down > 0;
+                place(el, above ? "sfc-cur sfc-above" : "sfc-cur", y, above ? 0 : 1);
+            }
+            else if (q && down) {
+                // Browsing later questions: each one whole, one under the other.
+                const n = open.indexOf(q);
+                const y = curY + shift + (n + 1) * step;
+                // The one brought to the middle can be sent; the next one peeks.
+                const seen = n <= down && y >= 0;
+                place(el, n === down - 1 ? "sfc-cur sfc-browse" : "sfc-next", y, seen ? 1 : 0);
+            }
+            else if (q) {
+                const n = open.indexOf(q);
+                const y = curY + shift + FLOW_CARD + FLOW_GAP + Math.min(n, 1) * 22;
+                // The first next card covers the ones after it.
+                place(el, "sfc-next", y, n === 0 ? 1 : n === 1 ? 0.55 : 0, n === 0 ? 1 : 0.96, String(Math.max(0, 2 - n)));
+            }
+            else {
+                place(el, "sfc-hidden", curY + shift + FLOW_CARD + 60, 0);
+            }
+        });
+        const height = curY + FLOW_CARD + (open.length ? FLOW_GAP + FLOW_PEEK : 0);
+        // A soft fade at the top says there are more lines above.
+        stage.classList.toggle("sfc-more-above", flowScroll < older || down > 0);
+        stage.style.height = height + "px";
+        // The words on each card for its state.
+        cards.forEach((el) => {
+            const q = byField[el.dataset.field || ""];
+            if (!q)
+                return;
+            const lead = el.querySelector(".sfc-k-lead");
+            lead.textContent =
+                q === current
+                    ? q.field === REQUIRED_FIELD
+                        ? tr("Ask this first")
+                        : tr("Ask next")
+                    : tr("Next question");
+            const mini = el.querySelector(".sfc-mini");
+            const kind = q.state === "answered" ? "sfc-ok" : q.state === "asked" ? "sfc-wt" : q.state === "skipped" ? "sfc-sk" : "";
+            mini.className = "sfc-mini " + kind;
+            el.querySelector(".sfc-mv").textContent =
+                q.state === "answered"
+                    ? q.answer
+                        ? "\u201c" + q.answer + "\u201d"
+                        : ""
+                    : q.state === "asked"
+                        ? tr("Sent · waiting for the answer")
+                        : q.state === "skipped"
+                            ? tr("Skipped · tap \u21bb to ask later")
+                            : tr("Not sent yet");
+            el.querySelector(".sfc-tag").textContent =
+                q.state === "answered" ? tr("Answered") : q.state === "asked" ? tr("Waiting") : q.state === "skipped" ? tr("Skipped") : "";
+            if (q.found_in)
+                mini.title = tr("From the chat: {quote}", { quote: q.found_in });
+            const sendBtn = el.querySelector(".sfc-send");
+            if (sendBtn && q.state === "open")
+                sendBtn.classList.remove("sfc-sent-ok");
+        });
+    }
+    // The wheel over the questions: up shows older lines, down goes back.
+    // At either end the wheel scrolls the panel as usual.
+    let wheelEnd = null;
+    function onFlowWheel(e) {
+        const c = flowShown;
+        if (!c)
+            return;
+        const stage = e.currentTarget;
+        const done = c.questions.filter((q) => q.state !== "open").length;
+        const older = Math.max(0, done - FLOW_SHOWN);
+        const openCount = c.questions.filter((q) => q.state === "open").length;
+        const later = Math.max(0, openCount - 1);
+        const up = e.deltaY < 0;
+        if ((up && flowScroll >= older) || (!up && flowScroll <= -later)) {
+            wheelSum = 0;
+            return;
+        }
+        e.preventDefault();
+        wheelSum += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+        if (Math.abs(wheelSum) < FLOW_WHEEL)
+            return;
+        // One line per wheel notch, so the lines move one by one.
+        const steps = 1;
+        wheelSum = 0;
+        flowScroll += up ? steps : -steps;
+        // Quicker gliding while the wheel moves.
+        stage.classList.add("sfc-wheel");
+        if (wheelEnd)
+            clearTimeout(wheelEnd);
+        wheelEnd = setTimeout(() => stage.classList.remove("sfc-wheel"), 450);
+        const flow = stage.closest(".sfc-flow");
+        if (flow)
+            flowUpdate(c, flow);
+    }
+    function drawFlow(c) {
+        const lang = window.__safelyI18n ? window.__safelyI18n.getLang() : "en";
+        let flow = body.querySelector(".sfc-flow");
+        if (!flow || flow.dataset.check !== c.id || flow.dataset.lang !== lang || flow.querySelectorAll(".sfc-card").length !== c.questions.length + 1) {
+            if (!flow || flow.dataset.check !== c.id) {
+                doneOrder = c.questions.filter((q) => q.state !== "open").map((q) => q.field).reverse();
+                flowScroll = 0;
+            }
+            body.innerHTML = flowHtml(c);
+            flow = body.querySelector(".sfc-flow");
+            flow.querySelector(".sfc-stage").addEventListener("wheel", onFlowWheel, { passive: false });
+            // First draw: no gliding into place.
+            flow.classList.add("sfc-still");
+            flowUpdate(c, flow);
+            void flow.offsetWidth;
+            flow.classList.remove("sfc-still");
+            return;
+        }
+        flowUpdate(c, flow);
+    }
+    // The result in the new look: the same facts, the same parts as a
+    // marketplace scan (core/view.ts stage, sheet, whyCards, checklist).
+    function resultHtml2(c) {
+        const level = c.risk_level || "high";
+        const n = countsOf(c);
+        const checks = allChecks(c);
+        const serious = checks.filter((x) => x.type === "bad").length;
+        const warn = Math.max(0, n.flagged - serious);
+        const merchant = c.kind === "merchant";
+        let say = tr(sayOf(c, level, n.flagged), { n: n.flagged });
+        if (level === "caution" && n.flagged >= 1)
+            say = say.replace(new RegExp("(" + n.flagged + "\\s+\\S+)"), "*$1*");
+        const list = checks.slice();
+        const rank = (t) => (t === "bad" ? 0 : t === "caution" ? 1 : t === "good" ? 2 : 3);
+        list.sort((a, b) => rank(a.type) - rank(b.type));
+        const found = list.filter((x) => x.type !== "info").slice(0, 3);
+        const top = V().stage({
+            who: V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp"),
+            level,
+            score: c.risk_score || 0,
+            label: tr(LEVEL_LABEL[level] || "High risk"),
+            say,
+            chips: [
+                ["fine", tr("{n} fine", { n: n.fine })],
+                ["warn", warn === 1 ? tr("1 warning") : tr("{n} warnings", { n: warn })],
+                ["bad", tr("{n} serious", { n: serious })],
+            ],
+        });
+        const why = V().whyCards(found.map((card) => ({
+            kind: card.type === "bad" ? "bad" : isFlagged(card.type) ? "flag" : "ok",
+            title: tr(card.label),
+            line: tr(card.value),
+        })), n.fine, {
+            warning: tr("Warning"),
+            serious: tr("Serious"),
+            more: (k) => (k === 1 ? tr("plus 1 more looks fine") : tr("plus {n} more look fine", { n: k })),
+        });
+        const full = !!c.result && c.result.full_result !== false;
+        if (!full)
+            return top + V().sheet([{ id: "why", label: tr("Why"), html: why + lockHtml() }], endHtml(c));
+        const plan = (merchant ? APPROVE_STEPS : PAY_STEPS).map(([title]) => tr(title));
+        const stepsTitle = tr(merchant ? "Before you approve" : "Before you pay");
+        return (top +
+            V().sheet([
+                { id: "why", label: tr("Why"), html: why },
+                {
+                    id: "pay",
+                    label: stepsTitle,
+                    html: V().checklist({
+                        title: stepsTitle,
+                        list: plan,
+                        key: "chat:" + c.id,
+                        shown: 3,
+                        moreLabel: tr("Show all {n}", { n: plan.length }),
+                        doneLabel: tr("{done} of {total} done \u00b7 tick as you go"),
+                    }),
+                },
+                { id: "report", label: tr("Full report"), url: dashboardUrl(c) },
+            ], outcomeHtml(c) + endHtml(c)));
+    }
     // ── Waiting screen, the same as a marketplace scan ──
     const CHAT_STEPS = [
         "Reading the answers",
@@ -1121,6 +1506,21 @@
     let stepTimer = null;
     let step = 0;
     function renderChecking() {
+        if (NEW_LOOK && V() && V().loading) {
+            if (!checkingView.querySelector(".safely-load")) {
+                checkingView.classList.add("safely-checking-new");
+                checkingView.innerHTML = V().loading({
+                    lead: tr("Checking"),
+                    name: check && check.chat_name ? check.chat_name : tr("this business"),
+                    sub: tr("Usually under a minute"),
+                    steps: CHAT_STEPS.map((name) => tr(name)),
+                    hint: tr("You can close this. The result waits on the button."),
+                    of: tr("{a} of {t}"),
+                });
+            }
+            V().loadingStep(checkingView, step);
+            return;
+        }
         const r = 18;
         const arc = (2 * Math.PI * r * 0.3).toFixed(1);
         checkingView.innerHTML =
@@ -1166,7 +1566,7 @@
             stepTimer = null;
             if (checkingView.classList.contains("safely-visible"))
                 setDot(panelVisible ? "" : "done");
-            checkingView.classList.remove("safely-visible");
+            checkingView.classList.remove("safely-visible", "safely-checking-new");
             checkingView.innerHTML = "";
             area.style.display = "";
         }
@@ -1200,10 +1600,18 @@
                         "</button></div></div>";
                 break;
             case "questions":
+                if (NEW_LOOK && check) {
+                    V().glow(panel, "run");
+                    area.classList.remove("safely-area-new");
+                    area.classList.add("sfc-area-flow");
+                    drawFlow(check);
+                    updateToolbar();
+                    return;
+                }
                 html = check ? questionsHtml(check) : "";
                 break;
             case "result":
-                html = check ? resultHtml(check) : "";
+                html = check ? (NEW_LOOK ? resultHtml2(check) : resultHtml(check)) : "";
                 break;
             case "limit":
                 html = stateBox(ICON_CLOCK, tr("You've used this month's scans"), tr("A chat check counts as one scan."), tr("See plans"), "plans");
@@ -1216,6 +1624,15 @@
                 break;
         }
         body.innerHTML = html;
+        area.classList.remove("sfc-area-flow");
+        if (NEW_LOOK) {
+            const result = view === "result" && !!check;
+            body.classList.toggle("safely-new-look", result);
+            area.classList.toggle("safely-area-new", result);
+            V().glow(panel, result && check ? check.risk_level || "high" : view === "checking" ? "run" : "");
+            if (result)
+                V().afterDraw(body);
+        }
         updateToolbar();
     }
     // ── What to show for the chat that is open ──
@@ -1328,10 +1745,43 @@
                 render();
         }
         else {
-            // Not saved: try these again with the next read.
+            // Not saved: try these again soon, not only at the next new
+            // message (Dec 31: an answer showed only after the next question).
             fresh.forEach((m) => sentIds.delete(m.id));
+            if (retryTimer)
+                clearTimeout(retryTimer);
+            if (retries < SEND_RETRIES) {
+                retries++;
+                retryTimer = setTimeout(() => {
+                    retryTimer = null;
+                    if (check && chatName() === shownChat)
+                        sendMessages(readMessages());
+                }, SEND_RETRY_MS * retries);
+            }
+            return;
         }
+        retries = 0;
     }
+    let retryTimer = null;
+    let retries = 0;
+    const SEND_RETRIES = 4;
+    const SEND_RETRY_MS = 4000;
+    // While a question waits for its answer, the panel asks the server
+    // again now and then: a slow read of the chat (Claude) can finish after
+    // the panel's request has given up. No new scan, no new Claude call.
+    const LOOK_AGAIN_MS = 15000;
+    setInterval(async () => {
+        if (!panelVisible || view !== "questions" || !check || check.status !== "opened")
+            return;
+        if (!check.questions.some((q) => q.state === "asked"))
+            return;
+        const id = check.id;
+        const reply = await api("/chat-checks/" + encodeURIComponent(id));
+        if (reply.status === 200 && reply.data && check && reply.data.id === id && view === "questions") {
+            check = reply.data;
+            render();
+        }
+    }, LOOK_AGAIN_MS);
     function startWatching() {
         const main = chatPane();
         if (!main || watcher)
@@ -1504,6 +1954,8 @@
                 // "Ask again" first clears the answer (or the skip), so the reply
                 // to this new question fills it.
                 if (action === "ask-again") {
+                    // Its line moves to the top, the newest.
+                    doneOrder = [field].concat(doneOrder.filter((f) => f !== field));
                     const cleared = await api("/chat-checks/" + encodeURIComponent(check.id) + "/answer", "POST", {
                         field,
                         skip: false,
@@ -1511,6 +1963,14 @@
                     });
                     if (!apply(cleared))
                         return;
+                }
+                // The new look: the button turns green ("Sent") before the card
+                // moves up.
+                if (NEW_LOOK && action === "send" && btn.classList.contains("sfc-send")) {
+                    btn.classList.add("sfc-sent-ok");
+                    const label = btn.querySelector("span");
+                    if (label)
+                        label.textContent = tr("Sent");
                 }
                 const how = await sendInChat(q.question);
                 if (how === "sent") {
@@ -1572,5 +2032,14 @@
         }
     });
     // For the tests.
-    window.__safelyWhatsApp = { chatName, readMessages, putInChat, sendInChat, questionsHtml, resultHtml };
+    window.__safelyWhatsApp = {
+        chatName,
+        readMessages,
+        putInChat,
+        sendInChat,
+        questionsHtml,
+        resultHtml,
+        resultHtml2,
+        drawFlow,
+    };
 })();

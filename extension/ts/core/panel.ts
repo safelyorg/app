@@ -17,18 +17,25 @@ interface PendingTabRegistration {
   // inside the extension and are handed to the page as data, which
   // those rules don't block. Names start with "Safely" so they never
   // clash with a site's own fonts.
-  const FONTS: [string, string, string][] = [
+  const FONTS: [string, string, string, string?][] = [
     ["Safely Sans", "fonts/inter-400.woff2", "400"],
     ["Safely Sans", "fonts/inter-500.woff2", "500"],
     ["Safely Sans", "fonts/inter-600.woff2", "600"],
     ["Safely Sans", "fonts/inter-700.woff2", "700"],
     ["Safely Sans", "fonts/inter-800.woff2", "800"],
     ["Safely Display", "fonts/gasoek-one.woff2", "400"],
+    // The website's fonts (31 Dec): Inter Tight for the text, Instrument
+    // Serif for the sentence and the score.
+    ["Safely Tight", "fonts/inter-tight-400.woff2", "400"],
+    ["Safely Tight", "fonts/inter-tight-500.woff2", "500"],
+    ["Safely Tight", "fonts/inter-tight-600.woff2", "600"],
+    ["Safely Serif", "fonts/instrument-serif-400.woff2", "400"],
+    ["Safely Serif", "fonts/instrument-serif-400-italic.woff2", "400", "italic"],
   ];
-  FONTS.forEach(([family, file, weight]) => {
+  FONTS.forEach(([family, file, weight, style]) => {
     fetch(chrome.runtime.getURL(file))
       .then((res) => res.arrayBuffer())
-      .then((data) => new FontFace(family, data, { weight, display: "swap" }).load())
+      .then((data) => new FontFace(family, data, { weight, style: style || "normal", display: "swap" }).load())
       .then((face) => (document.fonts as any).add(face))
       .catch((e) => console.warn("Safely: could not load " + file, e));
   });
@@ -735,6 +742,23 @@ interface PendingTabRegistration {
   // Builds the waiting screen once; showStep() then only moves the
   // highlight, so the spinner keeps turning smoothly.
   function renderChecking(): void {
+    const view = (window as any).__safelyView;
+    if (view && view.loading) {
+      // The new look (31 Dec): ring with a moving light, the steps as
+      // tiles lighting up, a thin bar, the result's shape below.
+      const site = currentSteps === WEBSITE_STEPS;
+      checkingView.classList.add("safely-checking-new");
+      checkingView.innerHTML = view.loading({
+        lead: tr("Checking"),
+        name: site ? tr("this website") : tr("this supplier"),
+        sub: site ? tr("Usually 10 to 20 seconds") : tr("Usually a few seconds"),
+        steps: currentSteps.map((name) => tr(name)),
+        hint: tr("You can close this. The result waits on the button."),
+        of: tr("{a} of {t}"),
+      });
+      showStep();
+      return;
+    }
     const r = 18;
     const arc = (2 * Math.PI * r * 0.3).toFixed(1);
     checkingView.innerHTML =
@@ -766,6 +790,11 @@ interface PendingTabRegistration {
   }
 
   function showStep(): void {
+    const view = (window as any).__safelyView;
+    if (view && view.loadingStep && checkingView.classList.contains("safely-checking-new")) {
+      view.loadingStep(checkingView, checkingStep);
+      return;
+    }
     const nowEl = document.getElementById("safely-wait-now");
     if (nowEl) nowEl.textContent = tr(currentSteps[checkingStep]);
     checkingView.querySelectorAll<HTMLElement>(".safely-step").forEach((el, i) => {
@@ -784,6 +813,8 @@ interface PendingTabRegistration {
     checkingStep = 0;
     scanStartedAt = Date.now();
     setStatusDot("run");
+    panel.classList.remove("safely-glow-low", "safely-glow-caution", "safely-glow-high", "safely-glow-none");
+    panel.classList.add("safely-glow-run");
     panelTabs.style.display = "none";
     tabsArea.style.display = "none";
     checkingView.classList.add("safely-visible");
@@ -798,6 +829,7 @@ interface PendingTabRegistration {
 
   function stopChecking(): void {
     if (checkingTimer) clearInterval(checkingTimer);
+    panel.classList.remove("safely-glow-run");
     checkingTimer = null;
     if (!checking) return;
     checking = false;

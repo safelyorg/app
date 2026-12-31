@@ -558,6 +558,18 @@ pub struct Known {
     pub website: Option<String>,
 }
 
+/// A chat check sends no email code, so "Email confirmed: Not
+/// confirmed" is not the business's fault: a note, no points (Dec 31).
+pub fn chat_email_card(cards: &mut [VendorCard]) {
+    for c in cards.iter_mut() {
+        if c.key == "email_code" && c.kind == "bad" {
+            c.value = "Not confirmed by a code".to_string();
+            c.kind = "info".to_string();
+            c.detail = "Asked in the chat. A chat check sends no email code, so the address is not confirmed. Write to it yourself if it matters.".to_string();
+        }
+    }
+}
+
 /// The checks that need nothing but the answers: the email code, free
 /// email, the bank account's name, and what the buyer already knew.
 pub fn answer_cards(
@@ -3989,6 +4001,9 @@ pub async fn run_check(pool: &Pool<Postgres>, id: Uuid) {
         known.country = None;
     }
     let mut found = build_result(pool, id, &known, &answers, row.email_confirmed.as_deref()).await;
+    if row.source == "chat" {
+        chat_email_card(&mut found.cards);
+    }
     // The bank details against the vendor's answers before this change.
     let changes = bank_changes_since_last(&row, &answers);
     let last_sent = row
@@ -5088,6 +5103,18 @@ mod tests {
         assert_eq!(find("social_presence").kind, "info");
         assert_eq!(find("web_warnings").kind, "bad");
         assert_eq!(find("web_warnings").value, "2 found");
+    }
+
+    #[test]
+    fn a_chat_check_does_not_count_the_missing_email_code() {
+        let a = answers(&[("email", "dana@sunrisecafe.com")]);
+        let mut cards = answer_cards(&Known::default(), &a, None);
+        assert_eq!(cards[0].kind, "bad");
+        chat_email_card(&mut cards);
+        assert_eq!(
+            (cards[0].value.as_str(), cards[0].kind.as_str()),
+            ("Not confirmed by a code", "info")
+        );
     }
 
     #[test]

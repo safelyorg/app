@@ -470,3 +470,742 @@
 #safely-root .safely-say {
     color: var(--ink) !important;
 }
+
+
+/* ════════════════════════════════════════════════════════════════
+   The new look (31 Dec): like the website's home page. White top with
+   a soft glow in the level's colour, the website's fonts (Inter Tight,
+   Instrument Serif), no heavy bold, a light sheet with tabs below.
+   Kept short: the score, the tabs and the decision always show; only
+   the open tab scrolls. Drawn by ts/core/view.ts (stage, sheet,
+   whyCards, checklist, loading). Switch: NEW_LOOK in ts/tabs/risk.ts.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Glow at the top of the panel ── */
+#safely-panel::before {
+    content: "";
+    position: absolute;
+    top: -200px;
+    left: -30px;
+    width: 440px;
+    height: 400px;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s var(--ease);
+    z-index: 0;
+}
+#safely-panel.safely-glow-caution::before,
+#safely-panel.safely-glow-none::before {
+    opacity: 0.34;
+    background: radial-gradient(circle, #ffb937 0%, rgba(255, 185, 55, 0) 65%);
+}
+#safely-panel.safely-glow-low::before {
+    opacity: 0.3;
+    background: radial-gradient(circle, #3ed9a6 0%, rgba(62, 217, 166, 0) 65%);
+}
+#safely-panel.safely-glow-high::before {
+    opacity: 0.28;
+    background: radial-gradient(circle, #ff6656 0%, rgba(255, 102, 86, 0) 65%);
+}
+#safely-panel.safely-glow-run::before {
+    opacity: 0.3;
+    background: radial-gradient(circle, #8f97ff 0%, rgba(143, 151, 255, 0) 65%);
+}
+#safely-panel > .safely-panel-header,
+#safely-panel > .safely-panel-tabs,
+#safely-panel > .safely-checking,
+#safely-panel > .safely-tabs-area {
+    position: relative;
+    z-index: 1;
+}
+
+/* ── Header: lighter ── */
+#safely-root .safely-panel-title {
+    font-weight: 500 !important;
+    font-size: 15px !important;
+}
+.safely-usage-line {
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 11px;
+}
+#safely-root .safely-lang-btn {
+    font-weight: 500 !important;
+}
+.safely-close-btn {
+    border-radius: 50% !important;
+    background: rgba(247, 247, 245, 0.9);
+}
+
+/* ── The scrolling body in the new look: no scroll of its own; only the
+   open tab scrolls, so the score and the decision always show ── */
+.safely-tabs-area.safely-area-new {
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 0;
+}
+.safely-new-look .safely-pane.safely-on {
+    max-height: clamp(110px, calc(100vh - 560px), 300px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+.safely-new-look .safely-pane::-webkit-scrollbar {
+    display: none;
+}
+
+/* ── Who: one line ── */
+.safely-new-look .safely-who {
+    padding: 2px 0 0;
+    gap: 9px;
+}
+#safely-root .safely-new-look .safely-who-av {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.8);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-family: var(--serif) !important;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink);
+}
+.safely-new-look .safely-who-text {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+}
+.safely-new-look .safely-who-name {
+    flex: 0 1 auto;
+    font-size: 13px;
+    font-weight: 500;
+}
+.safely-new-look .safely-who-line {
+    flex: 0 1 auto;
+    margin: 0;
+    font-size: 12.5px;
+}
+.safely-new-look .safely-who-line::before {
+    content: "\00a0\00b7\00a0";
+}
+
+/* ── The top: small dial beside the answer ── */
+.safely-stage {
+    padding: 0 0 16px;
+}
+.safely-vd {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 14px;
+}
+.safely-dial {
+    position: relative;
+    flex: none;
+    width: 128px;
+    height: 76px;
+}
+.safely-dial svg {
+    display: block;
+    width: 128px;
+    height: 70px;
+    overflow: visible;
+}
+.safely-dial-track,
+.safely-dial-fill {
+    fill: none;
+    stroke-width: 11;
+    stroke-linecap: round;
+}
+.safely-dial-track {
+    stroke: #ecebe8;
+}
+.safely-dial-dot {
+    fill: #fff;
+    stroke-width: 5;
+    r: 11;
+}
+.safely-dial-caution .safely-dial-fill,
+.safely-dial-none .safely-dial-fill,
+.safely-dial-caution .safely-dial-dot,
+.safely-dial-none .safely-dial-dot {
+    stroke: #ffb937;
+}
+.safely-dial-low .safely-dial-fill,
+.safely-dial-low .safely-dial-dot {
+    stroke: #3ed9a6;
+}
+.safely-dial-high .safely-dial-fill,
+.safely-dial-high .safely-dial-dot {
+    stroke: #ff6656;
+}
+.safely-dial-num {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    text-align: center;
+}
+#safely-root .safely-dial-num b {
+    display: block;
+    font-family: var(--serif) !important;
+    font-size: 44px;
+    font-weight: 400;
+    line-height: 0.9;
+    color: var(--ink);
+}
+.safely-dial-num span {
+    display: none;
+}
+.safely-vd-text {
+    flex: 1;
+    min-width: 0;
+}
+#safely-root .safely-vd-level {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em !important;
+    text-transform: uppercase;
+}
+.safely-stage-caution .safely-vd-level,
+.safely-stage-none .safely-vd-level {
+    color: #8a5a00;
+}
+.safely-stage-low .safely-vd-level {
+    color: #0b6b4d;
+}
+.safely-stage-high .safely-vd-level {
+    color: #b3261e;
+}
+#safely-root .safely-stage-say {
+    margin-top: 4px;
+    font-family: var(--serif) !important;
+    font-size: 23px;
+    line-height: 1.1;
+    color: var(--ink);
+}
+.safely-stage-say em {
+    font-style: italic;
+    color: #c98a12;
+}
+.safely-stage-low .safely-stage-say em {
+    color: #0b6b4d;
+}
+.safely-stage-high .safely-stage-say em {
+    color: #b3261e;
+}
+.safely-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+}
+.safely-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 11.5px;
+    color: var(--ink-2);
+}
+.safely-chip i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+.safely-chip-fine i {
+    background: #3ed9a6;
+}
+.safely-chip-warn i {
+    background: #ffb937;
+}
+.safely-chip-bad i {
+    background: #ff6656;
+}
+
+/* ── The sheet with tabs ── */
+.safely-tabsheet {
+    margin: 0 -20px;
+    padding: 14px 18px 16px;
+    border-radius: 24px 24px 0 0;
+    background: var(--sheet);
+    box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.03);
+}
+/* Three equal parts, each word in the middle of its part. A part grows
+   only when its words do not fit. */
+.safely-seg {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+    padding: 3px;
+    margin-bottom: 12px;
+    border-radius: 99px;
+    background: #ecebe8;
+}
+#safely-root .safely-seg-btn,
+#safely-root .safely-seg-btn:hover,
+#safely-root .safely-seg-btn:focus {
+    width: 100%;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 32px !important;
+    padding: 0 10px !important;
+    border: none !important;
+    border-radius: 99px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--mute) !important;
+    font-family: inherit;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    cursor: pointer;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+}
+#safely-root .safely-seg-btn:hover {
+    color: var(--ink) !important;
+}
+#safely-root .safely-seg-btn.safely-on {
+    background: #fff !important;
+    color: var(--ink) !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+}
+.safely-seg-btn sup {
+    font-size: 10px;
+    color: var(--faint);
+    vertical-align: 1px;
+}
+.safely-seg-btn svg {
+    width: 12px;
+    height: 12px;
+}
+.safely-pane {
+    display: none;
+}
+.safely-pane.safely-on {
+    display: block;
+    animation: safely-enter 0.32s var(--ease) both;
+}
+
+/* ── Why: small cards ── */
+.safely-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.safely-card {
+    padding: 11px 12px;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 0 0 1px #ecebe8, 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.safely-card-wide {
+    grid-column: span 2;
+}
+.safely-card b {
+    display: block;
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--ink);
+}
+.safely-card > span:not(.safely-tag):not(.safely-card-ic),
+.safely-card div > span {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--mute);
+}
+#safely-root .safely-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase;
+}
+.safely-tag-flag {
+    background: var(--cau-bg);
+    color: var(--cau-fg);
+}
+.safely-tag-bad {
+    background: var(--high-bg);
+    color: var(--high-fg);
+}
+.safely-card-ok {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.safely-card-ok b {
+    margin: 0;
+}
+.safely-card-ic {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: var(--low-bg);
+    color: var(--low-fg);
+}
+.safely-card-ic svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* ── Before you pay: a checklist to tick ── */
+.safely-rows.safely-check-list {
+    padding: 10px 14px 4px;
+    border: none;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 0 0 1px #ecebe8;
+}
+.safely-check-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 6px;
+}
+.safely-check-head b {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+}
+.safely-check-head small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--mute);
+}
+.safely-tring {
+    width: 28px;
+    height: 28px;
+    flex: none;
+}
+.safely-tring circle {
+    fill: none;
+    stroke-width: 3.5;
+}
+.safely-tring-track {
+    stroke: #ecebe8;
+}
+.safely-tring-fill {
+    stroke: var(--ink);
+    stroke-linecap: round;
+}
+#safely-root .safely-check-row,
+#safely-root .safely-check-row:hover,
+#safely-root .safely-check-row:focus {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: auto !important;
+    padding: 9px 0 !important;
+    border: none !important;
+    border-top: 1px solid #f0efec !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: #3c3e44 !important;
+    font-family: inherit;
+    font-size: 12.5px !important;
+    font-weight: 400 !important;
+    line-height: 1.35;
+    text-align: left !important;
+    cursor: pointer;
+}
+#safely-root .safely-check-row.safely-extra {
+    display: none !important;
+}
+#safely-root .safely-check-list.safely-show-all > .safely-check-row.safely-extra {
+    display: flex !important;
+}
+#safely-root .safely-check-list > .safely-more-btn {
+    padding: 9px 0 !important;
+    border-top: 1px solid #f0efec !important;
+    background: none !important;
+    color: var(--ink-2) !important;
+    font-weight: 500 !important;
+}
+.safely-box {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.18);
+    color: transparent;
+    transition: background 0.2s, box-shadow 0.2s, color 0.2s;
+}
+.safely-box svg {
+    width: 11px;
+    height: 11px;
+}
+#safely-root .safely-check-row.safely-ticked {
+    color: var(--faint) !important;
+    text-decoration: line-through;
+}
+.safely-check-row.safely-ticked .safely-box {
+    background: var(--ink);
+    box-shadow: none;
+    color: #fff;
+}
+
+/* ── Decision and last line ── */
+.safely-tabsheet .safely-outcome {
+    margin-top: 12px;
+}
+#safely-root .safely-tabsheet .safely-outcome .safely-btn {
+    height: 44px !important;
+    border-radius: 99px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+}
+#safely-root .safely-tabsheet .safely-outcome .safely-btn-line {
+    background: #fff !important;
+    box-shadow: inset 0 0 0 1px var(--line) !important;
+}
+.safely-tabsheet .safely-foot-row {
+    margin-top: 10px;
+    padding-top: 0;
+    border-top: none;
+}
+#safely-root .safely-tabsheet .safely-report-link {
+    font-weight: 500 !important;
+}
+.safely-tabsheet .safely-lock {
+    margin-top: 10px;
+    background: #fff;
+    box-shadow: 0 0 0 1px #ecebe8;
+}
+
+/* ── Waiting screen: small ── */
+.safely-checking.safely-checking-new {
+    padding: 0;
+}
+.safely-load {
+    padding: 4px 20px 18px;
+}
+.safely-load-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.safely-orbit {
+    position: relative;
+    flex: none;
+    width: 58px;
+    height: 58px;
+}
+.safely-orbit i {
+    position: absolute;
+    border-radius: 50%;
+}
+.safely-orbit-r1 {
+    inset: 0;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.7);
+}
+.safely-orbit-arc {
+    inset: -1px;
+    border: 1.5px solid transparent;
+    border-top-color: var(--peri);
+    border-right-color: rgba(74, 85, 214, 0.25);
+    animation: safely-spin 1.8s linear infinite;
+}
+.safely-orbit-arc::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--peri);
+    box-shadow: 0 0 8px 2px rgba(74, 85, 214, 0.4);
+}
+.safely-orbit-core {
+    inset: 19px;
+    border: 5px solid var(--ink);
+    animation: safely-breathe 2.4s var(--ease) infinite;
+}
+.safely-orbit-core::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: var(--ink);
+}
+@keyframes safely-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@keyframes safely-breathe {
+    50% {
+        transform: scale(0.88);
+    }
+}
+.safely-load-head {
+    min-width: 0;
+}
+#safely-root .safely-load-title {
+    font-family: var(--serif) !important;
+    font-size: 25px;
+    line-height: 1.05;
+    color: var(--ink);
+}
+.safely-load-title em {
+    font-style: italic;
+    color: var(--peri);
+}
+.safely-load-sub {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--mute);
+}
+.safely-load-now {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 11px 13px;
+    border-radius: 14px;
+    background: var(--peri-soft);
+    box-shadow: inset 0 0 0 1px rgba(74, 85, 214, 0.18);
+}
+.safely-load-pulse {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--peri);
+}
+.safely-load-pulse::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--peri);
+    opacity: 0;
+    animation: safely-ping 1.4s var(--ease) infinite;
+}
+@keyframes safely-ping {
+    0% {
+        transform: scale(0.4);
+        opacity: 0.8;
+    }
+    100% {
+        transform: scale(1.4);
+        opacity: 0;
+    }
+}
+.safely-load-now-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+}
+.safely-load-now-text.safely-swap {
+    animation: safely-swap 0.45s var(--ease) both;
+}
+@keyframes safely-swap {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+.safely-load-count {
+    flex: none;
+    font-size: 11.5px;
+    color: #6a70c2;
+}
+.safely-load-segs {
+    display: flex;
+    gap: 4px;
+    margin-top: 10px;
+}
+.safely-load-segs i {
+    flex: 1;
+    height: 4px;
+    border-radius: 9px;
+    background: #ecebe8;
+    transition: background 0.4s var(--ease);
+}
+.safely-load-segs i.safely-done {
+    background: var(--peri);
+}
+.safely-load-segs i.safely-now {
+    background: linear-gradient(90deg, var(--peri), #c9ccff, var(--peri));
+    background-size: 200% 100%;
+    animation: safely-flow 1.2s linear infinite;
+}
+@keyframes safely-flow {
+    to {
+        background-position: -200% 0;
+    }
+}
+.safely-load-hint {
+    margin-top: 12px;
+    font-size: 11.5px;
+    color: var(--faint);
+}
+
+/* ── Report sheet: tidy, never bigger than it needs ── */
+.safely-sheet-wrap .safely-sheet {
+    padding: 10px 18px 18px !important;
+    border-radius: 24px 24px 0 0 !important;
+    max-height: calc(100% - 24px) !important;
+    box-shadow: 0 -16px 40px rgba(18, 19, 22, 0.16) !important;
+}
+#safely-root .safely-sheet-title {
+    font-size: 16px;
+    font-weight: 500;
+}
+.safely-sheet-lead {
+    margin: 2px 0 12px !important;
+}
+#safely-root .safely-option {
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink);
+}
+#safely-root .safely-option:has(input:checked) {
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.safely-option-dot {
+    width: 16px !important;
+    height: 16px !important;
+    background: #fff;
+}
+#safely-root #safely-report-submit {
+    height: 44px !important;
+    border-radius: 99px !important;
+    font-weight: 500 !important;
+}

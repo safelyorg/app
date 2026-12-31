@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { fakeChrome } from "./setup-chrome";
 
 // Safely on WhatsApp Web (ts/chat/whatsapp.ts), on a small copy of
@@ -82,7 +82,8 @@ describe("reading WhatsApp Web", () => {
     const list = wa().readMessages();
     expect(list).toEqual([
       { id: "true_111@c.us_A1", me: true, text: "What is your EIN?", at: "10:31, 12/17/2026" },
-      { id: "false_111@c.us_B2", me: false, text: "Our EIN is 12-3456789", at: "10:33, 12/17/2026" },
+      // A reply carries the message it quotes, so Claude knows what it answers.
+      { id: "false_111@c.us_B2", me: false, text: '[replying to: "What is your EIN?"] Our EIN is 12-3456789', at: "10:33, 12/17/2026" },
     ]);
   });
 
@@ -230,6 +231,218 @@ describe("the panel", () => {
   });
 });
 
+describe("whose message it is (31 Dec)", () => {
+  // Only the chat's messages change; the page (and the panel) stays.
+  let saved = "";
+  let savedRect: any = null;
+  const pane = (html: string) => {
+    const main = document.getElementById("main")!;
+    saved = main.innerHTML;
+    savedRect = main.getBoundingClientRect;
+    main.innerHTML = '<div class="copyable-area">' + html + "</div>";
+  };
+  afterEach(() => {
+    const main = document.getElementById("main");
+    if (main && saved) {
+      main.innerHTML = saved;
+      main.getBoundingClientRect = savedRect;
+      saved = "";
+    }
+  });
+  it("reads the bubble class, the ticks, the id, and at last the place", () => {
+    pane(
+      '<div data-id="A1"><div class="message-out"><span class="selectable-text">class out</span></div></div>' +
+        '<div data-id="A2"><div class="message-in"><span class="selectable-text">class in</span></div></div>' +
+        '<div data-id="A3"><span class="selectable-text">ticks</span><span data-icon="msg-dblcheck-v2"></span></div>' +
+        '<div data-id="A4"><span class="selectable-text">read label</span><span aria-label=" Read "></span></div>' +
+        '<div data-id="false_9@c.us_A5"><span class="selectable-text">their id</span></div>' +
+        '<div data-id="A6"><span class="selectable-text">on the right</span></div>' +
+        '<div data-id="A7"><span class="selectable-text">on the left</span></div>',
+    );
+    const at = (id: string, left: number, right: number) => {
+      const el = document.querySelector<HTMLElement>('[data-id="' + id + '"] .selectable-text')!;
+      el.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 10, height: 10, x: left, y: 0, toJSON() {} }) as DOMRect;
+    };
+    const main = document.getElementById("main")!;
+    main.getBoundingClientRect = () => ({ left: 0, right: 600, width: 600, top: 0, bottom: 800, height: 800, x: 0, y: 0, toJSON() {} }) as DOMRect;
+    at("A6", 300, 580);
+    at("A7", 40, 420);
+    const mine = Object.fromEntries(wa().readMessages().map((m: any) => [m.text, m.me]));
+    expect(mine).toEqual({
+      "class out": true,
+      "class in": false,
+      ticks: true,
+      "read label": true,
+      "their id": false,
+      "on the right": true,
+      "on the left": false,
+    });
+  });
+});
+
+describe("a reply that quotes a question (31 Dec)", () => {
+  it("reads the reply's own words, with the quoted question beside them", () => {
+    const main = document.getElementById("main")!;
+    const saved = main.innerHTML;
+    main.innerHTML =
+      '<div class="copyable-area">' +
+      '<div data-id="R1"><div class="message-in"><div class="copyable-text" data-pre-plain-text="[11:20, 12/31/2026] Malaika: ">' +
+      '<div role="button"><span>You</span><span class="quoted-mention selectable-text">what\'s your company name</span></div>' +
+      '<span class="selectable-text copyable-text"><span>Lala land</span></span></div></div></div>' +
+      '<div data-id="R2"><div class="message-in"><span class="selectable-text copyable-text">no quote here</span></div></div>' +
+      "</div>";
+    try {
+      const list = wa().readMessages();
+      expect(list[0].text).toBe('[replying to: "what\'s your company name"] Lala land');
+      expect(list[0].me).toBe(false);
+      expect(list[1].text).toBe("no quote here");
+    } finally {
+      main.innerHTML = saved;
+    }
+  });
+});
+
+describe("the new look (31 Dec)", () => {
+  const open = (): any =>
+    state({
+      answered: 0,
+      can_run: false,
+      questions: [
+        { field: "company_name", label: "Company name", question: "What is your business's legal name?", answer: null, found_in: null, state: "open" },
+        { field: "ein", label: "EIN", question: "What is your business's EIN?", answer: null, found_in: null, state: "open" },
+        { field: "email", label: "Email", question: "Email?", answer: null, found_in: null, state: "open" },
+        { field: "phone", label: "Phone", question: "Phone?", answer: null, found_in: null, state: "open" },
+      ],
+    });
+  const body = () => document.getElementById("sfc-body")!;
+  const card = (field: string) => body().querySelector<HTMLElement>('.sfc-card[data-field="' + field + '"]')!;
+
+  it("questions: one in the middle (the company name first), the next one below, Check off", () => {
+    body().innerHTML = "";
+    wa().drawFlow(open());
+    expect(card("company_name").classList.contains("sfc-cur")).toBe(true);
+    expect(card("company_name").textContent).toContain("Ask this first");
+    // the company name cannot be skipped
+    expect(card("company_name").querySelector('[data-sfc="skip"]')).toBeNull();
+    expect(card("company_name").querySelector('[data-sfc="send"][data-field="company_name"]')).not.toBeNull();
+    expect(card("ein").classList.contains("sfc-next")).toBe(true);
+    expect((body().querySelector('[data-sfc="run"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(body().textContent).toContain("Needs the company name");
+  });
+
+  it("a sent question moves up as a line; the next one takes the middle; answers turn green", () => {
+    body().innerHTML = "";
+    wa().drawFlow(open());
+    const sameEl = card("ein");
+    const asked = open();
+    asked.questions[0] = { ...asked.questions[0], state: "answered", answer: "Sunrise Cafe LLC" };
+    asked.questions[1] = { ...asked.questions[1], state: "asked" };
+    asked.answered = 1;
+    asked.can_run = true;
+    wa().drawFlow(asked);
+    // the same card element moves (so it glides), it is not drawn again
+    expect(card("ein")).toBe(sameEl);
+    expect(card("ein").classList.contains("sfc-done")).toBe(true);
+    expect(card("ein").textContent).toContain("Sent · waiting for the answer");
+    expect(card("company_name").querySelector(".sfc-mini")!.classList.contains("sfc-ok")).toBe(true);
+    expect(card("company_name").textContent).toContain("Sunrise Cafe LLC");
+    expect(card("email").classList.contains("sfc-cur")).toBe(true);
+    expect(card("email").textContent).toContain("Ask next");
+    expect(card("email").querySelector('[data-sfc="skip"]')).not.toBeNull();
+    // every line can be asked again
+    expect(card("ein").querySelector('[data-sfc="ask-again"]')).not.toBeNull();
+    expect(body().querySelector(".sfc-big-n")!.textContent).toBe("1");
+    expect((body().querySelector('[data-sfc="run"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("older lines wait above and come down with the mouse wheel", () => {
+    body().innerHTML = "";
+    const all = open();
+    all.questions = all.questions.map((q: any) => ({ ...q, state: "asked" }));
+    all.questions[3] = { ...all.questions[3], state: "open" };
+    wa().drawFlow(all);
+    // No "+N earlier" button any more.
+    expect(body().querySelector(".sfc-earlier")).toBeNull();
+    const stage = body().querySelector<HTMLElement>(".sfc-stage")!;
+    // 3 done: the 2 newest show, the oldest (company_name) waits above.
+    expect(card("company_name").classList.contains("sfc-above")).toBe(true);
+    expect(stage.classList.contains("sfc-more-above")).toBe(true);
+    const wheel = (deltaY: number) => {
+      const e = new WheelEvent("wheel", { deltaY, cancelable: true, bubbles: true });
+      stage.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    // Up: the oldest line comes down into view.
+    expect(wheel(-100)).toBe(true);
+    expect(card("company_name").classList.contains("sfc-above")).toBe(false);
+    expect(stage.classList.contains("sfc-more-above")).toBe(false);
+    // Up again at the top: the panel scrolls as usual.
+    expect(wheel(-100)).toBe(false);
+    // Down: back to the question to ask.
+    expect(wheel(100)).toBe(true);
+    expect(card("company_name").classList.contains("sfc-above")).toBe(true);
+  });
+
+  it("the wheel down brings later questions up, one at a time, to send early", () => {
+    body().innerHTML = "";
+    wa().drawFlow(open());
+    const stage = body().querySelector<HTMLElement>(".sfc-stage")!;
+    const wheel = (deltaY: number) => {
+      const e = new WheelEvent("wheel", { deltaY, cancelable: true, bubbles: true });
+      stage.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    // company_name is the question to ask; ein, email, phone come later.
+    expect(wheel(100)).toBe(true);
+    expect(card("ein").classList.contains("sfc-browse")).toBe(true);
+    expect(card("ein").textContent).toContain("Next question");
+    expect(card("company_name").classList.contains("sfc-above")).toBe(true);
+    expect(wheel(100)).toBe(true);
+    expect(card("email").classList.contains("sfc-browse")).toBe(true);
+    expect(wheel(100)).toBe(true);
+    expect(card("phone").classList.contains("sfc-browse")).toBe(true);
+    // The last one: the panel scrolls as usual.
+    expect(wheel(100)).toBe(false);
+    // Up goes back to the question to ask.
+    wheel(-100);
+    wheel(-100);
+    wheel(-100);
+    expect(card("company_name").classList.contains("sfc-cur")).toBe(true);
+    expect(card("company_name").classList.contains("sfc-above")).toBe(false);
+    expect(card("company_name").textContent).toContain("Ask this first");
+  });
+
+  it("result: the dial, one sentence, three counts and tabs; the email not confirmed by a code is a note", () => {
+    const r = wa().resultHtml2({
+      ...state(),
+      status: "ready",
+      risk_score: 45,
+      risk_level: "caution",
+      result: {
+        cards: [
+          { key: "email_code", label: "Email confirmed", value: "Not confirmed by a code", type: "info" },
+          { key: "free_email", label: "Email address", value: "Free email", type: "caution" },
+          { key: "bank_name", label: "Bank account name", value: "Different name", type: "caution" },
+          { key: "x", label: "Scam reports", value: "None", type: "good" },
+        ],
+        records: [],
+        counts: null,
+        full_result: true,
+      },
+    });
+    body().innerHTML = r;
+    expect(body().querySelector(".safely-dial-num b")!.textContent).toBe("45");
+    expect(body().querySelector(".safely-stage-say em")!.textContent).toBe("2 things");
+    expect(body().textContent).toContain("2 warnings");
+    expect(body().querySelector('[data-safely-pane="pay"]')!.textContent).toBe("Before you approve");
+    expect(body().querySelectorAll(".safely-check-row").length).toBe(8);
+    expect(body().querySelector(".safely-seg-link")!.getAttribute("data-safely-url")).toContain("/merchants/c1");
+    expect(document.querySelector('[data-sfc="decide"][data-decision="approve"]')).not.toBeNull();
+    // a note is not a warning card
+    expect(body().querySelectorAll(".safely-tag-flag").length).toBe(2);
+  });
+});
+
 describe("the flow", () => {
   const click = (sel: string) => (document.querySelector(sel) as HTMLElement).click();
   const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -342,7 +555,7 @@ describe("the flow", () => {
     const old = sent.find((m) => m.url.endsWith("/chat-checks/c2/messages"));
     if (old) expect(JSON.parse(old.body).earlier).toBe(true);
     expect(document.getElementById("sfc-body")!.textContent).toContain("Cafe LLC");
-    expect(document.querySelector('[data-sfc="run"]')!.textContent).toBe("Check");
+    expect(document.querySelector('[data-sfc="run"]')!.textContent).toBe("Check this business");
     expect((document.getElementById("sfc-score") as HTMLElement).style.display).toBe("none");
   });
 

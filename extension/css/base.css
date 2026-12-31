@@ -13,6 +13,7 @@
     right: 19px;
     z-index: 2147483647;
     font-family:
+        "Safely Tight",
         "Safely Sans",
         -apple-system,
         BlinkMacSystemFont,
@@ -22,6 +23,9 @@
     width: 0;
     height: 0;
     -webkit-font-smoothing: antialiased;
+    /* The website's text has no heavy bold: weights above 600 use the
+       600 face, never a made-up bolder one. */
+    font-synthesis: none;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
 
@@ -51,6 +55,13 @@
     --peri-deep: #4a55d6;
 
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    /* The website's serif (31 Dec): the sentence, the score, the
+       question to ask. */
+    --serif: "Safely Serif", Georgia, "Times New Roman", serif;
+    --peri: #4a55d6;
+    --peri-mid: #8f97ff;
+    --peri-line: #b9beff;
+    --sheet: #f7f7f5;
     --display: "Safely Display", "Safely Sans", sans-serif;
 
     /* Old names, still read by protect_tab.css (the paused Protect

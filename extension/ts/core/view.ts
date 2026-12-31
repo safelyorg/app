@@ -205,10 +205,345 @@ interface SafelyViewReason {
     );
   }
 
+  // ---- The new look (31 Dec): like the website's home page ----------
+
+  // "Check *two things* before you pay": the part between * * is drawn
+  // in the serif italic, in the level's colour.
+  function emph(text: string): string {
+    return esc(text).replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  }
+
+  // A half-circle dial with the score in the middle and the level word.
+  function dial(level: string, score: number, label: string): string {
+    const lv = LEVEL_COLOR[level] ? level : "none";
+    const s = Math.max(0, Math.min(100, score));
+    const angle = Math.PI * (1 - s / 100);
+    const x = (115 + 100 * Math.cos(angle)).toFixed(1);
+    const y = (118 - 100 * Math.sin(angle)).toFixed(1);
+    const big = 0;
+    return (
+      '<div class="safely-dial safely-dial-' +
+      lv +
+      '"><svg viewBox="0 0 230 126" aria-hidden="true">' +
+      '<path class="safely-dial-track" d="M15 118 A100 100 0 0 1 215 118"/>' +
+      (s > 0
+        ? '<path class="safely-dial-fill" d="M15 118 A100 100 0 ' + big + " 1 " + x + " " + y + '"/>'
+        : "") +
+      '<circle class="safely-dial-dot" cx="' +
+      x +
+      '" cy="' +
+      y +
+      '" r="7"/></svg><div class="safely-dial-num"><b>' +
+      esc(score) +
+      "</b><span>" +
+      esc(label) +
+      "</span></div></div>"
+    );
+  }
+
+  // The top of the result, kept short so the score never scrolls away:
+  // who it is, then a small dial beside the level and one sentence, then
+  // the three counts ("17 fine · 2 warnings · 0 serious").
+  function stage(o: {
+    who: string;
+    level: string;
+    score: number;
+    label: string;
+    say: string;
+    chips: [string, string][];
+  }): string {
+    const lv = LEVEL_COLOR[o.level] ? o.level : "none";
+    return (
+      '<div class="safely-stage safely-stage-' +
+      lv +
+      '">' +
+      o.who +
+      '<div class="safely-vd">' +
+      dial(o.level, o.score, o.label) +
+      '<div class="safely-vd-text"><span class="safely-vd-level">' +
+      esc(o.label) +
+      '</span><div class="safely-stage-say">' +
+      emph(o.say) +
+      '</div></div></div><div class="safely-chips">' +
+      o.chips
+        .map((c) => '<span class="safely-chip safely-chip-' + esc(c[0]) + '"><i></i>' + esc(c[1]) + "</span>")
+        .join("") +
+      "</div></div>"
+    );
+  }
+
+  // The sheet under the top: a switch with tabs. A tab with `url` is a
+  // link (opens the dashboard); the others show their pane.
+  function sheet(tabs: { id: string; label: string; count?: number; html?: string; url?: string }[], afterHtml: string): string {
+    const panes = tabs.filter((t) => !t.url);
+    return (
+      '<div class="safely-tabsheet">' +
+      (tabs.length > 1
+        ? '<div class="safely-seg" role="tablist">' +
+          tabs
+            .map((t, i) =>
+              t.url
+                ? '<button type="button" class="safely-seg-btn safely-seg-link" data-safely-url="' +
+                  esc(t.url) +
+                  '">' +
+                  esc(t.label) +
+                  ARROW +
+                  "</button>"
+                : '<button type="button" role="tab" class="safely-seg-btn' +
+                  (i === 0 ? " safely-on" : "") +
+                  '" data-safely-pane="' +
+                  esc(t.id) +
+                  '">' +
+                  esc(t.label) +
+                  (t.count ? "<sup>" + t.count + "</sup>" : "") +
+                  "</button>",
+            )
+            .join("") +
+          "</div>"
+        : "") +
+      panes
+        .map(
+          (t, i) =>
+            '<div class="safely-pane' +
+            (i === 0 ? " safely-on" : "") +
+            '" data-safely-pane-id="' +
+            esc(t.id) +
+            '">' +
+            (t.html || "") +
+            "</div>",
+        )
+        .join("") +
+      afterHtml +
+      "</div>"
+    );
+  }
+
+  // "Why" as small cards: problems side by side, the good ones together
+  // in one wide card ("Business licence verified · plus 16 more look
+  // fine").
+  function whyCards(list: SafelyViewReason[], fineCount: number, words: { warning: string; serious: string; more: (n: number) => string }): string {
+    const problems = list.filter((r) => r.kind !== "ok");
+    const good = list.filter((r) => r.kind === "ok");
+    let html = '<div class="safely-cards">';
+    problems.forEach((r) => {
+      html +=
+        '<div class="safely-card' +
+        (problems.length === 1 ? " safely-card-wide" : "") +
+        '"><span class="safely-tag safely-tag-' +
+        r.kind +
+        '">' +
+        esc(r.kind === "bad" ? words.serious : words.warning) +
+        "</span><b>" +
+        esc(r.title) +
+        "</b>" +
+        (r.line ? "<span>" + esc(r.line) + "</span>" : "") +
+        "</div>";
+    });
+    if (good.length || fineCount > 0) {
+      const first = good[0];
+      const others = Math.max(0, fineCount - (first ? 1 : 0));
+      html +=
+        '<div class="safely-card safely-card-wide safely-card-ok"><span class="safely-card-ic">' +
+        SHIELD +
+        "</span><div><b>" +
+        esc(first ? first.title : words.more(others)) +
+        "</b><span>" +
+        esc([first && first.line ? first.line : "", first && others ? words.more(others) : ""].filter(Boolean).join(" \u00b7 ")) +
+        "</span></div></div>";
+    }
+    return html + "</div>";
+  }
+
+  // Ticks the buyer made on a checklist, kept per result (key) on this
+  // computer only.
+  const ticks: Record<string, number[]> = {};
+  const TICKS_KEY = "safely_ticks";
+  try {
+    chrome.storage.local.get(TICKS_KEY, (r: any) => {
+      const saved = r && r[TICKS_KEY];
+      if (saved && typeof saved === "object") Object.assign(ticks, saved);
+      document.querySelectorAll<HTMLElement>(".safely-check-list[data-safely-ticks]").forEach(paintTicks);
+    });
+  } catch (_) {
+    /* no storage here (tests): ticks last until the page closes */
+  }
+
+  function ring(done: number, total: number): string {
+    const c = 2 * Math.PI * 15;
+    const part = total ? (done / total) * c : 0;
+    return (
+      '<svg class="safely-tring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" class="safely-tring-track"/><circle cx="18" cy="18" r="15" class="safely-tring-fill" stroke-dasharray="' +
+      part.toFixed(1) +
+      " " +
+      c.toFixed(1) +
+      '" transform="rotate(-90 18 18)"/></svg>'
+    );
+  }
+
+  // "Before you pay" as a checklist the buyer can tick. The first
+  // `shown` rows show; "Show all" opens the rest (data-safely-more, the
+  // same as before).
+  function checklist(o: { title: string; list: string[]; key: string; shown: number; moreLabel: string; doneLabel: string }): string {
+    if (!o.list.length) return "";
+    return (
+      '<div class="safely-check-list safely-rows" data-safely-ticks="' +
+      esc(o.key) +
+      '" data-safely-done-label="' +
+      esc(o.doneLabel) +
+      '"><div class="safely-check-head">' +
+      ring(0, o.list.length) +
+      '<div><b>' +
+      esc(o.title) +
+      '</b><small class="safely-check-count"></small></div></div>' +
+      o.list
+        .map(
+          (text, i) =>
+            '<button type="button" class="safely-check-row' +
+            (i >= o.shown ? " safely-extra" : "") +
+            '" data-safely-check="' +
+            i +
+            '"><span class="safely-box">' +
+            TICK +
+            "</span><span>" +
+            esc(text) +
+            "</span></button>",
+        )
+        .join("") +
+      (o.list.length > o.shown
+        ? '<button type="button" class="safely-more-btn" data-safely-more="' +
+          esc(o.moreLabel) +
+          '"><span>' +
+          esc(o.moreLabel) +
+          "</span>" +
+          CHEVRON +
+          "</button>"
+        : "") +
+      "</div>"
+    );
+  }
+
+  function paintTicks(listEl: HTMLElement): void {
+    const key = listEl.dataset.safelyTicks || "";
+    const done = ticks[key] || [];
+    const rows = listEl.querySelectorAll<HTMLElement>("[data-safely-check]");
+    rows.forEach((row) => row.classList.toggle("safely-ticked", done.indexOf(Number(row.dataset.safelyCheck)) !== -1));
+    const count = listEl.querySelector(".safely-check-count");
+    const label = listEl.dataset.safelyDoneLabel || "{done} of {total} done";
+    if (count) count.textContent = label.replace("{done}", String(done.length)).replace("{total}", String(rows.length));
+    const old = listEl.querySelector(".safely-tring");
+    if (old) old.outerHTML = ring(done.length, rows.length);
+  }
+
+  // Everything drawn later (a result) gets its saved ticks.
+  function afterDraw(container: ParentNode): void {
+    container.querySelectorAll<HTMLElement>(".safely-check-list[data-safely-ticks]").forEach(paintTicks);
+  }
+
+  // The waiting screen, small (31 Dec): the logo in a ring with a moving
+  // light, "Checking this supplier", the step being done now with "3 of
+  // 7", and a bar in one part per step. The steps move on a timer (the
+  // server answers once, at the end); the last one waits for the answer.
+  function loading(o: { lead: string; name: string; sub: string; steps: string[]; hint: string; of: string }): string {
+    return (
+      '<div class="safely-load"><div class="safely-load-top"><div class="safely-orbit"><i class="safely-orbit-r1"></i><i class="safely-orbit-arc"></i><i class="safely-orbit-core"></i></div>' +
+      '<div class="safely-load-head"><div class="safely-load-title">' +
+      esc(o.lead) +
+      " <em>" +
+      esc(o.name) +
+      '</em></div><div class="safely-load-sub">' +
+      esc(o.sub) +
+      '</div></div></div><div class="safely-load-now" data-safely-of="' +
+      esc(o.of) +
+      '"><span class="safely-load-pulse"></span><span class="safely-load-now-text"></span><span class="safely-load-count"></span></div>' +
+      '<div class="safely-load-segs">' +
+      o.steps
+        .map((name, i) => '<i data-safely-load-step="' + i + '" data-safely-name="' + esc(name) + '"></i>')
+        .join("") +
+      '</div><div class="safely-load-hint">' +
+      esc(o.hint) +
+      "</div></div>"
+    );
+  }
+
+  // Moves the waiting screen to step `at`.
+  function loadingStep(container: ParentNode, at: number): void {
+    const steps = container.querySelectorAll<HTMLElement>("[data-safely-load-step]");
+    steps.forEach((el, i) => {
+      el.classList.toggle("safely-done", i < at);
+      el.classList.toggle("safely-now", i === at);
+    });
+    const now = container.querySelector<HTMLElement>(".safely-load-now");
+    const text = container.querySelector<HTMLElement>(".safely-load-now-text");
+    const count = container.querySelector<HTMLElement>(".safely-load-count");
+    const current = steps[Math.min(at, steps.length - 1)];
+    if (text && current) {
+      const name = current.dataset.safelyName || "";
+      if (text.textContent !== name) {
+        // A short fade between two steps.
+        text.classList.remove("safely-swap");
+        void text.offsetWidth;
+        text.classList.add("safely-swap");
+        text.textContent = name;
+      }
+    }
+    if (count && now && steps.length) {
+      count.textContent = (now.dataset.safelyOf || "{a} of {t}")
+        .replace("{a}", String(Math.min(at + 1, steps.length)))
+        .replace("{t}", String(steps.length));
+    }
+  }
+
+  // The glow at the top of the panel takes the level's colour (or the
+  // soft blue while checking / asking).
+  function glow(panel: HTMLElement | null, level: string): void {
+    if (!panel) return;
+    panel.classList.remove("safely-glow-low", "safely-glow-caution", "safely-glow-high", "safely-glow-none", "safely-glow-run");
+    if (level) panel.classList.add("safely-glow-" + level);
+  }
+
+  // Tabs on the sheet, and ticks on the checklist.
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement;
+    const tab = target.closest<HTMLElement>("[data-safely-pane]");
+    if (tab) {
+      e.preventDefault();
+      e.stopPropagation();
+      const sheetEl = tab.closest(".safely-tabsheet");
+      if (!sheetEl) return;
+      sheetEl.querySelectorAll(".safely-seg-btn").forEach((b) => b.classList.toggle("safely-on", b === tab));
+      sheetEl
+        .querySelectorAll<HTMLElement>(".safely-pane")
+        .forEach((p) => p.classList.toggle("safely-on", p.dataset.safelyPaneId === tab.dataset.safelyPane));
+      return;
+    }
+    const row = target.closest<HTMLElement>("[data-safely-check]");
+    if (row) {
+      e.preventDefault();
+      e.stopPropagation();
+      const listEl = row.closest<HTMLElement>(".safely-check-list");
+      if (!listEl) return;
+      const key = listEl.dataset.safelyTicks || "";
+      const i = Number(row.dataset.safelyCheck);
+      const done = (ticks[key] || []).slice();
+      const at = done.indexOf(i);
+      if (at === -1) done.push(i);
+      else done.splice(at, 1);
+      ticks[key] = done;
+      paintTicks(listEl);
+      try {
+        chrome.storage.local.set({ [TICKS_KEY]: ticks });
+      } catch (_) {
+        /* no storage: the tick still shows */
+      }
+    }
+  });
+
   // Buttons with data-safely-url open Safely's page in a new tab. A
   // button, not a link: some sites (Alibaba) rewrite every link.
   document.addEventListener("click", (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLElement>(".safely-report-link[data-safely-url]");
+    const btn = (e.target as HTMLElement).closest<HTMLElement>(
+      ".safely-report-link[data-safely-url], .safely-seg-link[data-safely-url]",
+    );
     if (!btn) return;
     e.preventDefault();
     e.stopPropagation();
@@ -216,5 +551,26 @@ interface SafelyViewReason {
     if (url) window.open(url, "_blank", "noopener");
   });
 
-  (window as any).__safelyView = { esc, levelOf, who, hero, why, steps, lock, foot, toolbarScore, TICK };
+  (window as any).__safelyView = {
+    esc,
+    levelOf,
+    who,
+    hero,
+    why,
+    steps,
+    lock,
+    foot,
+    toolbarScore,
+    TICK,
+    emph,
+    dial,
+    stage,
+    sheet,
+    whyCards,
+    checklist,
+    afterDraw,
+    loading,
+    loadingStep,
+    glow,
+  };
 })();

@@ -135,6 +135,9 @@
     // dashboard. Switch: true puts them back under the decision
     // (tabs/intelligence.ts draws them).
     const SHOW_DETAILS_IN_PANEL = false;
+    // Switch: the new look (dial at the top, a sheet with tabs). false
+    // brings back the earlier result screen.
+    const NEW_LOOK = true;
     // The line shown instead of the Report link once this person has
     // reported the supplier (null: show the link).
     let reportedNote = null;
@@ -227,11 +230,87 @@
     function buildLock() {
         return V().lock(tr("See what to do next"), tr("Next steps, the full report and the PDF are on Team."), '<button type="button" class="safely-btn safely-btn-dark" data-safely-unlock>' + escapeHtml(tr("See plans")) + "</button>");
     }
+    // ---- The new look (31 Dec): white top with the dial, a sheet with
+    // tabs below. Same facts as before, drawn by core/view.ts.
+    // The sentence, with the number of things in the serif italic
+    // ("Check *2 things* before you pay.").
+    function stageSay(pageData) {
+        const score = pageData.riskScore || 0;
+        const level = wasm.risk_level(score);
+        const flags = (pageData.signals || []).filter((s) => isFlagged(s.type)).length;
+        if (hasTooLittleInformation(pageData))
+            return tr("Check this supplier carefully yourself");
+        if (level === "low" && flags === 0)
+            return tr("No warning signs found.");
+        if (level === "caution" && flags >= 1) {
+            const text = flags === 1 ? tr("Check 1 thing before you pay.") : tr("Check {n} things before you pay.", { n: flags });
+            // The number and the word after it ("2 things", "2 coisas").
+            return text.replace(new RegExp("(" + flags + "\\s+\\S+)"), "*$1*");
+        }
+        return tr(LEVEL_SAY[level] || LEVEL_SAY.high);
+    }
+    function buildStage(pageData) {
+        const score = pageData.riskScore || 0;
+        const level = wasm.risk_level(score);
+        const tooLittle = hasTooLittleInformation(pageData);
+        const signals = pageData.signals || [];
+        const fine = signals.filter((s) => s.type === "good").length;
+        const warn = signals.filter((s) => s.type === "caution").length;
+        const serious = signals.filter((s) => s.type === "bad").length;
+        const seller = pageData.seller || {};
+        const platform = hasValue(seller.platform) ? String(seller.platform) : "";
+        const kind = isWebsite(pageData) ? tr("Shop check") : platform ? tr("{p} supplier", { p: platform }) : tr("Supplier check");
+        return V().stage({
+            who: V().who(sellerName(pageData), kind),
+            level: tooLittle ? "none" : level,
+            score,
+            label: tooLittle ? tr("Not enough information") : tr(LEVEL_LABEL[level] || LEVEL_LABEL.high),
+            say: stageSay(pageData),
+            chips: [
+                ["fine", tr("{n} fine", { n: fine })],
+                ["warn", warn === 1 ? tr("1 warning") : tr("{n} warnings", { n: warn })],
+                ["bad", tr("{n} serious", { n: serious })],
+            ],
+        });
+    }
+    function buildSheet2(pageData) {
+        const fine = (pageData.signals || []).filter((s) => s.type === "good").length;
+        const whyHtml = V().whyCards(findings(pageData).map((f) => ({ kind: f.flag ? "flag" : "ok", title: f.title, line: f.value })), fine, {
+            warning: tr("Warning"),
+            serious: tr("Serious"),
+            more: (n) => (n === 1 ? tr("plus 1 more looks fine") : tr("plus {n} more look fine", { n })),
+        });
+        const end = buildActions() + buildEnd(pageData);
+        if (isFreeResult(pageData))
+            return V().sheet([{ id: "why", label: tr("Why"), html: whyHtml + buildLock() }], end);
+        const steps = window.__safelyPaySteps ? window.__safelyPaySteps() : [];
+        const api = window.__safelyAPI;
+        const base = api && api.SITE_BASE ? api.SITE_BASE : "https://safely.sh";
+        const key = String(pageData.analysisId || location.href);
+        return V().sheet([
+            { id: "why", label: tr("Why"), html: whyHtml },
+            {
+                id: "pay",
+                label: tr("Before you pay"),
+                html: V().checklist({
+                    title: tr("Before you pay"),
+                    list: steps.map((t) => tr(t)),
+                    key,
+                    shown: 3,
+                    moreLabel: tr("Show all {n}", { n: steps.length }),
+                    doneLabel: tr("{done} of {total} done \u00b7 tick as you go"),
+                }),
+            },
+            { id: "report", label: tr("Full report"), url: reportAddress(base, pageData) },
+        ], end);
+    }
     // One screen: who it is, the answer, why, one step, the decision.
     function buildRiskTab() {
         const pageData = window.__safelyData;
         if (!pageData || !pageData.signals)
             return "";
+        if (NEW_LOOK)
+            return buildStage(pageData) + buildSheet2(pageData);
         const details = SHOW_DETAILS_IN_PANEL && !isFreeResult(pageData) && window.__safelyDetailsHtml
             ? window.__safelyDetailsHtml()
             : "";
@@ -461,10 +540,26 @@
         if (abortBtn)
             abortBtn.addEventListener("click", () => handleOutcomeClick("aborted"));
     }
+    // The panel's glow takes the result's level.
+    function paintGlow() {
+        const pageData = window.__safelyData;
+        const panel = document.getElementById("safely-panel");
+        if (!NEW_LOOK || !pageData || !pageData.signals)
+            return;
+        V().glow(panel, hasTooLittleInformation(pageData) ? "none" : wasm.risk_level(pageData.riskScore || 0));
+    }
     function redrawRiskTab() {
         const tabEl = document.getElementById("safely-tab-risk");
         if (tabEl) {
             tabEl.innerHTML = buildRiskTab();
+            tabEl.classList.toggle("safely-new-look", NEW_LOOK);
+            // Only the open tab scrolls in the new look (css/result.css).
+            const area = document.getElementById("safely-tabs-area");
+            if (area)
+                area.classList.toggle("safely-area-new", NEW_LOOK && !!buildRiskTab());
+            if (NEW_LOOK)
+                V().afterDraw(tabEl);
+            paintGlow();
             attachRiskTabListeners();
         }
     }
