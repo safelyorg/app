@@ -81,7 +81,7 @@ describe("vendors page", () => {
     expect((document.getElementById("vi-buyer") as HTMLInputElement).value).toBe("Acme");
   });
 
-  it("lists vendors with status, risk and Open", () => {
+  it("lists vendors with status and risk; the whole row opens (no Open button)", () => {
     const text = show(
       global("buildVendorsPage")({
         paid: true,
@@ -93,7 +93,13 @@ describe("vendors page", () => {
     expect(text).toContain("High · 58");
     expect(text).toContain("Invited");
     expect(text).toContain("You");
-    expect(document.querySelectorAll("[data-vendor-open]").length).toBe(2);
+    // 31 Dec: no Open button and no arrow; each row opens on a click or
+    // Enter (tabindex), like Checks.
+    expect(document.querySelectorAll("[data-vendor-open]").length).toBe(0);
+    expect(document.querySelector(".vd-go")).toBeNull();
+    const rows = document.querySelectorAll<HTMLElement>("tr[data-vendor-row]");
+    expect(rows.length).toBe(2);
+    expect(rows[0].getAttribute("tabindex")).toBe("0");
   });
 
   it("a result shows the checks, answers (escaped) and the decision buttons", () => {
@@ -489,5 +495,60 @@ describe("vendors page", () => {
     expect(global("vendorIdFromAddress")("/vendors/" + id)).toBe(id);
     expect(global("vendorIdFromAddress")("/vendors")).toBeNull();
     expect(global("vendorIdFromAddress")("/vendors/not-an-id")).toBeNull();
+  });
+});
+
+// 31 Dec: counts in the risk pills, the black bar for ticked rows, and
+// an invite form that keeps what was typed.
+describe("vendors list - new look", () => {
+  const list = () =>
+    global("buildVendorsPage")({
+      paid: true,
+      is_owner: true,
+      counts: { waiting: 1, to_review: 2, approved: 0, flagged: 1 },
+      items: [
+        item({ id: "1" }),
+        item({ id: "2", risk_level: "low", risk_score: 10 }),
+        item({ id: "3", status: "invited", risk_level: null, risk_score: null }),
+        item({ id: "4", archived: true }),
+      ],
+    });
+  const pill = (risk: string) =>
+    document.querySelector('[data-vendor-risk="' + risk + '"] .ck-n')?.textContent;
+
+  it("each risk pill shows how many checks it has in the open tab (archived ones left out)", () => {
+    show(list());
+    expect(pill("all")).toBe("3");
+    expect(pill("high")).toBe("1");
+    expect(pill("low")).toBe("1");
+    expect(pill("caution")).toBe("0");
+  });
+
+  it("the owner ticks rows and gets the black bar, like Checks: Archive, Delete and Cancel", () => {
+    show(list());
+    const bar = document.getElementById("vendor-bulk") as HTMLElement;
+    expect(bar.classList.contains("ck-bulk")).toBe(true);
+    expect(bar.classList.contains("hidden")).toBe(true);
+    expect(bar.querySelector("[data-vendor-archive]")).not.toBeNull();
+    expect(bar.querySelector("[data-vendor-delete]")).not.toBeNull();
+    expect(bar.querySelector("[data-vendor-unpick]")).not.toBeNull();
+    expect(document.querySelectorAll("tr[data-vendor-row] input[data-vendor-pick]").length).toBeGreaterThan(0);
+  });
+
+  it("the invite form keeps what was typed when the page is drawn again", () => {
+    show(global("buildVendorsPage")({ paid: true, buyer_company: "Acme", counts: {}, items: [] }));
+    (document.querySelector("[data-vendor-invite]") as HTMLElement | null)?.click();
+    const name = document.getElementById("vi-name") as HTMLInputElement | null;
+    const email = document.getElementById("vi-email") as HTMLInputElement | null;
+    const csv = document.getElementById("vi-csv") as HTMLTextAreaElement | null;
+    expect(name && email && csv).toBeTruthy();
+    name!.value = "Northfield Metals";
+    email!.value = "sales@northfield.example";
+    csv!.value = "Acme Parts,info@acme.example";
+    const kept = global("inviteBoxHtml")() as string;
+    document.body.innerHTML = kept;
+    expect((document.getElementById("vi-name") as HTMLInputElement).value).toBe("Northfield Metals");
+    expect((document.getElementById("vi-email") as HTMLInputElement).value).toBe("sales@northfield.example");
+    expect((document.getElementById("vi-csv") as HTMLTextAreaElement).value).toBe("Acme Parts,info@acme.example");
   });
 });

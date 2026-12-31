@@ -442,9 +442,10 @@ describe("result page - original listing", () => {
 });
 
 describe("history table - platform column", () => {
-  it("has a Platform heading between Listing and Risk", async () => {
+  // The first column is "Seller" since the Checks redesign (was "Listing").
+  it("has a Platform heading between Seller and Risk", async () => {
     const page = await readText("index.html");
-    const listing = page.indexOf('data-i18n="dash.table.listing"');
+    const listing = page.indexOf('data-i18n="dash.table.seller"');
     const platform = page.indexOf('data-i18n="dash.table.platform"');
     const risk = page.indexOf('data-i18n="dash.table.risk"');
     expect(listing).toBeGreaterThan(-1);
