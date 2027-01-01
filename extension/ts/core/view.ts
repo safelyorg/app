@@ -332,7 +332,11 @@ interface SafelyViewReason {
   // "Why" as small cards: problems side by side, the good ones together
   // in one wide card ("Business licence verified · plus 16 more look
   // fine").
-  function whyCards(list: SafelyViewReason[], fineCount: number, words: { warning: string; serious: string; more: (n: number) => string }): string {
+  function whyCards(
+    list: SafelyViewReason[],
+    fineCount: number,
+    words: { warning: string; serious: string; more: (n: number) => string; none?: string; noneLine?: string },
+  ): string {
     const problems = list.filter((r) => r.kind !== "ok");
     const good = list.filter((r) => r.kind === "ok");
     let html = '<div class="safely-cards">';
@@ -350,6 +354,17 @@ interface SafelyViewReason {
         (r.line ? "<span>" + esc(r.line) + "</span>" : "") +
         "</div>";
     });
+    // Nothing to show at all: one calm card instead of an empty tab.
+    if (!problems.length && !good.length && fineCount <= 0 && words.none) {
+      html +=
+        '<div class="safely-card safely-card-wide safely-card-ok"><span class="safely-card-ic">' +
+        SHIELD +
+        "</span><div><b>" +
+        esc(words.none) +
+        "</b>" +
+        (words.noneLine ? "<span>" + esc(words.noneLine) + "</span>" : "") +
+        "</div></div>";
+    }
     if (good.length || fineCount > 0) {
       const first = good[0];
       const others = Math.max(0, fineCount - (first ? 1 : 0));

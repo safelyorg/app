@@ -208,34 +208,72 @@ describe("result page - Details tab", () => {
   });
 });
 
-describe("result page - outside records", () => {
-  it("is left out when there are no outside records", () => {
-    const tab = html(buildDetailsTab(scan({ signals: [signal("Phone", "Missing", "caution")] })));
+describe("result page - outside records in the main lists", () => {
+  it("has no 'Outside records' section any more", () => {
+    const tab = html(buildDetailsTab(scan({ signals: [signal("Phone", "Missing", "caution"), signal("Canton Fair", "Not found", "info")] })));
     expect(tab.querySelector(".d-outside")).toBeNull();
+    expect(tab.textContent).not.toContain("Outside records");
   });
 
-  it("keeps them out of the counts and puts them in groups, warnings first", () => {
+  it("counts them and sorts them: found nothing = needs a look, passed = looks fine, not checked = note", () => {
     const tab = html(
       buildDetailsTab(
         scan({
           signals: [
             signal("Phone", "Missing", "caution"),
             signal("Canton Fair", "Canton Fair exhibitor", "good"),
-            signal("Company number", "Not found", "info"),
+            signal("Company register (GLEIF)", "Not in the register", "info"),
             signal("EU VAT number", "VAT number not active", "caution"),
+            signal("Website history", "Not checked", "info"),
           ],
         }),
       ),
     );
-    expect(tab.querySelectorAll(".d-count b")[0].textContent).toBe("1");
-    expect(tab.querySelectorAll(".d-count b")[1].textContent).toBe("0");
-    const outside = tab.querySelector(".d-outside")!;
-    const subs = Array.from(outside.querySelectorAll(".d-subheading")).map((el) => el.textContent);
-    expect(subs).toEqual(["Official lists", "Trade shows and chambers"]);
-    const first = outside.querySelector(".d-subheading + .d-rows")!;
-    expect(first.querySelector(".d-row .d-mark-flag")).not.toBeNull();
-    expect(first.querySelector(".d-title")!.firstChild!.textContent).toBe("EU VAT number");
-    expect(outside.querySelector(".d-section-summary")).toBeNull();
+    // Needs a look: Phone, EU VAT number, GLEIF (found nothing). Looks fine: Canton Fair.
+    expect(tab.querySelectorAll(".d-count b")[0].textContent).toBe("3");
+    expect(tab.querySelectorAll(".d-count b")[1].textContent).toBe("1");
+    const section = (name: string) =>
+      Array.from(tab.querySelectorAll(".d-heading")).find((h) => h.textContent === name)!.nextElementSibling as HTMLElement;
+    const titles = (el: HTMLElement) => Array.from(el.querySelectorAll(".d-title")).map((t) => t.firstChild!.textContent);
+    // The listing's own checks first, then the records.
+    expect(titles(section("Needs a look"))).toEqual(["Phone", "EU VAT number", "Company register (GLEIF)"]);
+    expect(titles(section("Looks fine"))).toEqual(["Canton Fair"]);
+    expect(titles(section("Notes"))).toEqual(["Website history"]);
+    // A record that found nothing gets the warning mark.
+    const gleif = Array.from(section("Needs a look").querySelectorAll(".d-row")).find((r) => r.textContent!.includes("GLEIF"))!;
+    expect(gleif.querySelector(".d-mark-flag")).not.toBeNull();
+  });
+
+  it("a serious check is red: a 'bad' check, or one in a serious pattern; a warning stays amber", () => {
+    const tab = html(
+      buildDetailsTab(
+        scan({
+          risk_factors: [{ name: "legitimacy", severity: "hard", description: "x", contributing_signals: ["Overall legitimacy check"] }],
+          signals: [
+            signal("Overall legitimacy check", "Not confirmed", "caution"),
+            signal("Photos", "Copied", "bad"),
+            signal("Phone", "Missing", "caution"),
+          ],
+        }),
+      ),
+    );
+    const row = (name: string) => Array.from(tab.querySelectorAll(".d-row")).find((r) => r.querySelector(".d-title")!.firstChild!.textContent === name)!;
+    expect(row("Overall legitimacy check").querySelector(".d-mark-bad")).not.toBeNull();
+    expect(row("Photos").querySelector(".d-mark-bad")).not.toBeNull();
+    expect(row("Phone").querySelector(".d-mark-bad")).toBeNull();
+    expect(row("Phone").querySelector(".d-mark-flag")).not.toBeNull();
+  });
+
+  it("a record has a small label saying where it comes from", () => {
+    const tab = html(buildDetailsTab(scan({ signals: [signal("Sanctions lists", "Not on the lists", "good"), signal("Canton Fair", "Not found", "info")] })));
+    const tags = Array.from(tab.querySelectorAll(".d-src")).map((t) => t.textContent);
+    expect(tags).toEqual(["Trade fair or chamber", "Official list"]);
+  });
+
+  it("the score card counts a record that found nothing as needing a look (the score is not changed)", () => {
+    const card = html(buildScoreCard(scan({ risk_score: 30, risk_level: "caution", signals: [signal("Phone", "Fine", "good"), signal("Canton Fair", "Not found", "info")] })));
+    expect(card.textContent).toContain("1 of 2 checks needs a look.");
+    expect(card.textContent).toContain("30");
   });
 
   it("turns a link in the text into an 'Open on' button", () => {
@@ -256,9 +294,7 @@ describe("result page - outside records", () => {
     const btn = tab.querySelector("a.d-source-btn") as HTMLAnchorElement;
     expect(btn.href).toBe("https://www.cantonfair.org.cn/en-US/shops/123");
     expect(btn.textContent).toBe("Open on cantonfair.org.cn");
-    expect(tab.querySelector(".d-outside .d-text")!.textContent).toBe(
-      "Listed at the Canton Fair.Open on cantonfair.org.cn",
-    );
+    expect(btn.closest(".d-text")!.textContent).toBe("Listed at the Canton Fair.Open on cantonfair.org.cn");
   });
 });
 
@@ -473,15 +509,17 @@ describe("result page - rows that open and Show more", () => {
   });
 });
 
-describe("result page - Scam warnings online", () => {
+describe("result page - Scam warnings inside Online presence", () => {
   const search = (platform: string, links: Array<[string, string]>) => ({
     platform,
     variant_searched: "Acme",
     found: links.length > 0,
     candidates: links.map(([title, url]) => ({ platform, title, url })),
   });
+  const presence = (tab: HTMLElement) =>
+    Array.from(tab.querySelectorAll(".d-heading")).find((h) => h.textContent === "Online presence")!.nextElementSibling as HTMLElement;
 
-  it("shows the Google and complaint-site links in their own section", () => {
+  it("the Google and complaint-site links are a warning row at the top of Online presence, with no own section", () => {
     const tab = html(
       buildDetailsTab(
         scan({
@@ -497,22 +535,21 @@ describe("result page - Scam warnings online", () => {
       ),
     );
     const headings = Array.from(tab.querySelectorAll(".d-heading")).map((h) => h.textContent);
-    expect(headings).toContain("Online presence");
-    expect(headings).toContain("Scam warnings online");
-    const warnings = Array.from(tab.querySelectorAll(".d-heading"))
-      .find((h) => h.textContent === "Scam warnings online")!
-      .nextElementSibling as HTMLElement;
-    expect(warnings.textContent).toContain("Google search");
-    expect(warnings.textContent).toContain("1 link");
-    expect(warnings.querySelectorAll("a")).toHaveLength(1);
-    expect(warnings.textContent).not.toContain("Complaint sites");
+    expect(headings).not.toContain("Scam warnings online");
+    const first = presence(tab).querySelector(".d-row")!;
+    expect(first.querySelector(".d-mark-flag")).not.toBeNull();
+    expect(first.textContent).toContain("Scam warnings · Google search");
+    expect(first.textContent).toContain("1 link");
+    expect(first.querySelectorAll("a")).toHaveLength(1);
+    expect(presence(tab).textContent).not.toContain("Complaint sites");
   });
 
-  it("says when nothing was found, and is hidden when the searches did not run", () => {
+  it("says when nothing was found, and has no row when the searches did not run", () => {
     const none = html(buildDetailsTab(scan({ social_candidates: [search("Google search", [])] })));
-    expect(none.textContent).toContain("No scam warnings found for this name");
+    expect(presence(none).textContent).toContain("Scam warnings");
+    expect(presence(none).textContent).toContain("None found for this name");
     const notRun = html(buildDetailsTab(scan({ social_candidates: [search("Facebook", [])] })));
-    expect(notRun.textContent).not.toContain("Scam warnings online");
+    expect(notRun.textContent).not.toContain("Scam warnings");
   });
 });
 

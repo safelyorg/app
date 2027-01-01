@@ -130,6 +130,53 @@
         const passed = signals.filter((s) => s.type === "good").map(fromSignal);
         return problems.concat(passed).slice(0, MAX_FINDINGS);
     }
+    // Switch: false = the Why tab lists only what needs a look (every
+    // warning and serious check, risk patterns first). Fine checks and
+    // notes stay for the full report on the dashboard. true brings back
+    // the old mix: 3 reasons plus a "looks fine" card.
+    const SHOW_FINE_IN_PANEL = false;
+    // Everything that needs a look, none left out: the risk patterns
+    // first (most serious first), then each flagged check that is not
+    // already part of a pattern, serious before warning. Fine checks and
+    // notes ("info") are not here.
+    function needsALook(pageData) {
+        const signals = pageData.signals || [];
+        const serious = seriousChecks(pageData);
+        const flaggedLabels = signals.filter((s) => needsLook(s)).map((s) => String(s.label || "").toLowerCase());
+        // A pattern made from one check that is already in the list (a
+        // "Serious" Overall legitimacy check...) would show the same problem
+        // twice: only the check's own row is kept, marked serious when the
+        // pattern is - the same as the dashboard.
+        const factors = (pageData.riskFactors || [])
+            .filter((f) => f && f.name !== NOT_ENOUGH_INFORMATION)
+            .filter((f) => !((f.contributing_signals || []).length === 1 && flaggedLabels.indexOf(String(f.contributing_signals[0]).toLowerCase()) !== -1))
+            .slice()
+            .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+        const inPattern = new Set();
+        const list = factors.map((f) => {
+            const parts = f.contributing_signals || [];
+            parts.forEach((label) => inPattern.add(String(label).toLowerCase()));
+            return {
+                kind: f.severity === "hard" ? "bad" : "flag",
+                title: parts.length > 0 ? parts.map((label) => tr(label)).join(" + ") : tr(capitalizeFirst(String(f.name || "").replace(/_/g, " "))),
+                line: tr(SEVERITY_LABELS[f.severity] || "Worth noting"),
+            };
+        });
+        const isSerious = (s) => serious.indexOf(s) !== -1;
+        // Serious first, then warnings; a record that only found nothing
+        // comes last.
+        const order = (s) => (isSerious(s) ? 0 : isFlagged(s.type) ? 1 : 2);
+        signals
+            .filter((s) => needsLook(s) && !inPattern.has(String(s.label || "").toLowerCase()))
+            .slice()
+            .sort((a, b) => order(a) - order(b))
+            .forEach((s) => list.push({
+            kind: isSerious(s) ? "bad" : "flag",
+            title: tr(capitalizeFirst(s.label)),
+            line: tr(capitalizeFirst(s.value)),
+        }));
+        return list;
+    }
     // The panel shows only what is needed to decide; every check, the
     // outside records and the full checklist are in the full report on the
     // dashboard. Switch: true puts them back under the decision
@@ -241,10 +288,29 @@
     // tabs below. Same facts as before, drawn by core/view.ts.
     // The sentence, with the number of things in the serif italic
     // ("Check *2 things* before you pay.").
+    // Every check, the outside records too, like the dashboard. A record
+    // that found nothing ("Not in the register") needs a look
+    // (tabs/intelligence.ts decides); a warning or serious check always
+    // does.
+    function needsLook(s) {
+        const rule = window.__safelyNeedsLook;
+        return typeof rule === "function" ? rule(s) : isFlagged(s.type);
+    }
+    // The serious checks: a "bad" check, or one that is part of a serious
+    // risk pattern ("hard", e.g. the Overall legitimacy check). The chips
+    // and the Why cards use the same list, so "0 serious" never sits next
+    // to a Serious card.
+    function seriousChecks(pageData) {
+        const hard = [];
+        (pageData.riskFactors || [])
+            .filter((f) => f && f.severity === "hard")
+            .forEach((f) => (f.contributing_signals || []).forEach((l) => hard.push(String(l).toLowerCase())));
+        return (pageData.signals || []).filter((s) => s.type === "bad" || (isFlagged(s.type) && hard.indexOf(String(s.label || "").toLowerCase()) !== -1));
+    }
     function stageSay(pageData) {
         const score = pageData.riskScore || 0;
         const level = wasm.risk_level(score);
-        const flags = (pageData.signals || []).filter((s) => isFlagged(s.type)).length;
+        const flags = (pageData.signals || []).filter(needsLook).length;
         if (hasTooLittleInformation(pageData))
             return tr("Check this supplier carefully yourself");
         if (level === "low" && flags === 0)
@@ -262,8 +328,11 @@
         const tooLittle = hasTooLittleInformation(pageData);
         const signals = pageData.signals || [];
         const fine = signals.filter((s) => s.type === "good").length;
-        const warn = signals.filter((s) => s.type === "caution").length;
-        const serious = signals.filter((s) => s.type === "bad").length;
+        const seriousList = seriousChecks(pageData);
+        const serious = seriousList.length;
+        // Warnings: every other check that needs a look (records that found
+        // nothing too).
+        const warn = signals.filter((s) => needsLook(s) && seriousList.indexOf(s) === -1).length;
         const seller = pageData.seller || {};
         const platform = hasValue(seller.platform) ? String(seller.platform) : "";
         const kind = isWebsite(pageData) ? tr("Shop check") : platform ? tr("{p} supplier", { p: platform }) : tr("Supplier check");
@@ -282,10 +351,14 @@
     }
     function buildSheet2(pageData) {
         const fine = (pageData.signals || []).filter((s) => s.type === "good").length;
-        const whyHtml = V().whyCards(findings(pageData).map((f) => ({ kind: f.flag ? "flag" : "ok", title: f.title, line: f.value })), fine, {
+        const whyHtml = V().whyCards(SHOW_FINE_IN_PANEL
+            ? findings(pageData).map((f) => ({ kind: f.flag ? "flag" : "ok", title: f.title, line: f.value }))
+            : needsALook(pageData), SHOW_FINE_IN_PANEL ? fine : 0, {
             warning: tr("Warning"),
             serious: tr("Serious"),
             more: (n) => (n === 1 ? tr("plus 1 more looks fine") : tr("plus {n} more look fine", { n })),
+            none: tr("Nothing needs a look"),
+            noneLine: tr("Every check looks fine. The full report has the details."),
         });
         const end = buildActions(pageData) + buildEnd(pageData);
         if (isFreeResult(pageData))

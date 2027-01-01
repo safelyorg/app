@@ -149,6 +149,24 @@
     function isOutsideRecord(s) {
         return OUTSIDE_GROUPS.some(([, labels]) => labels.indexOf(s.label) !== -1);
     }
+    // A record that was searched and found nothing ("Not in the register",
+    // "Canton Fair: Not found") needs a look; "Not checked" (no list for
+    // that country, or the check is off) stays a note. Shown only: the
+    // score does not change. The same rule as the dashboard
+    // (dashboard/ts/detail_view.ts RECORD_NOTE_VALUES) and the PDF - change
+    // all together.
+    const RECORD_NOTE_VALUES = ["not checked", "not rated", "not enough reviews"];
+    function recordFoundNothing(s) {
+        if (s.type !== "info" || !isOutsideRecord(s))
+            return false;
+        const value = String(s.value || "").trim().toLowerCase();
+        return !RECORD_NOTE_VALUES.some((note) => value.indexOf(note) === 0);
+    }
+    // Needs a look: a warning or serious check, or a record that found
+    // nothing.
+    function needsLook(s) {
+        return (s.type !== "good" && s.type !== "info") || recordFoundNothing(s);
+    }
     // Warnings first, then good signs, then notes.
     function outsideOrder(s) {
         return isFlagged(s.type) ? 0 : s.type === "good" ? 1 : 2;
@@ -513,6 +531,10 @@
             (presence || warnings ? V().heading(tr("Online")) + presence + warnings : ""));
     }
     window.__safelyDetailsHtml = buildDetails;
+    window.__safelyIsOutsideRecord = isOutsideRecord;
+    // risk.ts counts and lists the outside records with the other checks,
+    // like the dashboard: a record that found nothing needs a look.
+    window.__safelyNeedsLook = needsLook;
     window.__safelyPaySteps = () => {
         const signals = (window.__safelyData || {}).signals || [];
         return payChecks(signals).map(([title]) => title);

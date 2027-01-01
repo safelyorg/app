@@ -426,6 +426,7 @@ function detailRow(opts) {
         (opts.quiet ? " is-quiet" : "") +
         '">' +
         escapeHtml(opts.title) +
+        (opts.tag ? '<span class="d-src">' + escapeHtml(opts.tag) + "</span>" : "") +
         (opts.value ? "<small>" + escapeHtml(opts.value) + "</small>" : "") +
         "</span>" +
         (canOpen ? CHEVRON + "</button>" : "</div>") +
@@ -447,10 +448,13 @@ function moreButton(hidden) {
         "</button>");
 }
 function mark(kind) {
+    // "bad": serious (red), the same as the extension's "Serious" card.
+    if (kind === "bad")
+        return '<span class="d-mark d-mark-flag d-mark-bad">!</span>';
     if (kind === "flag")
         return '<span class="d-mark d-mark-flag">!</span>';
     if (kind === "info")
-        return '<span class="d-mark d-mark-ok">i</span>';
+        return '<span class="d-mark d-mark-info">i</span>';
     if (kind === "none")
         return '<span class="d-mark d-mark-none">' + CROSS_ICON + "</span>";
     return '<span class="d-mark d-mark-ok">' + CHECK_ICON + "</span>";
@@ -473,7 +477,7 @@ function checklistHTML(checklist) {
 // ---- Score card ----------------------------------------------------
 function buildScoreCard(data) {
     const signals = data.signals || [];
-    const flags = signals.filter((s) => isFlagged(s.type)).length;
+    const flags = signals.filter(needsLook).length;
     const level = data.risk_level;
     const tooLittle = (data.risk_factors || []).some((f) => f && f.name === NOT_ENOUGH_INFORMATION);
     const labels = {
@@ -750,8 +754,17 @@ function buildVisits(months) {
         "</span></div>");
 }
 // ---- Details tab -----------------------------------------------------
+// The checks that make a serious risk pattern ("hard", e.g. the Overall
+// legitimacy check), set by buildDetailsTab: their rows are red.
+let seriousLabels = [];
 function signalRow(s, extra) {
-    const type = isFlagged(s.type) ? "flag" : s.type === "info" ? "info" : "ok";
+    const type = s.type === "bad" || (isFlagged(s.type) && seriousLabels.indexOf(s.label) !== -1)
+        ? "bad"
+        : isFlagged(s.type)
+            ? "flag"
+            : s.type === "info"
+                ? "info"
+                : "ok";
     const { realSub, checklist } = parseChecklistSignal(s.sub);
     const text = capitalizeFirst(realSub.trim());
     return detailRow({
@@ -810,6 +823,51 @@ function isOutsideRecord(s) {
 function outsideOrder(s) {
     return isFlagged(s.type) ? 0 : s.type === "good" ? 1 : 2;
 }
+// Switch (1 Jan 2027): true = the outside records sit in the same lists
+// as the listing's own checks (Needs a look / Looks fine / Notes), with
+// a small label saying where they come from, and count with them. false
+// brings back their own "Outside records" section.
+const MERGE_OUTSIDE_RECORDS = true;
+// A record that was searched and found nothing ("Not in the register",
+// "Canton Fair: Not found") needs a look. One that was not searched
+// ("Not checked": no list for that country, or the check is off) or
+// found the company without a rating stays a note. Shown only: the score
+// does not change (the backend still gives these 0 points). The same
+// rule in the vendor page (vendors.ts), the extension
+// (tabs/intelligence.ts) and the PDF (pdf_report.rs) - change all
+// together.
+const RECORD_NOTE_VALUES = ["not checked", "not rated", "not enough reviews"];
+// For a list that holds only outside records (a vendor's or merchant's
+// records): no label check.
+function recordFoundNothing(s) {
+    if (!MERGE_OUTSIDE_RECORDS || s.type !== "info")
+        return false;
+    const value = (s.value || "").trim().toLowerCase();
+    return !RECORD_NOTE_VALUES.some((note) => value.indexOf(note) === 0);
+}
+function recordNotFound(s) {
+    return isOutsideRecord(s) && recordFoundNothing(s);
+}
+// Needs a look: a warning or serious check, or a record that found
+// nothing.
+function needsLook(s) {
+    return isFlagged(s.type) || recordNotFound(s);
+}
+// The group a record comes from ("Official list", "Trade fair"...), shown
+// as a small label on its row.
+function recordSource(s) {
+    const group = OUTSIDE_GROUPS.find(([, , labels]) => labels.indexOf(s.label) !== -1);
+    if (!group)
+        return "";
+    const [key, name] = group;
+    return t(key + "_tag", RECORD_TAGS[name] || name);
+}
+const RECORD_TAGS = {
+    "Official lists": "Official list",
+    Reputation: "Reputation",
+    "Trade shows and chambers": "Trade fair or chamber",
+    "Website history": "Website history",
+};
 // The web addresses in a check's text, and the text without them
 // ("... Exhibitor page: https://..." -> "..."): each address becomes a
 // button instead.
@@ -841,17 +899,26 @@ function sourceButtons(links) {
             .join("") +
         "</span>");
 }
-function outsideRow(s) {
-    const type = isFlagged(s.type) ? "flag" : s.type === "info" ? "info" : "ok";
+function outsideRow(s, extra = false) {
+    const type = s.type === "bad" ? "bad" : isFlagged(s.type) || recordFoundNothing(s) ? "flag" : s.type === "info" ? "info" : "ok";
     const { text, links } = splitLinks(capitalizeFirst((s.sub || "").trim()));
     return detailRow({
         mark: mark(type),
         title: translateSignalLabel(s.label),
+        tag: MERGE_OUTSIDE_RECORDS ? recordSource(s) : "",
         value: translateSignalValue(s.value),
         moreHTML: text || links.length ? escapeHtml(text) + sourceButtons(links) : "",
+        extra,
     });
 }
+// A check's row: an outside record keeps its source label and its
+// "Open on" buttons.
+function anyRow(s, extra) {
+    return isOutsideRecord(s) ? outsideRow(s, extra) : signalRow(s, extra);
+}
 function buildOutsideRecords(signals) {
+    if (MERGE_OUTSIDE_RECORDS)
+        return "";
     const records = signals.filter(isOutsideRecord);
     if (records.length === 0)
         return "";
@@ -864,7 +931,7 @@ function buildOutsideRecords(signals) {
         return ('<div class="d-subheading">' +
             escapeHtml(t(key, name)) +
             '</div><div class="d-rows">' +
-            inGroup.map(outsideRow).join("") +
+            inGroup.map((s) => outsideRow(s)).join("") +
             "</div>");
     }).join("");
     return ('<div class="d-outside">' +
@@ -878,13 +945,18 @@ function buildOutsideRecords(signals) {
 }
 function buildDetailsTab(data) {
     const all = data.signals || [];
-    // The listing's own checks; outside records have their own section.
-    const signals = all.filter((s) => !isOutsideRecord(s));
-    const flagged = signals.filter((s) => isFlagged(s.type));
+    // Every check, the outside records too (after the listing's own
+    // checks in each list). With the switch off, the records have their
+    // own section instead.
+    const own = all.filter((s) => !isOutsideRecord(s));
+    // Records: a real warning before one that only found nothing.
+    const records = all.filter(isOutsideRecord).sort((a, b) => Number(!isFlagged(a.type)) - Number(!isFlagged(b.type)));
+    const signals = MERGE_OUTSIDE_RECORDS ? own.concat(records) : own;
+    const flagged = signals.filter(needsLook);
     // "Looks fine" only for checks that passed; notes ("i") have their own
     // group, so a check that found nothing is not shown as a good sign.
     const fine = signals.filter((s) => s.type === "good");
-    const notes = signals.filter((s) => !isFlagged(s.type) && s.type !== "good");
+    const notes = signals.filter((s) => !needsLook(s) && s.type !== "good");
     // Risk patterns (several checks together, e.g. "Advance payment
     // request + Account age"), most serious first. They lead "Needs a
     // look", with their explanation and checklist ("What we found" used
@@ -893,6 +965,11 @@ function buildDetailsTab(data) {
     // "Worth noting" Price analysis, Contact info...) would show the same
     // problem twice, so only that check's own row is kept.
     const shownLabels = flagged.map((s) => s.label);
+    // A check in a serious pattern is serious too (red), like the
+    // extension.
+    seriousLabels = (data.risk_factors || [])
+        .filter((f) => f && f.severity === "hard")
+        .reduce((all, f) => all.concat(f.contributing_signals || []), []);
     const patterns = (data.risk_factors || [])
         .filter((f) => f && f.name !== NOT_ENOUGH_INFORMATION)
         .filter((f) => !((f.contributing_signals || []).length === 1 && shownLabels.indexOf(f.contributing_signals[0]) !== -1))
@@ -902,12 +979,16 @@ function buildDetailsTab(data) {
         const { realSub, checklist } = parseChecklistSignal(f.description);
         const text = capitalizeFirst(realSub.trim());
         return detailRow({
-            mark: mark("flag"),
+            mark: mark(f.severity === "hard" ? "bad" : "flag"),
             title: riskFactorTitle(f),
             value: severityLabel(f.severity),
             moreHTML: text || checklist.length ? escapeHtml(text) + checklistHTML(checklist) : "",
         });
     });
+    // Serious checks first, like the extension (the order is otherwise
+    // kept).
+    const isSerious = (s) => s.type === "bad" || seriousLabels.indexOf(s.label) !== -1;
+    flagged.sort((a, b) => Number(!isSerious(a)) - Number(!isSerious(b)));
     const needCount = flagged.length + patternRows.length;
     // The count is of checks, like the score card's "2 of 25 checks
     // need a look" (a risk pattern is several checks together).
@@ -932,7 +1013,7 @@ function buildDetailsTab(data) {
                 escapeHtml(t("dash.detail.needs_a_look", "Needs a look")) +
                 '</div><div class="d-rows">' +
                 patternRows.join("") +
-                flagged.map((s) => signalRow(s, false)).join("") +
+                flagged.map((s) => anyRow(s, false)).join("") +
                 "</div>";
     }
     if (fine.length > 0) {
@@ -940,7 +1021,7 @@ function buildDetailsTab(data) {
             '<div class="d-heading">' +
                 escapeHtml(t("dash.detail.looks_fine", "Looks fine")) +
                 '</div><div class="d-rows">' +
-                fine.map((s, i) => signalRow(s, i >= FIRST_FINE)).join("") +
+                fine.map((s, i) => anyRow(s, i >= FIRST_FINE)).join("") +
                 moreButton(fine.length - FIRST_FINE) +
                 "</div>";
     }
@@ -949,15 +1030,17 @@ function buildDetailsTab(data) {
             '<div class="d-heading">' +
                 escapeHtml(t("dash.detail.notes", "Notes")) +
                 '</div><div class="d-rows">' +
-                notes.map((s, i) => signalRow(s, i >= FIRST_FINE)).join("") +
+                notes.map((s, i) => anyRow(s, i >= FIRST_FINE)).join("") +
                 moreButton(notes.length - FIRST_FINE) +
                 "</div>";
     }
     const results = data.social_candidates || [];
     return (html +
         buildOutsideRecords(all) +
-        buildPresence(results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1)) +
-        buildScamWarnings(results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1)) +
+        (MERGE_OUTSIDE_RECORDS
+            ? buildPresence(results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1), results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1))
+            : buildPresence(results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1)) +
+                buildScamWarnings(results.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1))) +
         buildBeforeYouPay(data));
 }
 const PAY_CHECKS = {
@@ -1111,9 +1194,37 @@ const PLATFORM_ORDER = [
 // One row per platform where something was found; it opens to show
 // every link. The first 3 show, the rest sit under "Show more".
 // Platforms with nothing found share one line at the end.
-function buildPresence(results) {
-    if (!results || results.length === 0)
+// The scam searches' rows, for the top of "Online presence": one row per
+// search that found links (warning), or one "None found" row.
+function scamRows(results) {
+    if (results.length === 0)
         return "";
+    const grouped = groupLinks(results);
+    const found = WEB_SCAM_ROWS.filter((p) => grouped[p] && grouped[p].length > 0);
+    if (found.length === 0) {
+        return detailRow({
+            mark: mark("ok"),
+            title: t("dash.detail.scam_warnings_row", "Scam warnings"),
+            value: t("dash.detail.scam_warnings_none", "None found for this name"),
+        });
+    }
+    return found
+        .map((platform) => detailRow({
+        mark: mark("flag"),
+        title: t("dash.detail.scam_warnings_row", "Scam warnings") + " · " + translateSocialPlatform(platform),
+        value: grouped[platform].length === 1
+            ? t("dash.detail.one_link", "1 link")
+            : t("dash.detail.links", "{n} links").replace("{n}", String(grouped[platform].length)),
+        moreHTML: escapeHtml(t("dash.detail.scam_warnings_note", "Read these before you pay. Some may be about something else.")) +
+            linksHTML(grouped[platform]),
+    }))
+        .join("");
+}
+function buildPresence(results, scams = []) {
+    const scam = scamRows(scams);
+    if ((!results || results.length === 0) && !scam)
+        return "";
+    results = results || [];
     const grouped = groupLinks(results);
     const order = PLATFORM_ORDER.filter((p) => p in grouped).concat(Object.keys(grouped).filter((p) => PLATFORM_ORDER.indexOf(p) === -1));
     const found = order.filter((p) => grouped[p].length > 0);
@@ -1142,6 +1253,7 @@ function buildPresence(results) {
     return ('<div class="d-heading">' +
         escapeHtml(t("dash.detail.online_presence", "Online presence")) +
         '</div><div class="d-rows">' +
+        scam +
         rows +
         moreButton(found.length - FIRST_PLATFORMS) +
         none +

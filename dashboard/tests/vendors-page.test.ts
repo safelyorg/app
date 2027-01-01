@@ -122,7 +122,9 @@ describe("vendors page", () => {
     const text = show(global("buildVendorDetail")(d));
     expect(document.querySelector(".verdict-number")?.textContent).toBe("58");
     expect(text).toContain("Don't pay this vendor yet.");
-    expect(text).toContain("1 of 3 checks needs a look.");
+    // The Sanctions lists record found nothing, so it needs a look too
+    // (shown only; the score stays 58).
+    expect(text).toContain("2 of 3 checks need a look.");
     const headings = Array.from(document.querySelectorAll(".d-heading")).map((h) => h.textContent);
     expect(headings.indexOf("Needs a look")).toBeLessThan(headings.indexOf("Looks fine"));
     expect(document.querySelector('a[href="https://linkedin.com/company/n"]')).not.toBeNull();
@@ -144,7 +146,9 @@ describe("vendors page", () => {
   it("looks like a scan's Details tab: counts, groups, Before you pay", () => {
     const text = show(global("buildVendorDetail")(detail()));
     expect(document.querySelector(".d-counts")).not.toBeNull();
-    expect(text).toContain("Official lists");
+    // The records sit in the same lists, with a small source label.
+    expect(text).not.toContain("Outside records");
+    expect(document.querySelector(".d-src")?.textContent).toBe("Official list");
     expect(text).toContain("Before you pay");
     expect(text).toContain("Pay only to an account in the company's name");
     expect(text).toContain("A video call proves nothing");

@@ -995,5 +995,11 @@
   "dash.history.pick_one": "Selecionar esta verificação",
   "dash.review.body_placeholder_merchant": "Como o Safely ajudou você a verificar um comerciante?",
   "dash.review.role_placeholder_merchant": "ex.: Equipe de risco · Nova York",
-  "dash.review.desc_merchant": "Conte a outros bancos e empresas de pagamento como o Safely ajudou você. As avaliações aprovadas aparecem em safely.sh."
+  "dash.review.desc_merchant": "Conte a outros bancos e empresas de pagamento como o Safely ajudou você. As avaliações aprovadas aparecem em safely.sh.",
+  "dash.outside.official_lists_tag": "Lista oficial",
+  "dash.outside.reputation_tag": "Reputação",
+  "dash.outside.trade_shows_tag": "Feira ou câmara",
+  "dash.outside.website_history_tag": "Histórico do site",
+  "dash.detail.scam_warnings_row": "Alertas de golpe",
+  "dash.detail.scam_warnings_none": "Nenhum encontrado para este nome"
 }

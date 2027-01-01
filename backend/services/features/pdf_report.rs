@@ -1,6 +1,6 @@
 use crate::{
     models::history::HistoryDetailResponse,
-    services::{features::osint::is_web_scam_row, data_collection::websites::PLATFORM as WEBSITE},
+    services::{data_collection::websites::PLATFORM as WEBSITE, features::osint::is_web_scam_row},
 };
 use genpdf::{Alignment, Document, Element, Margins, SimplePageDecorator, elements, fonts, style};
 use serde_json::Value;
@@ -21,6 +21,82 @@ const CHECKLIST_MARKER: &str = "###CHECKLIST###";
 /// only wraps at spaces, so a long address with no spaces would not
 /// fit the column and was left out entirely.
 const URL_LINE_CHARS: usize = 60;
+
+/// The outside records (official lists, trade fairs and chambers,
+/// reputation, website history). They sit in the same lists as the
+/// listing's own checks, like the dashboard (detail_view.ts
+/// OUTSIDE_GROUPS) and the extension (tabs/intelligence.ts) - change all
+/// together.
+const OUTSIDE_RECORDS: [&str; 20] = [
+    "Sanctions lists",
+    "Company register (GLEIF)",
+    "Company number",
+    "Official register",
+    "EU VAT number",
+    "US stock market (SEC)",
+    "US government register (SAM.gov)",
+    "China Customs AEO",
+    "Reclame Aqui",
+    "BBB rating",
+    "Canton Fair",
+    "HKTDC fair",
+    "US trade show",
+    "Brazil trade show",
+    "France trade show",
+    "Trade shows",
+    "Chamber of commerce",
+    "Website history",
+    "Website traffic",
+    "Security certificate",
+];
+
+/// A record with one of these values was not searched (or found the
+/// company with no rating): it stays a note.
+pub const RECORD_NOTE_VALUES: [&str; 3] = ["not checked", "not rated", "not enough reviews"];
+
+/// True for a record's value that means it was searched and nothing was
+/// found ("Not in the register", "Not found"), false for "Not checked"
+/// and the like. vendor_pdf.rs uses it for a vendor's records.
+pub fn record_found_nothing(value: &str) -> bool {
+    let value = value.trim().to_lowercase();
+    !RECORD_NOTE_VALUES
+        .iter()
+        .any(|note| value.starts_with(note))
+}
+
+/// How a check is shown: a record that was searched and found nothing
+/// ("Not in the register", "Canton Fair: Not found") is shown as a
+/// warning ("caution"). Shown only: the score does not change.
+pub fn shown_type(signal: &Value) -> &str {
+    let kind = signal.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    let label = signal.get("label").and_then(|v| v.as_str()).unwrap_or("");
+    if kind != "info" || !OUTSIDE_RECORDS.contains(&label) {
+        return kind;
+    }
+    let value = signal
+        .get("value")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    if RECORD_NOTE_VALUES
+        .iter()
+        .any(|note| value.starts_with(note))
+    {
+        "info"
+    } else {
+        "caution"
+    }
+}
+
+/// Needs a look (0), looks fine (1) or a note (2).
+fn list_group(signal: &Value) -> u8 {
+    match shown_type(signal) {
+        "good" => 1,
+        "info" => 2,
+        _ => 0,
+    }
+}
 
 pub fn generate_evidence_pdf(detail: &HistoryDetailResponse) -> Result<Vec<u8>, String> {
     let font_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/fonts");
@@ -267,10 +343,27 @@ pub fn generate_evidence_pdf(detail: &HistoryDetailResponse) -> Result<Vec<u8>, 
             "LISTING SIGNALS"
         },
     );
+    // In three groups, like the dashboard: needs a look, looks fine,
+    // notes. The outside records are in them too.
     if let Some(signals) = detail.signals.as_array() {
-        for signal in signals {
-            doc.push(build_signal_card(signal));
-            doc.push(elements::Break::new(1));
+        for (group, title) in [(0u8, "Needs a look"), (1, "Looks fine"), (2, "Notes")] {
+            let in_group: Vec<&Value> = signals.iter().filter(|s| list_group(s) == group).collect();
+            if in_group.is_empty() {
+                continue;
+            }
+            doc.push(
+                elements::Paragraph::new(format!("{} ({})", title, in_group.len())).styled(
+                    style::Style::new()
+                        .bold()
+                        .with_font_size(10)
+                        .with_color(COLOR_MUTED),
+                ),
+            );
+            doc.push(elements::Break::new(0.5));
+            for signal in in_group {
+                doc.push(build_signal_card(signal));
+                doc.push(elements::Break::new(1));
+            }
         }
     }
     doc.push(elements::Break::new(1));
@@ -296,9 +389,9 @@ pub fn generate_evidence_pdf(detail: &HistoryDetailResponse) -> Result<Vec<u8>, 
         }
     }
 
-    // Social presence: where the name was found, then the whole-web scam
-    // searches in their own section - the same split as the extension
-    // and the dashboard.
+    // Online presence: the whole-web scam searches first, then where the
+    // name was found - one section, the same as the extension and the
+    // dashboard.
     let social: Vec<Value> = detail
         .social_candidates
         .as_ref()
@@ -306,8 +399,52 @@ pub fn generate_evidence_pdf(detail: &HistoryDetailResponse) -> Result<Vec<u8>, 
         .cloned()
         .unwrap_or_default();
     let presence = link_groups(&social, false);
-    if !presence.is_empty() {
+    let warnings = link_groups(&social, true);
+    if !presence.is_empty() || !warnings.is_empty() {
         push_section_heading(&mut doc, "ONLINE PRESENCE");
+        if !warnings.is_empty() {
+            let with_links: Vec<&(String, Vec<(String, String)>)> = warnings
+                .iter()
+                .filter(|(_, links)| !links.is_empty())
+                .collect();
+            if with_links.is_empty() {
+                push_text(&mut doc, "Scam warnings: none found for this name.");
+            } else {
+                push_text(
+                    &mut doc,
+                    "Scam warnings: read these before you pay. Some may be about something else.",
+                );
+                doc.push(elements::Break::new(1));
+                for (platform, links) in with_links {
+                    doc.push(
+                        elements::Paragraph::new(format!(
+                            "{} ({})",
+                            platform,
+                            links_count(links.len())
+                        ))
+                        .styled(
+                            style::Style::new()
+                                .bold()
+                                .with_font_size(10)
+                                .with_color(COLOR_CAUTION),
+                        ),
+                    );
+                    for (title, url) in links {
+                        push_text(&mut doc, title);
+                        for line in url_lines(url, URL_LINE_CHARS) {
+                            doc.push(
+                                elements::Paragraph::new(line).styled(
+                                    style::Style::new()
+                                        .with_font_size(8)
+                                        .with_color(COLOR_MUTED),
+                                ),
+                            );
+                        }
+                    }
+                    doc.push(elements::Break::new(1));
+                }
+            }
+        }
         let found: Vec<String> = presence
             .iter()
             .filter(|(_, links)| !links.is_empty())
@@ -325,52 +462,6 @@ pub fn generate_evidence_pdf(detail: &HistoryDetailResponse) -> Result<Vec<u8>, 
             push_text(&mut doc, &format!("Not found on: {}.", missing.join(", ")));
         }
         doc.push(elements::Break::new(2));
-    }
-    let warnings = link_groups(&social, true);
-    if !warnings.is_empty() {
-        push_section_heading(&mut doc, "SCAM WARNINGS ONLINE");
-        let with_links: Vec<&(String, Vec<(String, String)>)> = warnings
-            .iter()
-            .filter(|(_, links)| !links.is_empty())
-            .collect();
-        if with_links.is_empty() {
-            push_text(&mut doc, "No scam warnings found for this name.");
-        } else {
-            push_text(
-                &mut doc,
-                "Read these before you pay. Some may be about something else.",
-            );
-            doc.push(elements::Break::new(1));
-            for (platform, links) in with_links {
-                doc.push(
-                    elements::Paragraph::new(format!(
-                        "{} ({})",
-                        platform,
-                        links_count(links.len())
-                    ))
-                    .styled(
-                        style::Style::new()
-                            .bold()
-                            .with_font_size(10)
-                            .with_color(COLOR_CAUTION),
-                    ),
-                );
-                for (title, url) in links {
-                    push_text(&mut doc, title);
-                    for line in url_lines(url, URL_LINE_CHARS) {
-                        doc.push(
-                            elements::Paragraph::new(line).styled(
-                                style::Style::new()
-                                    .with_font_size(8)
-                                    .with_color(COLOR_MUTED),
-                            ),
-                        );
-                    }
-                }
-                doc.push(elements::Break::new(1));
-            }
-        }
-        doc.push(elements::Break::new(1));
     }
 
     // Before you pay: the same steps as the extension and the dashboard.
@@ -600,11 +691,7 @@ fn build_signal_card(
         .to_string();
     let value = capitalize(signal.get("value").and_then(|v| v.as_str()).unwrap_or(""));
     let sub = readable_sub(signal.get("sub").and_then(|v| v.as_str()).unwrap_or(""));
-    let signal_type = signal
-        .get("type")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
+    let signal_type = shown_type(signal).to_string();
     let (color, _) = status_color(&signal_type);
 
     let mut header = elements::Paragraph::default();
@@ -1061,7 +1148,7 @@ mod tests {
     }
 
     #[test]
-    fn scam_warnings_are_kept_apart_from_online_presence() {
+    fn scam_searches_are_grouped_apart_for_the_top_of_online_presence() {
         let social = serde_json::json!([
             { "platform": "LinkedIn", "found": true, "candidates": [
                 { "platform": "LinkedIn", "title": "Acme | LinkedIn", "url": "https://linkedin.com/company/acme" }
@@ -1082,6 +1169,42 @@ mod tests {
         assert_eq!(warnings[0].0, "Google search");
         assert_eq!(warnings[0].1.len(), 1, "the same link is listed once");
         assert!(warnings[1].1.is_empty());
+    }
+
+    #[test]
+    fn a_record_that_found_nothing_is_shown_as_a_warning_and_not_checked_as_a_note() {
+        let s = |label: &str, value: &str, kind: &str| serde_json::json!({ "label": label, "value": value, "type": kind });
+        assert_eq!(
+            shown_type(&s(
+                "Company register (GLEIF)",
+                "Not in the register",
+                "info"
+            )),
+            "caution"
+        );
+        assert_eq!(
+            shown_type(&s("Canton Fair", "Not found", "info")),
+            "caution"
+        );
+        assert_eq!(
+            shown_type(&s("Website history", "Not checked", "info")),
+            "info"
+        );
+        assert_eq!(
+            shown_type(&s("Sanctions lists", "Not on the lists", "good")),
+            "good"
+        );
+        // The listing's own notes stay notes.
+        assert_eq!(
+            shown_type(&s("Online reviews", "Not found", "info")),
+            "info"
+        );
+        assert_eq!(list_group(&s("Canton Fair", "Not found", "info")), 0);
+        assert_eq!(
+            list_group(&s("Sanctions lists", "Not on the lists", "good")),
+            1
+        );
+        assert_eq!(list_group(&s("Website history", "Not checked", "info")), 2);
     }
 
     #[test]

@@ -31,6 +31,26 @@ function withSub(label: string, value: string, type: string, sub: string) {
 }
 
 describe("Details tab - outside records", () => {
+  it("tells the result screen which checks are outside records, so its counts match the dashboard", () => {
+    const isRecord = (window as any).__safelyIsOutsideRecord;
+    expect(typeof isRecord).toBe("function");
+    expect(isRecord({ label: "Sanctions lists" })).toBe(true);
+    expect(isRecord({ label: "Canton Fair" })).toBe(true);
+    expect(isRecord({ label: "Website history" })).toBe(true);
+    expect(isRecord({ label: "Price analysis" })).toBe(false);
+  });
+
+  it("tells the result screen what needs a look: a record that found nothing does, one not checked does not", () => {
+    const needsLook = (window as any).__safelyNeedsLook;
+    expect(needsLook({ label: "Company register (GLEIF)", value: "Not in the register", type: "info" })).toBe(true);
+    expect(needsLook({ label: "Canton Fair", value: "Not found", type: "info" })).toBe(true);
+    expect(needsLook({ label: "Website history", value: "Not checked", type: "info" })).toBe(false);
+    expect(needsLook({ label: "Sanctions lists", value: "Not on the lists", type: "good" })).toBe(false);
+    // The listing's own notes stay notes.
+    expect(needsLook({ label: "Online reviews", value: "Not found", type: "info" })).toBe(false);
+    expect(needsLook({ label: "Phone", value: "Missing", type: "caution" })).toBe(true);
+  });
+
   it("is left out when there are no outside records", () => {
     showResult(supplierData({ signals: [signal("Phone", "Missing", "caution")] }));
     expect(outsideGroups()).toHaveLength(0);

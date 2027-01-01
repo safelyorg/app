@@ -48,7 +48,7 @@ const chips = () =>
     copy.querySelector("i")?.remove();
     return copy.textContent;
   });
-// The reason cards under "Why" (at most 3, problems first).
+// The reason cards under "Why" (everything that needs a look).
 const cards = () => Array.from(risk().querySelectorAll(".safely-cards .safely-card")) as HTMLElement[];
 
 describe("Risk tab - score card", () => {
@@ -60,6 +60,37 @@ describe("Risk tab - score card", () => {
     expect(level()).toBe("Low risk");
     expect(text()).toContain("No warning signs found.");
     expect(chips()).toEqual(["1 fine", "0 warnings", "0 serious"]);
+  });
+
+  it("counts and lists the outside records like the dashboard: found nothing = warning, not checked = note", () => {
+    // tabs/intelligence.ts gives this rule in the extension.
+    const records = ["Sanctions lists", "Canton Fair", "Company register (GLEIF)", "Website history"];
+    (window as any).__safelyNeedsLook = (s: any) =>
+      (s.type !== "good" && s.type !== "info") ||
+      (s.type === "info" && records.indexOf(s.label) !== -1 && !/^not checked/i.test(s.value));
+    try {
+      showResult(
+        supplierData({
+          riskScore: 20,
+          signals: [
+            signal("Company register (GLEIF)", "Not in the register", "info"),
+            signal("Phone", "Missing", "caution"),
+            signal("Account age", "10 years", "good"),
+            signal("Sanctions lists", "Not on the lists", "good"),
+            signal("Canton Fair", "Claim not found", "caution"),
+            signal("Website history", "Not checked", "info"),
+          ],
+        }),
+      );
+      // fine: Account age + Sanctions lists; warnings: Phone, Canton Fair, GLEIF.
+      expect(chips()).toEqual(["2 fine", "3 warnings", "0 serious"]);
+      const titles = cards().map((c) => c.querySelector("b")!.textContent);
+      // real warnings first, then the record that only found nothing; no note.
+      expect(titles).toEqual(["Phone", "Canton Fair", "Company register (GLEIF)"]);
+      expect(text()).not.toContain("Website history");
+    } finally {
+      delete (window as any).__safelyNeedsLook;
+    }
   });
 
   it("never says 'no warning signs' while a check needs a look", () => {
@@ -93,7 +124,7 @@ describe("Risk tab - score card", () => {
 });
 
 describe("Risk tab - What we found", () => {
-  it("shows at most 3 reasons, the most serious problem first", () => {
+  it("lists every pattern and check that needs a look, the most serious first, and no fine checks", () => {
     showResult(
       supplierData({
         riskScore: 70,
@@ -109,33 +140,72 @@ describe("Risk tab - What we found", () => {
         signals: [
           signal("Account age", "10 years", "good", "Old company."),
           signal("Website", "Found", "good", "Has a site."),
+          signal("Advance payment request", "Western Union", "bad", "Wants cash first."),
+          signal("Phone", "Missing", "caution", "No phone given."),
+          signal("Email", "Free email", "caution", "Gmail."),
+          signal("Photos", "Copied", "bad", "Found elsewhere."),
         ],
       }),
     );
-    // 2 problems, then the first fine check with "plus 1 more looks fine".
     const list = cards();
-    expect(list).toHaveLength(3);
-    expect(list[0].textContent).toContain("Advance payment request");
-    expect(list[0].textContent).toContain("Serious");
-    expect(list[1].textContent).toContain("Worth noting");
-    expect(list[2].classList.contains("safely-card-ok")).toBe(true);
-    expect(list[2].textContent).toContain("Account age");
-    expect(list[2].textContent).toContain("plus 1 more looks fine");
+    const titles = list.map((c) => c.querySelector("b")!.textContent);
+    // Patterns first. A pattern made from one check that is already listed
+    // ("Advance payment request") is not shown twice: the check's own row
+    // stays, marked Serious because the pattern is - like the dashboard.
+    // Then the checks, serious before warning.
+    expect(titles).toEqual(["Thin profile", "Advance payment request", "Photos", "Phone", "Email"]);
+    expect(list[1].querySelector(".safely-tag-bad")).not.toBeNull();
+    expect(list[2].querySelector(".safely-tag-bad")).not.toBeNull();
+    expect(list[3].querySelector(".safely-tag-flag")).not.toBeNull();
+    // The chips count the same serious checks.
+    expect(chips()).toEqual(["2 fine", "2 warnings", "2 serious"]);
+    // Fine checks are for the full report.
+    expect(risk().querySelector(".safely-card-ok")).toBeNull();
+    expect(text()).not.toContain("Account age");
+    expect(text()).not.toContain("looks fine");
   });
 
-  it("uses the flagged checks when there are no risk factors", () => {
+  it("uses the flagged checks when there are no risk factors, and leaves out notes", () => {
     showResult(
       supplierData({
         signals: [
           signal("Account age", "10 years", "good"),
           signal("Phone", "Missing", "caution", "No phone given."),
+          signal("Trade fair", "Not listed", "info", "Not on the list."),
         ],
       }),
     );
     const list = cards();
+    expect(list).toHaveLength(1);
     expect(list[0].textContent).toContain("Phone");
     expect(list[0].querySelector(".safely-tag-flag")).not.toBeNull();
-    expect(list[1].classList.contains("safely-card-ok")).toBe(true);
+    expect(text()).not.toContain("Trade fair");
+  });
+
+  it("a check in a serious pattern is Serious in the card and in the count, shown once", () => {
+    showResult(
+      supplierData({
+        riskScore: 100,
+        riskFactors: [
+          { name: "legitimacy", severity: "hard", description: "Not confirmed.", contributing_signals: ["Overall legitimacy check"] },
+        ],
+        signals: [signal("Overall legitimacy check", "Not confirmed", "caution"), signal("Price analysis", "Suspiciously low", "caution")],
+      }),
+    );
+    const list = cards();
+    expect(list.map((c) => c.querySelector("b")!.textContent)).toEqual(["Overall legitimacy check", "Price analysis"]);
+    expect(list[0].querySelector(".safely-tag-bad")).not.toBeNull();
+    expect(list[0].textContent).toContain("Not confirmed");
+    expect(chips()).toEqual(["0 fine", "1 warning", "1 serious"]);
+  });
+
+  it("says nothing needs a look when every check is fine", () => {
+    showResult(supplierData({ riskScore: 5, signals: [signal("Account age", "10 years", "good"), signal("Website", "Found", "good")] }));
+    const list = cards();
+    expect(list).toHaveLength(1);
+    expect(list[0].classList.contains("safely-card-ok")).toBe(true);
+    expect(list[0].textContent).toContain("Nothing needs a look");
+    expect(text()).not.toContain("Account age");
   });
 
   it("does not list 'not enough information' as a finding", () => {

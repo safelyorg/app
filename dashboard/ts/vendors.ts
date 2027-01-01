@@ -1082,7 +1082,7 @@ function vendorCardRow(
   extra = false,
   badge: string | null = null,
 ): string {
-  const type = kind === "bad" || kind === "caution" ? "flag" : kind === "info" ? "info" : "ok";
+  const type = kind === "bad" ? "bad" : kind === "caution" ? "flag" : kind === "info" ? "info" : "ok";
   const { text, links } = splitLinks(capitalizeFirst((detail || "").trim()));
   const row = detailRow({
     mark: mark(type),
@@ -1174,7 +1174,9 @@ function vendorScoreCard(d: VendorDetail): string {
   if (!d.result || d.risk_score === null) return "";
   const all = [...d.result.cards.map((c) => c.type), ...d.result.records.map((r) => r.type)];
   const counts = d.result.counts;
-  const flags = counts ? counts.flagged : all.filter(V_FLAGGED).length;
+  // A record that found nothing needs a look too (shown only).
+  const recordNothing = d.result.records.filter((r) => recordFoundNothing(r as DetailSignal)).length;
+  const flags = counts ? counts.flagged : all.filter(V_FLAGGED).length + recordNothing;
   const total = counts ? counts.total : all.length;
   const level = d.risk_level || "low";
   const label =
@@ -1928,9 +1930,19 @@ function buildVendorDetail(d: VendorDetail): string {
     // group: it is not a good sign, only a missing one.
     const fine = cards.filter((c) => c.type === "good");
     const missing = cards.filter((c) => !V_FLAGGED(c.type) && c.type !== "good");
-    // Outside records that are warnings also count in "need a look".
-    const outsideFlags = d.result.records.filter((r) => V_FLAGGED(r.type)).length;
-    const outsideFine = d.result.records.filter((r) => r.type === "good").length;
+    // Outside records count with the cards. With MERGE_OUTSIDE_RECORDS
+    // (detail_view.ts) they also sit in the same lists: a record that
+    // found nothing needs a look, "Not checked" joins "Not given or not
+    // checked" (shown only: the score does not change).
+    const records = d.result.records as DetailSignal[];
+    // A real warning before one that only found nothing.
+    const recordFlagged = records
+      .filter((r) => V_FLAGGED(r.type) || recordFoundNothing(r))
+      .sort((a, b) => Number(!V_FLAGGED(a.type)) - Number(!V_FLAGGED(b.type)));
+    const recordFine = records.filter((r) => r.type === "good");
+    const recordNotes = MERGE_OUTSIDE_RECORDS ? records.filter((r) => recordFlagged.indexOf(r) === -1 && r.type !== "good") : [];
+    const outsideFlags = recordFlagged.length;
+    const outsideFine = recordFine.length;
     html +=
       '<div class="d-counts mt-6"><div class="d-count' +
       (flagged.length + outsideFlags > 0 ? " stat-hot" : "") +
@@ -1947,46 +1959,60 @@ function buildVendorDetail(d: VendorDetail): string {
       "</b><small>" +
       vEsc(t("dash.detail.look_fine_count", "look fine")) +
       "</small></div>" +
-      (missing.length
+      (missing.length + recordNotes.length
         ? '<div class="d-count"><b>' +
-          missing.length +
+          (missing.length + recordNotes.length) +
           "</b><small>" +
           vEsc(t("dash.vendors.not_given_count", "not given or not checked")) +
           "</small></div>"
         : "") +
       "</div>";
-    if (flagged.length) {
+    // The records after the cards in each list (their rows keep the
+    // source label and "Open on" buttons).
+    const merge = MERGE_OUTSIDE_RECORDS;
+    const flagRows = flagged.map((c) => vendorResultRow(d, c)).concat(merge ? recordFlagged.map((r) => outsideRow(r)) : []);
+    const fineRows = fine.map((c) => (extra: boolean) => vendorResultRow(d, c, extra))
+      .concat(merge ? recordFine.map((r) => (extra: boolean) => outsideRow(r, extra)) : []);
+    const noteRows = missing.map((c) => (extra: boolean) => vendorResultRow(d, c, extra))
+      .concat(merge ? recordNotes.map((r) => (extra: boolean) => outsideRow(r, extra)) : []);
+    if (flagRows.length) {
       html +=
         '<div class="d-heading">' +
         vEsc(t("dash.detail.needs_a_look", "Needs a look")) +
         '</div><div class="d-rows">' +
-        flagged.map((c) => vendorResultRow(d, c)).join("") +
+        flagRows.join("") +
         "</div>";
     }
-    if (fine.length) {
+    if (fineRows.length) {
       html +=
         '<div class="d-heading">' +
         vEsc(t("dash.detail.looks_fine", "Looks fine")) +
         '</div><div class="d-rows">' +
-        fine.map((c, i) => vendorResultRow(d, c, i >= FIRST_FINE)).join("") +
-        moreButton(fine.length - FIRST_FINE) +
+        fineRows.map((row, i) => row(i >= FIRST_FINE)).join("") +
+        moreButton(fineRows.length - FIRST_FINE) +
         "</div>";
     }
-    if (missing.length) {
+    if (noteRows.length) {
       html +=
         '<div class="d-heading">' +
         vEsc(t("dash.vendors.not_given", "Not given or not checked")) +
         '</div><div class="d-rows">' +
-        missing.map((c, i) => vendorResultRow(d, c, i >= FIRST_FINE)).join("") +
-        moreButton(missing.length - FIRST_FINE) +
+        noteRows.map((row, i) => row(i >= FIRST_FINE)).join("") +
+        moreButton(noteRows.length - FIRST_FINE) +
         "</div>";
     }
     // Outside records, Online presence and Scam warnings online: drawn
     // by the same code as a scan's Details tab.
     html += buildOutsideRecords(d.result.records as DetailSignal[]);
     const social = vendorSocialRows(d);
-    html += buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1));
-    html += vPay(buildScamWarnings(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1)));
+    const scams = social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) !== -1);
+    if (merge) {
+      // The scam searches are rows of "Online presence".
+      html += vPay(buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1), scams));
+    } else {
+      html += buildPresence(social.filter((r) => WEB_SCAM_ROWS.indexOf(r.platform) === -1));
+      html += vPay(buildScamWarnings(scams));
+    }
     // "Before you approve": a bank's own steps before paying out to a
     // new merchant.
     if (vendorKind === "merchant") html +=

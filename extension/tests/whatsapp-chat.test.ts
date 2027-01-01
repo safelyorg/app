@@ -441,6 +441,93 @@ describe("the new look (31 Dec)", () => {
     // a note is not a warning card
     expect(body().querySelectorAll(".safely-tag-flag").length).toBe(2);
   });
+
+  it("result: Why lists every card that needs a look, and no fine cards or notes", () => {
+    const r = wa().resultHtml2({
+      ...state(),
+      status: "ready",
+      risk_score: 80,
+      risk_level: "high",
+      result: {
+        cards: [
+          { key: "a", label: "Email address", value: "Free email", type: "caution" },
+          { key: "b", label: "Bank account name", value: "Different name", type: "bad" },
+          { key: "c", label: "Website", value: "New domain", type: "caution" },
+          { key: "d", label: "Phone type", value: "Internet number", type: "caution" },
+          { key: "e", label: "Scam reports", value: "None", type: "good" },
+          { key: "f", label: "Email confirmed", value: "Not confirmed by a code", type: "info" },
+        ],
+        records: [],
+        counts: null,
+        full_result: true,
+      },
+    });
+    body().innerHTML = r;
+    const titles = Array.from(body().querySelectorAll(".safely-cards .safely-card b")).map((b) => b.textContent);
+    // all four, serious first (more than the old three)
+    expect(titles).toEqual(["Bank account name", "Email address", "Website", "Phone type"]);
+    expect(body().querySelector(".safely-cards .safely-card-ok")).toBeNull();
+    expect(body().querySelector(".safely-cards")!.textContent).not.toContain("Scam reports");
+  });
+
+  it("result: the counts match the dashboard page: notes are not fine, outside records count", () => {
+    const r = wa().resultHtml2({
+      ...state(),
+      status: "ready",
+      risk_score: 40,
+      risk_level: "caution",
+      result: {
+        cards: [
+          { key: "a", label: "Email address", value: "Free email", type: "caution" },
+          { key: "b", label: "EIN", value: "Matches the SEC", type: "good" },
+          { key: "c", label: "Driver's license", value: "Not uploaded", type: "info" },
+        ],
+        records: [{ label: "Sanctions lists", value: "Not on the lists", type: "good" }],
+        counts: null,
+        full_result: true,
+      },
+    });
+    body().innerHTML = r;
+    // 2 fine (EIN + Sanctions lists), not 3: the note is left out.
+    expect(body().textContent).toContain("2 fine");
+    expect(body().textContent).toContain("1 warning");
+  });
+
+  it("result: an outside record that found nothing needs a look; one not checked does not", () => {
+    const r = wa().resultHtml2({
+      ...state(),
+      status: "ready",
+      risk_score: 30,
+      risk_level: "caution",
+      result: {
+        cards: [{ key: "a", label: "Email address", value: "Free email", type: "caution" }],
+        records: [
+          { label: "US stock market (SEC)", value: "Not found", type: "info" },
+          { label: "Website history", value: "Not checked", type: "info" },
+          { label: "Sanctions lists", value: "Not on the lists", type: "good" },
+        ],
+        counts: null,
+        full_result: true,
+      },
+    });
+    body().innerHTML = r;
+    const titles = Array.from(body().querySelectorAll(".safely-cards .safely-card b")).map((b) => b.textContent);
+    expect(titles).toEqual(["Email address", "US stock market (SEC)"]);
+    expect(body().textContent).toContain("1 fine");
+    expect(body().textContent).toContain("2 warnings");
+  });
+
+  it("result: says nothing needs a look when every card is fine", () => {
+    const r = wa().resultHtml2({
+      ...state(),
+      status: "ready",
+      risk_score: 5,
+      risk_level: "low",
+      result: { cards: [{ key: "e", label: "Scam reports", value: "None", type: "good" }], records: [], counts: null, full_result: true },
+    });
+    body().innerHTML = r;
+    expect(body().querySelector(".safely-cards")!.textContent).toContain("Nothing needs a look");
+  });
 });
 
 describe("the flow", () => {

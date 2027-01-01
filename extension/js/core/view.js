@@ -280,6 +280,17 @@
                     (r.line ? "<span>" + esc(r.line) + "</span>" : "") +
                     "</div>";
         });
+        // Nothing to show at all: one calm card instead of an empty tab.
+        if (!problems.length && !good.length && fineCount <= 0 && words.none) {
+            html +=
+                '<div class="safely-card safely-card-wide safely-card-ok"><span class="safely-card-ic">' +
+                    SHIELD +
+                    "</span><div><b>" +
+                    esc(words.none) +
+                    "</b>" +
+                    (words.noneLine ? "<span>" + esc(words.noneLine) + "</span>" : "") +
+                    "</div></div>";
+        }
         if (good.length || fineCount > 0) {
             const first = good[0];
             const others = Math.max(0, fineCount - (first ? 1 : 0));

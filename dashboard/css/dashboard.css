@@ -4510,3 +4510,33 @@ body:has(#risk-high:checked) .ck-filter label[for="risk-high"],
 #panel-watch-merchants .ck-stats::after {
     bottom: -44px;
 }
+
+/* ============================================================
+   Outside records inside the main lists (1 Jan 2027): the small
+   grey label after a record's name ("Official list").
+   ============================================================ */
+.d-src {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgb(var(--c-ink) / 0.06);
+    color: rgb(var(--c-muted));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.6;
+    vertical-align: 1px;
+    white-space: nowrap;
+}
+/* A note ("i": not checked, not given) is grey, not green: it is not a
+   good sign, only a missing one. */
+.d-mark.d-mark-info {
+    background: rgb(var(--c-ink) / 0.07);
+    color: rgb(var(--c-muted));
+}
+/* A serious check ("bad", or in a serious risk pattern) is red, like the
+   extension's "Serious" card; a warning stays amber. */
+.d-mark.d-mark-bad {
+    background: var(--hm-high-bg);
+    color: var(--hm-high-fg);
+}

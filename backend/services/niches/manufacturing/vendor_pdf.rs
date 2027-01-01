@@ -1,12 +1,15 @@
 //! The vendor check as a PDF (GET /api/v1/vendors/{id}/pdf), in the same
 //! look as a scan's evidence report (pdf_report.rs): the score, what
-//! needs a look, what looks fine, outside records, online presence,
-//! scam warnings, the vendor's answers, the files, the decision and
+//! needs a look, what looks fine, what was not given or not checked
+//! (the outside records sit in these lists too), online presence with
+//! the scam warnings, the vendor's answers, the files, the decision and
 //! "Before you pay". Built from the same data the Vendors page shows
 //! (vendors.rs vendor_detail), so the PDF never says more or less than
 //! the page.
 
-use crate::services::features::pdf_report::{before_you_pay, capitalize, status_color};
+use crate::services::features::pdf_report::{
+    before_you_pay, capitalize, record_found_nothing, status_color,
+};
 use genpdf::{Alignment, Document, Element, Margins, SimplePageDecorator, elements, fonts, style};
 use serde_json::Value;
 
@@ -144,6 +147,40 @@ fn url_pieces(url: &str) -> Vec<String> {
 
 fn is_flagged(kind: &str) -> bool {
     kind == "bad" || kind == "caution"
+}
+
+/// One list row: name, answer, kind, explanation.
+type Row<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+fn card_row<'a>(c: &&'a Value) -> Row<'a> {
+    (
+        text(c, "label"),
+        text(c, "value"),
+        text(c, "type"),
+        text(c, "detail"),
+    )
+}
+
+fn record_row<'a>(r: &&'a Value) -> Row<'a> {
+    (
+        text(r, "label"),
+        text(r, "value"),
+        record_kind(r),
+        text(r, "sub"),
+    )
+}
+
+/// How an outside record is shown: one that was searched and found
+/// nothing ("Not in the register") is a warning; "Not checked" stays a
+/// note. Shown only: the score does not change. The same rule as the
+/// Vendors page (dashboard vendors.ts) and the scan PDF (pdf_report.rs).
+fn record_kind(r: &Value) -> &str {
+    let kind = text(r, "type");
+    if kind == "info" && record_found_nothing(text(r, "value")) {
+        "caution"
+    } else {
+        kind
+    }
 }
 
 fn level_words(level: &str) -> (style::Color, &'static str, &'static str) {
@@ -314,30 +351,20 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
     let mut records: Vec<&Value> = records.iter().collect();
     records.sort_by_key(|r| order(text(r, "type")));
 
-    // Needs a look: the vendor's checks and outside records that warn.
-    let flagged: Vec<(&str, &str, &str, &str)> = cards
+    // Three lists, like the Vendors page: needs a look, looks fine, not
+    // given or not checked. The outside records come after the vendor's
+    // checks in each list.
+    // A real warning before a record that only found nothing.
+    records.sort_by_key(|r| (order(record_kind(r)), !is_flagged(text(r, "type"))));
+    let flagged: Vec<Row> = cards
         .iter()
         .filter(|c| is_flagged(text(c, "type")))
-        .map(|c| {
-            (
-                text(c, "label"),
-                text(c, "value"),
-                text(c, "type"),
-                text(c, "detail"),
-            )
-        })
+        .map(card_row)
         .chain(
             records
                 .iter()
-                .filter(|r| is_flagged(text(r, "type")))
-                .map(|r| {
-                    (
-                        text(r, "label"),
-                        text(r, "value"),
-                        text(r, "type"),
-                        text(r, "sub"),
-                    )
-                }),
+                .filter(|r| is_flagged(record_kind(r)))
+                .map(record_row),
         )
         .collect();
     heading(&mut doc, &format!("NEEDS A LOOK ({})", flagged.len()));
@@ -348,55 +375,90 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
         check_card(&mut doc, l, v, k, d);
     }
 
-    let fine: Vec<&&Value> = cards
+    let fine: Vec<Row> = cards
         .iter()
-        .filter(|c| !is_flagged(text(c, "type")))
+        .filter(|c| text(c, "type") == "good")
+        .map(card_row)
+        .chain(
+            records
+                .iter()
+                .filter(|r| record_kind(r) == "good")
+                .map(record_row),
+        )
         .collect();
-    heading(
-        &mut doc,
-        &format!("LOOKS FINE OR NOT CHECKED ({})", fine.len()),
-    );
-    for c in fine {
-        check_card(
-            &mut doc,
-            text(c, "label"),
-            text(c, "value"),
-            text(c, "type"),
-            text(c, "detail"),
-        );
-    }
-
-    let outside: Vec<&&Value> = records
-        .iter()
-        .filter(|r| !is_flagged(text(r, "type")))
-        .collect();
-    if !outside.is_empty() {
-        heading(&mut doc, "OUTSIDE RECORDS");
-        line(
-            &mut doc,
-            "What official lists, trade fairs and review sites say about this company.",
-            COLOR_MUTED,
-            8,
-        );
-        doc.push(elements::Break::new(0.5));
-        for r in outside {
-            check_card(
-                &mut doc,
-                text(r, "label"),
-                text(r, "value"),
-                text(r, "type"),
-                text(r, "sub"),
-            );
+    if !fine.is_empty() {
+        heading(&mut doc, &format!("LOOKS FINE ({})", fine.len()));
+        for (l, v, k, d) in &fine {
+            check_card(&mut doc, l, v, k, d);
         }
     }
 
-    // Online presence and scam warnings (the web search's rows).
+    let notes: Vec<Row> = cards
+        .iter()
+        .filter(|c| !is_flagged(text(c, "type")) && text(c, "type") != "good")
+        .map(card_row)
+        .chain(
+            records
+                .iter()
+                .filter(|r| !is_flagged(record_kind(r)) && record_kind(r) != "good")
+                .map(record_row),
+        )
+        .collect();
+    if !notes.is_empty() {
+        heading(
+            &mut doc,
+            &format!("NOT GIVEN OR NOT CHECKED ({})", notes.len()),
+        );
+        for (l, v, k, d) in &notes {
+            check_card(&mut doc, l, v, k, d);
+        }
+    }
+
+    // Online presence, with the scam warnings as its first line (the web
+    // search's rows) - one section, like the Vendors page.
     let social = result
         .get("social_candidates")
         .and_then(Value::as_array)
         .unwrap_or(&empty);
     if !social.is_empty() {
         heading(&mut doc, "ONLINE PRESENCE");
+        let scam: Vec<&Value> = social
+            .iter()
+            .filter(|r| SCAM_ROWS.contains(&text(r, "platform")))
+            .flat_map(|r| {
+                r.get("candidates")
+                    .and_then(Value::as_array)
+                    .unwrap_or(&empty)
+                    .iter()
+            })
+            .collect();
+        if social
+            .iter()
+            .any(|r| SCAM_ROWS.contains(&text(r, "platform")))
+        {
+            if scam.is_empty() {
+                line(
+                    &mut doc,
+                    "Scam warnings: none found for this name.",
+                    COLOR_GOOD,
+                    9,
+                );
+            } else {
+                line(
+                    &mut doc,
+                    "Scam warnings: read these before you pay. Some may be about something else.",
+                    COLOR_CAUTION,
+                    9,
+                );
+                for page in scam.iter().take(8) {
+                    line(&mut doc, text(page, "title"), COLOR_INK, 9);
+                    for piece in url_pieces(text(page, "url")) {
+                        line(&mut doc, &piece, COLOR_MUTED, 8);
+                    }
+                }
+            }
+            doc.push(elements::Break::new(0.5));
+        }
         let mut missing = Vec::new();
         for row in social
             .iter()
@@ -430,31 +492,6 @@ pub fn generate_vendor_pdf(detail: &Value) -> Result<Vec<u8>, String> {
                 COLOR_MUTED,
                 9,
             );
-        }
-        heading(&mut doc, "SCAM WARNINGS ONLINE");
-        let scam: Vec<&Value> = social
-            .iter()
-            .filter(|r| SCAM_ROWS.contains(&text(r, "platform")))
-            .flat_map(|r| {
-                r.get("candidates")
-                    .and_then(Value::as_array)
-                    .unwrap_or(&empty)
-                    .iter()
-            })
-            .collect();
-        if scam.is_empty() {
-            line(
-                &mut doc,
-                "No scam warnings found for this name.",
-                COLOR_GOOD,
-                9,
-            );
-        }
-        for page in scam.iter().take(8) {
-            line(&mut doc, text(page, "title"), COLOR_INK, 9);
-            for piece in url_pieces(text(page, "url")) {
-                line(&mut doc, &piece, COLOR_MUTED, 8);
-            }
         }
     }
 
@@ -588,6 +625,23 @@ mod tests {
             std::fs::write(path, &pdf).unwrap();
         }
         assert!(pdf.len() > 2000);
+    }
+
+    #[test]
+    fn a_record_that_found_nothing_is_a_warning_and_not_checked_is_a_note() {
+        let r = |value: &str, kind: &str| json!({"label": "EU VAT number", "value": value, "type": kind});
+        assert_eq!(record_kind(&r("Not found", "info")), "caution");
+        assert_eq!(record_kind(&r("Not in the register", "info")), "caution");
+        assert_eq!(record_kind(&r("Not checked", "info")), "info");
+        assert_eq!(record_kind(&r("Not on the lists", "good")), "good");
+        // A PDF with all three kinds still builds.
+        let mut d = detail();
+        d["result"]["records"] = json!([
+            {"label": "Sanctions lists", "sub": "", "value": "Not on the lists", "type": "good"},
+            {"label": "US stock market (SEC)", "sub": "", "value": "Not found", "type": "info"},
+            {"label": "Website history", "sub": "", "value": "Not checked", "type": "info"}
+        ]);
+        assert!(generate_vendor_pdf(&d).unwrap().starts_with(b"%PDF"));
     }
 
     #[test]

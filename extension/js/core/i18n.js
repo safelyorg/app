@@ -671,6 +671,8 @@
         "{n} serious": "{n} graves",
         "plus 1 more looks fine": "e mais 1 parece ok",
         "plus {n} more look fine": "e mais {n} parecem ok",
+        "Nothing needs a look": "Nada precisa de atenção",
+        "Every check looks fine. The full report has the details.": "Todas as verificações parecem ok. O relatório completo tem os detalhes.",
         "{done} of {total} done \u00b7 tick as you go": "{done} de {total} feitos \u00b7 marque ao avan\u00e7ar",
         "Full report": "Relat\u00f3rio",
         "Checking": "Verificando",

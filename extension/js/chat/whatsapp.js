@@ -646,6 +646,20 @@
             return [];
         return (result.cards || []).concat(result.records || []);
     }
+    // An outside record that was searched and found nothing ("Not in the
+    // register") needs a look; "Not checked" stays a note. Shown only: the
+    // score does not change. The same rule as the dashboard's merchant and
+    // vendor page (vendors.ts) and the listing panel (tabs/intelligence.ts).
+    const RECORD_NOTE_VALUES = ["not checked", "not rated", "not enough reviews"];
+    function recordFoundNothing(c, x) {
+        if (x.type !== "info" || !c.result || (c.result.records || []).indexOf(x) === -1)
+            return false;
+        const value = String(x.value || "").trim().toLowerCase();
+        return !RECORD_NOTE_VALUES.some((note) => value.indexOf(note) === 0);
+    }
+    function needsLook(c, x) {
+        return isFlagged(x.type) || recordFoundNothing(c, x);
+    }
     // "needs a look" / "look fine", like the Details tab. On the Free
     // plan the server sends the counts (only 3 cards come with it).
     function countsOf(c) {
@@ -653,8 +667,12 @@
         if (counts)
             return { flagged: counts.flagged, fine: counts.total - counts.flagged, total: counts.total };
         const checks = allChecks(c);
-        const flagged = checks.filter((x) => isFlagged(x.type)).length;
-        return { flagged, fine: checks.length - flagged, total: checks.length };
+        const flagged = checks.filter((x) => needsLook(c, x)).length;
+        // "Fine" is only checks that passed, like the dashboard's vendor and
+        // merchant page: a note ("Not uploaded", "Not checked") is not a
+        // good sign. Outside records count too, as on that page.
+        const fine = checks.filter((x) => x.type === "good").length;
+        return { flagged, fine, total: checks.length };
     }
     function badgeOf(c, card) {
         const info = card.key && c.result && c.result.card_info ? c.result.card_info[card.key] : null;
@@ -1455,7 +1473,10 @@
         const list = checks.slice();
         const rank = (t) => (t === "bad" ? 0 : t === "caution" ? 1 : t === "good" ? 2 : 3);
         list.sort((a, b) => rank(a.type) - rank(b.type));
-        const found = list.filter((x) => x.type !== "info").slice(0, 3);
+        // Only what needs a look (every warning and serious card, and a
+        // record that found nothing); fine cards and notes are in the full
+        // report on the dashboard.
+        const found = list.filter((x) => needsLook(c, x));
         const top = V().stage({
             who: V().who(c.chat_name, kindWord(c.kind) + " \u00b7 WhatsApp"),
             level,
@@ -1469,13 +1490,15 @@
             ],
         });
         const why = V().whyCards(found.map((card) => ({
-            kind: card.type === "bad" ? "bad" : isFlagged(card.type) ? "flag" : "ok",
+            kind: card.type === "bad" ? "bad" : "flag",
             title: tr(card.label),
             line: tr(card.value),
-        })), n.fine, {
+        })), 0, {
             warning: tr("Warning"),
             serious: tr("Serious"),
             more: (k) => (k === 1 ? tr("plus 1 more looks fine") : tr("plus {n} more look fine", { n: k })),
+            none: tr("Nothing needs a look"),
+            noneLine: tr("Every check looks fine. The full report has the details."),
         });
         const full = !!c.result && c.result.full_result !== false;
         if (!full)
