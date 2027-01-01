@@ -311,8 +311,13 @@ button {
 /* ============================================================
    TOP MENU
    ============================================================ */
+/* The hidden on/off switches (phone menu, sign-in box). Fixed at the top
+   corner, always on screen: a tap on their button moves focus to them,
+   and a switch off screen made the browser scroll back up to it. */
 .sr-toggle {
-    position: absolute;
+    position: fixed;
+    top: 0;
+    left: 0;
     opacity: 0;
     pointer-events: none;
     width: 1px;
